@@ -603,7 +603,7 @@
     // ONE version number for every app file. Change it each time you upload new files,
     // so phones and browsers fetch the fresh copies instead of reusing old ones.
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
-      const APP_VERSION = '2026-11-28-direct-crop-v2';
+      const APP_VERSION = '2026-11-29-manual-crop';
     document.write('<link rel="stylesheet" href="content-workspace.css?v=' + APP_VERSION + '">');
     // Files load in this order. The data file is plain JavaScript; the rest are React (.jsx).
     const APP_FILES = [
@@ -634,7 +634,7 @@
       'simple-studio.jsx',
       'final-workspace.jsx',
       'bulk-create.jsx',
-      'photo-crop.jsx',
+      'manual-photo-crop.jsx', 'photo-crop.jsx',
       'editor.jsx',
     ];
     for (const file of APP_FILES) {

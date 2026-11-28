@@ -1345,7 +1345,7 @@ function ElementProperties({ el }) {
 
       {el.type === 'image' && <ImageProps el={el} update={update} />}
       {el.type === 'icon' && <IconProps el={el} update={update} />}
-      {el.type === 'frame' && <FrameProps el={el} update={update} />}
+      {el.type === 'frame' && <><FrameProps el={el} update={update} />{el.src&&<ImageProps el={el} update={update} showFlip={false}/>}</>}
 
       {el.type === 'text' && <PropFold title="Weight, spacing & fit"><TextProps el={el} update={update} mode="advanced" /></PropFold>}
 
@@ -1842,7 +1842,7 @@ function ImageProps({ el, update, showFlip = true }) {
         ))}
       </div>
 
-      {!fitsWholeImage(el) && <>
+      {el.type==='image'&&!fitsWholeImage(el) && <>
         <SectionLabel>Corner radius</SectionLabel>
         <input type="range" min="0" max="200" value={el.radius || 0}
           onChange={e => update({ radius: +e.target.value })} />

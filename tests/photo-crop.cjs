@@ -8,6 +8,7 @@ vm.runInContext(exportsCode.slice(exportsCode.indexOf('function canvasToSVG'),ex
 const photo=(type='image')=>({id:'photo',type,shape:'circle',src:'data:image/png;base64,PHOTO',x:40,y:60,w:400,h:200,rot:15,opacity:.8,filter:{brightness:120,contrast:100,saturate:100,blur:0}});
 const editor=read('editor.jsx');vm.runInContext(editor.slice(editor.indexOf('function sigForThumb('),editor.indexOf('function blobToDataURL(')),ctx);
 assert.notEqual(ctx.sigForThumb({w:400,h:200,bg:{},elements:[photo()]}),ctx.sigForThumb({w:400,h:200,bg:{},elements:[{...photo(),crop:{sourceW:1200,sourceH:600,zoom:2,x:.5,y:.5}}]}),'Crop changes refresh saved previews even when the box is unchanged');
+assert.notEqual(ctx.sigForThumb({w:400,h:200,bg:{},elements:[photo('frame')]}),ctx.sigForThumb({w:400,h:200,bg:{},elements:[{...photo('frame'),filter:{brightness:150}}]}),'Frame adjustments refresh saved previews');
 const fixture=type=>({activeProjectId:'p',projects:[{id:'p',activeCanvasId:'c',canvases:[{id:'c',elements:[photo(type)]},{id:'next',elements:[]}]}],selection:['photo'],past:[],future:[],uploads:[]});
 const element=s=>s.projects[0].canvases[0].elements[0],near=(a,b)=>assert(Math.abs(a-b)<1e-8,`${a} != ${b}`);
 for(const type of ['image','frame']){
@@ -56,8 +57,10 @@ async function rasterCheck(){
  ctx.Image=class{constructor(){this.naturalWidth=1200;this.naturalHeight=600;}async decode(){}};
  ctx.URL={createObjectURL:()=> 'blob:test',revokeObjectURL(){}};ctx.rasterizeSVG=async()=>({});
  vm.runInContext(exportsCode.slice(exportsCode.indexOf('async function rasterizeDesign'),exportsCode.indexOf('async function prepareImageFiles')),ctx);
- const el={...photo(),crop:{sourceW:1200,sourceH:600,zoom:2,x:.8,y:.25}},r=ctx.photoCropRect(el);
+ for(const crop of [{sourceW:1200,sourceH:600,zoom:2,x:.8,y:.25},{sourceW:1200,sourceH:600,zoom:1,x:.5,y:.5,rect:{sx:100,sy:50,sw:800,sh:400}}]){
+ const el={...photo(),crop},r=ctx.photoCropRect(el);calls.length=0;
  await ctx.rasterizeDesign({w:1080,h:1350,bg:{type:'color',value:'#fff'},elements:[el]});
  assert.deepEqual(calls.find(c=>c.length===9).slice(1),[r.sx,r.sy,r.sw,r.sh,0,0,el.w,el.h]);
+ }
 }
 rasterCheck().then(()=>console.log('PASS: proportional photos/frames and anchored corners; 243 bounded crop cases; editor/SVG/raster crop agreement; Apply/Cancel, Undo/Redo, persistence and stale-target/replacement guards.')).catch(e=>{console.error(e);process.exitCode=1;});

@@ -21,7 +21,7 @@ const files=[...html.match(/const APP_FILES = \[([\s\S]*?)\];/)[1].matchAll(/'([
 for(const file of files){let code=read(file);if(file==='editor.jsx')code=code.slice(0,code.indexOf('ReactDOM.createRoot('));w.eval(file.endsWith('.jsx')?Babel.transform(code,{sourceType:'script',presets:['env','react']}).code:code);}
 // Avoid thumbnail image encoding; it is unrelated to the controls under test.
 w.eval('rasterizeDesign=async()=>new Blob(["preview"],{type:"image/png"});');
-w.eval(Babel.transform(`function Harness({kind}){const [state,dispatch]=React.useReducer(reducer,null,()=>{const el=newElement(kind==='photo'||kind==='logo'?'image':'frame',{id:'selected',src:kind==='logo'?'assets/wpr-logo.png':'photo.jpg',...(kind==='logo'?{role:'logo'}:{}),shape:kind==='rounded'?'rounded':kind==='square'?'square':'circle',x:100,y:80,w:398,h:300});const page={id:'page',w:1080,h:1350,bg:{type:'color',value:'#fff'},elements:[el]};return {...initialState(),activeProjectId:'project',projects:[{id:'project',name:'Test photo',activeCanvasId:'page',canvases:[page]}],selection:[el.id]};});window.latest=state;return <StoreCtx.Provider value={{state,dispatch,retrySave(){}}}><MobileEditor/><PhotoCropPicker/></StoreCtx.Provider>;}window.Harness=Harness;`,{sourceType:'script',presets:['env','react']}).code);
+w.eval(Babel.transform(`function Harness({kind}){const [state,dispatch]=React.useReducer(reducer,null,()=>{const el=newElement(kind==='photo'||kind==='logo'?'image':'frame',{id:'selected',src:kind==='logo'?'assets/wpr-logo.png':'photo.jpg',...(kind==='logo'?{role:'logo'}:{}),shape:kind==='rounded'?'rounded':kind==='square'?'square':'circle',x:100,y:80,w:398,h:300});const page={id:'page',w:1080,h:1350,bg:{type:'color',value:'#fff'},elements:[el]};return {...initialState(),activeProjectId:'project',projects:[{id:'project',name:'Test photo',activeCanvasId:'page',canvases:[page]}],selection:[el.id]};});window.latest=state;window.send=dispatch;return <StoreCtx.Provider value={{state,dispatch,retrySave(){}}}><MobileEditor/><PhotoCropPicker/></StoreCtx.Provider>;}window.Harness=Harness;`,{sourceType:'script',presets:['env','react']}).code);
 const root=w.ReactDOM.createRoot(w.document.getElementById('root')),wait=()=>new Promise(resolve=>setTimeout(resolve,15));
 const button=name=>[...w.document.querySelectorAll('button')].find(b=>(b.getAttribute('aria-label')||b.textContent).trim()===name);
 const click=name=>{assert(button(name),name);w.ReactDOM.flushSync(()=>button(name).click());};
@@ -42,9 +42,18 @@ async function main(){
   click('Size');assert(!button('Resize e'),'Stretching side handles are absent');assert(button('Resize se'));
   const touch=(node,type,x,y)=>{const event=new w.Event(type,{bubbles:true,cancelable:true});Object.defineProperty(event,'touches',{value:type==='touchend'?[]:[{clientX:x,clientY:y}]});w.ReactDOM.flushSync(()=>node.dispatchEvent(event));};
   const before=photo().w/photo().h;touch(button('Resize se'),'touchstart',100,100);touch(w,'touchmove',140,115);touch(w,'touchend',140,115);assert(Math.abs(photo().w/photo().h-before)<1e-8,'Actual corner-drag handler keeps the ratio for '+kind);
+  assert(button('Adjust image'),'Photo adjustments available for '+kind);
+  click('Adjust image');assert.equal(w.document.querySelectorAll('.mobile-photo-adjust-choices button').length,4);
+  click('Brightness');const brightness=w.document.querySelector('[aria-label="Brightness"]');
+  w.ReactDOM.flushSync(()=>{Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(brightness,'25');brightness.dispatchEvent(new w.Event('input',{bubbles:true}));});
+  click('Done adjusting photo');assert.equal(photo().filter.brightness,125);
+  assert([...w.document.querySelectorAll('img')].some(img=>img.src.endsWith(kind==='logo'?'assets/wpr-logo.png':'photo.jpg')&&img.style.filter.includes('brightness(125%)')),'Actual canvas applies photo filter for '+kind);
+  w.ReactDOM.flushSync(()=>w.send({type:'undo'}));assert.equal(photo().filter?.brightness??100,100);
+  w.ReactDOM.flushSync(()=>w.send({type:'redo'}));assert.equal(photo().filter.brightness,125);
+  w.ReactDOM.flushSync(()=>w.send({type:'set-selection',ids:['selected']}));
   click('Crop photo');await wait();assert(w.document.querySelector('dialog.photo-crop-dialog[open]'),'Direct Crop opens the real crop editor');
-  assert(w.document.querySelector('[aria-label="Crop zoom"]'));click('Cancel crop');assert.equal(w.document.querySelector('dialog.photo-crop-dialog'),null);
+  assert(w.document.querySelector(kind==='photo'||kind==='logo'?'.manual-crop-boundary':'[aria-label="Crop zoom"]'));click('Cancel crop');assert.equal(w.document.querySelector('dialog.photo-crop-dialog'),null);
  }
- console.log('PASS: actual MobileEditor in application load order exposes direct Crop; Size has one full-width control; photos/frames/logo resize proportionally; circle/square recover from oval dimensions; Crop opens the real dialog.');
+ console.log('PASS: actual MobileEditor in application load order exposes direct Crop; Size has one full-width control; photos/frames/logo resize proportionally; circle/square recover from oval dimensions; Crop opens the real dialog; frames and photos share working adjustments/Undo/Redo and canvas filters.');
 }
 main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{w.ReactDOM.flushSync(()=>root.unmount());w.close();});
