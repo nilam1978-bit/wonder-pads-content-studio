@@ -13,11 +13,11 @@ const element=s=>s.projects[0].canvases[0].elements[0],near=(a,b)=>assert(Math.a
 for(const type of ['image','frame']){
  const el=photo(type);assert(ctx.keepsAspectOnResize?ctx.keepsAspectOnResize(el):vm.runInContext(`keepsAspectOnResize({type:'${type}'})`,ctx));
  for(const corner of ['nw','ne','sw','se']){
-  const p=ctx.proportionalElementResize(el,corner,650,230,20);near(p.w/p.h,el.w/el.h);
+  const p=ctx.proportionalElementResize(el,corner,650,230,20);near(p.w/p.h,type==='frame'?1:el.w/el.h);
   near(corner.includes('w')?p.x+p.w:p.x,corner.includes('w')?el.x+el.w:el.x);
   near(corner.includes('n')?p.y+p.h:p.y,corner.includes('n')?el.y+el.h:el.y);
  }
- const size=ctx.photoSizePatch(el,200);near(size.w/size.h,2);near(size.x+size.w/2,el.x+el.w/2);near(size.y+size.h/2,el.y+el.h/2);
+ const size=ctx.photoSizePatch(el,200);near(size.w/size.h,type==='frame'?1:2);near(size.x+size.w/2,el.x+el.w/2);near(size.y+size.h/2,el.y+el.h/2);
 }
 for(const [sourceW,sourceH]of [[1200,600],[600,1200],[800,800]])for(const [w,h]of [[300,300],[400,500],[500,200]])for(const zoom of [1,2,5])for(const x of [0,.5,1])for(const y of [0,.5,1]){
  const p={...photo(),w,h,crop:{sourceW,sourceH,zoom,x,y}},r=ctx.photoCropRect(p);
@@ -35,6 +35,7 @@ for(const type of ['image','frame']){
  const applied=ctx.reducer(s,{type:'apply-photo-crop',requestId:t.requestId,crop,size:{w:400,h:500}});
  assert.equal(element(applied).src,element(s).src);assert.equal(element(applied).filter.brightness,120);assert.equal(applied.photoCropTarget,null);assert.equal(applied.past.length,1);
  assert.equal(element(applied).h,type==='frame'?200:500,'Frames keep their existing shape and size');
+  assert.equal(element(applied).w,type==='frame'?200:400,'A stretched circle frame returns to equal sides when the crop is applied');
  const persisted=JSON.parse(JSON.stringify(applied));assert.deepEqual(JSON.parse(JSON.stringify(ctx.photoCropRect(element(persisted)))),JSON.parse(JSON.stringify(ctx.photoCropRect(element(applied)))));
  const undo=ctx.reducer(applied,{type:'undo'});assert.equal(JSON.stringify(undo.projects),before);const redo=ctx.reducer(undo,{type:'redo'});assert.equal(element(redo).crop.zoom,2);
  const replaced=ctx.reducer(applied,{type:'update-element',id:'photo',patch:{src:'new-photo.jpg'}});assert.equal(element(replaced).crop,null,'A new source never inherits the old photo crop');

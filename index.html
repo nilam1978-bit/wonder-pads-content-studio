@@ -587,6 +587,9 @@
   .mobile-photo-adjust>input.big-range{flex:1 1 0;min-width:0;width:0;margin:0;}
   .mobile-photo-adjust-choices{display:flex;gap:4px;flex:1;min-width:0;}
   .mobile-photo-adjust-choices>.mobile-ribbon-tool{flex:1 1 0;min-width:0;padding:0 3px;font-size:11px;}
+  .mobile-photo-size-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%;min-width:0;max-width:100%;overflow:hidden;}
+  .mobile-photo-size-controls .mobile-control-card{flex:1 1 100%;width:100%;min-width:0;max-width:100%;}
+  .mobile-photo-size-controls .mobile-control-card input[type=range]{min-width:0;}
 </style>
 </head>
 <body>
@@ -600,7 +603,7 @@
     // ONE version number for every app file. Change it each time you upload new files,
     // so phones and browsers fetch the fresh copies instead of reusing old ones.
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
-      const APP_VERSION = '2026-11-28-studio-icon';
+      const APP_VERSION = '2026-11-28-direct-crop-v2';
     document.write('<link rel="stylesheet" href="content-workspace.css?v=' + APP_VERSION + '">');
     // Files load in this order. The data file is plain JavaScript; the rest are React (.jsx).
     const APP_FILES = [

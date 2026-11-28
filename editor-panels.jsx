@@ -1331,6 +1331,7 @@ function ElementProperties({ el }) {
       <style>{`details.prop-fold>summary{list-style:none}details.prop-fold>summary::-webkit-details-marker{display:none}details.prop-fold[open]>summary .prop-chev{transform:rotate(180deg)}`}</style>
       <PanelHeader title={typeLabel(el.type)} subtitle={`${Math.round(el.w)} × ${Math.round(el.h)}`} />
       <ElementQuickBar el={el} />
+      {['image','frame'].includes(el.type)&&<button className="btn btn-tonal" disabled={!el.src||el.locked} onClick={()=>dispatch({type:'open-photo-crop',id:el.id})}>Crop photo</button>}
 
       {/* Text-specific */}
       {el.type === 'text' && <TextProps el={el} update={update} />}
@@ -1359,7 +1360,7 @@ function ElementProperties({ el }) {
       </PropFold>
 
       <PropFold title="Position & size">
-        {['image','frame'].includes(el.type)&&<><div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}><LabeledInput label="Width" value={Math.round(el.w)} onChange={v=>{if(+v>0)update(photoSizePatch(el,+v));}}/><LabeledInput label="Height" value={Math.round(el.h)} onChange={v=>{if(+v>0)update(photoSizePatch(el,+v*el.w/el.h));}}/></div><button className="btn btn-tonal" disabled={!el.src||el.locked} onClick={()=>dispatch({type:'open-photo-crop',id:el.id})}>Crop photo</button>{el.type==='frame'&&Math.abs(el.w-el.h)>.1&&<button className="btn btn-tonal" onClick={()=>update({h:el.w,y:el.y+(el.h-el.w)/2})}>Square frame</button>}</>}
+        {['image','frame'].includes(el.type)&&<><div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}><LabeledInput label="Width" value={Math.round(el.w)} onChange={v=>{if(+v>0)update(photoSizePatch(el,+v));}}/><LabeledInput label="Height" value={Math.round(el.h)} onChange={v=>{if(+v>0)update(photoSizePatch(el,+v*el.w/el.h));}}/></div>{el.type==='frame'&&Math.abs(el.w-el.h)>.1&&<button className="btn btn-tonal" onClick={()=>update({h:el.w,y:el.y+(el.h-el.w)/2})}>Square frame</button>}</>}
         {isIllustration(el) && !isBrandLogo(el) && <IllustrationSizeControl el={el} update={update} />}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
           <LabeledInput label="X" value={Math.round(el.x)} onChange={v => update({ x: +v })} />

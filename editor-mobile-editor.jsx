@@ -993,11 +993,11 @@ function MobileInsertLibrary({tool,onClose}){
 
 function MobileImageSizeTool({el}){
   const {state,dispatch}=useStore(),canvas=activeCanvas(state),{live,done}=useLiveElementEdit(el.id);
-  const logo=isBrandLogo(el),art=isIllustration(el),size=logo?brandLogoSize(el):art?illustrationSize(el):el.w,max=Math.max(Math.max(canvas.w,canvas.h)*1.2,size);
-  const patch=v=>logo?brandLogoSizePatch(el,v):art?illustrationSizePatch(el,v):{w:v,h:v*el.h/el.w,x:el.x+(el.w-v)/2,y:el.y+(el.h-v*el.h/el.w)/2};
+  const logo=isBrandLogo(el),square=logo||isSquareFrame(el),art=isIllustration(el),size=square?brandLogoSize(el):art?illustrationSize(el):el.w,max=Math.max(Math.max(canvas.w,canvas.h)*1.2,size);
+  const patch=v=>square?brandLogoSizePatch(el,v):art?illustrationSizePatch(el,v):photoSizePatch(el,v);
   const set=v=>dispatch({type:'update-element',id:el.id,patch:patch(clamp(v,10,max))});
-  const reset=logo?brandLogoSizePatch(el):art?illustrationSizePatch(el):null;
-  return <div className="mobile-library-scroll"><MobileControlSlider label={el.type==='frame'?'Frame size':'Image size'} valueLabel={logo?'Logo size':'Image size value'} value={size} min={10} max={max} step={2} onLive={v=>live(patch(v))} onDone={done} onSet={set}/>{reset&&(Math.abs(reset.w-el.w)>.01||Math.abs(reset.h-el.h)>.01)&&<button className="mobile-ribbon-tool" onClick={()=>dispatch({type:'update-element',id:el.id,patch:reset})}>Reset proportions</button>}<button className="mobile-ribbon-tool" disabled={!el.src||el.locked} onClick={()=>{done();dispatch({type:'open-photo-crop',id:el.id});}}>Crop photo</button>{el.type==='frame'&&Math.abs(el.w-el.h)>.1&&<button className="mobile-ribbon-tool" onClick={()=>dispatch({type:'update-element',id:el.id,patch:{h:el.w,y:el.y+(el.h-el.w)/2}})}>Square frame</button>}</div>;
+  const reset=square?brandLogoSizePatch(el):art?illustrationSizePatch(el):null;
+  return <div className="mobile-photo-size-controls"><MobileControlSlider label={el.type==='frame'?'Frame size':'Image size'} valueLabel={logo?'Logo size':el.type==='frame'?'Frame size value':'Image size value'} value={size} min={10} max={max} step={2} onLive={v=>live(patch(v))} onDone={done} onSet={set}/>{reset&&(Math.abs(reset.w-el.w)>.01||Math.abs(reset.h-el.h)>.01)&&<button className="mobile-ribbon-tool" onClick={()=>dispatch({type:'update-element',id:el.id,patch:reset})}>Reset proportions</button>}</div>;
 }
 
 function MobileLibraryDrawer({title,onClose,onDismiss=onClose,children}){
@@ -1097,7 +1097,7 @@ function trayToolsFor(el) {
   if (el.type === 'frame') return ['size', 'frame', 'opacity', 'position'];
   return ['colour',...(SHAPE_TYPES.includes(el.type)?['outline','shape']:['shape']),...(el.type==='rect'?['corners']:[]),...(el.type==='polygon'?['sides']:[]), 'size', 'opacity', 'position'];
 }
-const TRAY_LABELS = { styles: 'Text styles', font: 'Font', size: 'Size', colour: 'Colour', format: 'Spacing', opacity: 'Opacity', position: 'Position', flip: 'Flip', adjust: 'Adjust image', frame: 'Frame', fit:'Crop / fit', shape:'Stroke',corners:'Corners',sides:'Sides',outline:'Stroke',accent:'Soft fill', 'replace-icon': 'Change icon', 'replace-artwork': 'Replace artwork' };
+const TRAY_LABELS = { styles: 'Text styles', font: 'Font', size: 'Size', colour: 'Colour', format: 'Spacing', opacity: 'Opacity', position: 'Position', flip: 'Flip', adjust: 'Adjust image', frame: 'Frame', fit:'Image fit', shape:'Stroke',corners:'Corners',sides:'Sides',outline:'Stroke',accent:'Soft fill', 'replace-icon': 'Change icon', 'replace-artwork': 'Replace artwork' };
 // The property that holds this item's main colour.
 function colourKey(el) {
   if (el.type === 'text' || el.type === 'icon') return 'color';
@@ -1150,14 +1150,15 @@ function MobileSelectionTools({ el, activeTool, onTool }) {
       {tool('Text styles','styles')}
       {tool('Weight and spacing','format','Spacing')}
     </>:<>
-      {(isIllustration(el)||el.type==='image') && tool('Flip','flip')}
+      {['image','frame'].includes(el.type)&&<button type="button" className="mobile-ribbon-tool" aria-label="Crop photo" disabled={locked||!el.src} onClick={()=>dispatch({type:'open-photo-crop',id:el.id})}><Icon name="crop" size={18}/><span>Crop</span></button>}
       {tool('Size','size')}
+      {(isIllustration(el)||el.type==='image') && tool('Flip','flip')}
       {trayToolsFor(el).includes('outline')&&tool('Stroke colour','outline',<><span className="mobile-ribbon-swatch" style={{background:el.stroke}}/>Stroke</>)}
       {trayToolsFor(el).includes('shape')&&<button className={chip+' mobile-ribbon-icon'} aria-label="Stroke width" aria-expanded={activeTool==='shape'} disabled={locked} onClick={()=>onTool('shape')}><MobileStrokeGlyph/></button>}
       {trayToolsFor(el).includes('corners')&&<button className={chip+' mobile-ribbon-icon'} aria-label="Corner rounding" aria-expanded={activeTool==='corners'} disabled={locked} onClick={()=>onTool('corners')}><MobileCornerGlyph/></button>}
       {trayToolsFor(el).includes('sides')&&tool('Polygon sides','sides')}{trayToolsFor(el).includes('accent')&&tool('Soft fill','accent',<><span className="mobile-ribbon-swatch" style={{background:el.iconAccent}}/>Fill</>)}
       {trayToolsFor(el).includes('colour') && tool(colourKey(el)==='fill'?'Fill colour':colourKey(el)==='stroke'?'Stroke colour':'Colour','colour',<><span className="mobile-ribbon-swatch" style={{background:el[colourKey(el)]}}/>{colourKey(el)==='fill'?'Fill':colourKey(el)==='stroke'?'Stroke':'Colour'}</>)}
-      {el.type==='image' && tool('Crop / fit','fit')}
+      {el.type==='image' && tool('Image fit','fit')}
       {el.type==='image' && tool('Adjust image','adjust','Adjust')}
       {el.type==='image' && tool('Replace artwork','replace-artwork','Replace')}
       {el.type==='icon' && tool('Change icon','replace-icon')}
@@ -1204,7 +1205,7 @@ function MobileLegacyToolTray({ el, tool, onClose }) {
         {tool === 'frame' && <FrameProps el={el} update={update} />}
         {tool === 'replace-icon' && <IconLibraryGrid selected={el.name} accent={el.iconAccent||'none'} onChoose={name=>update({name})} />}
         {tool === 'replace-artwork' && (isIllustration(el)||isBrandLogo(el)?<IconsPanel replacement={el} onReplaced={onClose}/>:<ImagesPanel replacement={el} onReplaced={onClose}/>)}
-        {tool==='fit'&&<div className="mobile-ribbon-icon-group">{['contain','cover'].map(fit=><button key={fit} className="mobile-ribbon-tool" aria-pressed={(el.imageFit||(fitsWholeImage(el)?'contain':'cover'))===fit} onClick={()=>update({imageFit:fit})}>{fit==='contain'?'Fit whole image':'Fill / crop'}</button>)}</div>}
+        {tool==='fit'&&<div className="mobile-ribbon-icon-group">{['contain','cover'].map(fit=><button key={fit} className="mobile-ribbon-tool" aria-pressed={(el.imageFit||(fitsWholeImage(el)?'contain':'cover'))===fit} onClick={()=>update({imageFit:fit})}>{fit==='contain'?'Fit whole image':'Fill image box'}</button>)}</div>}
       </div>
     </section>
   );

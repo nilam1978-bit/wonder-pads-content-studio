@@ -7,7 +7,8 @@ function PhotoCropPicker(){
 function PhotoCropDialog({target,el}){
   const {dispatch}=useStore(),dialog=React.useRef(null),drag=React.useRef(null);
   const [dimensions,setDimensions]=React.useState(null),[error,setError]=React.useState('');
-  const [size,setSize]=React.useState({w:el.w,h:el.h}),[ratio,setRatio]=React.useState('current');
+  const originalSize=isSquareFrame(el)?{w:Math.min(el.w,el.h),h:Math.min(el.w,el.h)}:{w:el.w,h:el.h};
+  const [size,setSize]=React.useState(originalSize),[ratio,setRatio]=React.useState('current');
   const [crop,setCrop]=React.useState({zoom:el.crop?.zoom||1,x:el.crop?.x??.5,y:el.crop?.y??.5});
   const close=()=>dispatch({type:'close-photo-crop'});
   React.useEffect(()=>{dialog.current.showModal();},[]);
@@ -46,7 +47,7 @@ function PhotoCropDialog({target,el}){
     {error&&<p role="alert">{error}</p>}
     <label className="photo-crop-zoom">Zoom <input aria-label="Crop zoom" type="range" min="1" max="5" step="0.01" value={crop.zoom} disabled={!dimensions} onChange={e=>setCrop(c=>({...c,zoom:+e.target.value}))}/><output>{Math.round(crop.zoom*100)}%</output></label>
     {el.type==='image'&&<label>Crop shape <select aria-label="Crop shape" value={ratio} disabled={!dimensions} onChange={e=>chooseRatio(e.target.value)}><option value="current">Current shape</option><option value="original">Original photo</option><option value="square">Square · 1:1</option><option value="portrait">Portrait · 4:5</option><option value="landscape">Landscape · 16:9</option></select></label>}
-    <footer><button type="button" className="btn btn-tonal" onClick={()=>{setSize({w:el.w,h:el.h});setRatio('current');setCrop({zoom:1,x:.5,y:.5});}}>Reset crop</button><button type="button" className="btn btn-tonal" onClick={close}>Cancel</button><button type="button" className="btn btn-primary" disabled={!dimensions||!!error} onClick={()=>dispatch({type:'apply-photo-crop',requestId:target.requestId,crop:{...crop,sourceW:dimensions.w,sourceH:dimensions.h},size})}>Apply crop</button></footer>
+    <footer><button type="button" className="btn btn-tonal" onClick={()=>{setSize(originalSize);setRatio('current');setCrop({zoom:1,x:.5,y:.5});}}>Reset crop</button><button type="button" className="btn btn-tonal" onClick={close}>Cancel</button><button type="button" className="btn btn-primary" disabled={!dimensions||!!error} onClick={()=>dispatch({type:'apply-photo-crop',requestId:target.requestId,crop:{...crop,sourceW:dimensions.w,sourceH:dimensions.h},size})}>Apply crop</button></footer>
     <style>{`.photo-crop-dialog{box-sizing:border-box;width:min(460px,calc(100% - 24px));max-height:90dvh;overflow:auto;padding:18px;border:1px solid #decbd9;border-radius:18px;background:#fff9fc;color:#2a1f2a;font:14px/1.5 Montserrat,sans-serif}.photo-crop-dialog::backdrop{background:#2a1f2a66}.photo-crop-dialog header,.photo-crop-dialog footer{display:flex;align-items:center;justify-content:space-between;gap:8px}.photo-crop-dialog h2{margin:0;font:24px 'DM Serif Display',serif}.photo-crop-dialog button{min-height:44px}.photo-crop-dialog header button{min-width:44px;border:0;border-radius:10px;font-size:24px;background:#f1cfea}.photo-crop-preview{max-width:100%;margin:12px auto;overflow:hidden;background:#eee;touch-action:none;cursor:grab;outline:2px solid #78265f}.photo-crop-preview:active{cursor:grabbing}.photo-crop-preview:focus-visible{outline:3px solid #78265f;outline-offset:3px}.photo-crop-preview img{user-select:none;-webkit-user-drag:none}.photo-crop-zoom{display:flex;align-items:center;gap:10px;margin:16px 0}.photo-crop-zoom input{flex:1;min-width:0}.photo-crop-dialog select{margin:8px 0 16px;padding:10px;max-width:100%;font:inherit}.photo-crop-dialog footer{margin-top:12px;flex-wrap:wrap}`}</style>
   </dialog>;
 }

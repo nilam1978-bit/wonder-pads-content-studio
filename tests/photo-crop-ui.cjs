@@ -8,7 +8,7 @@ for(const f of ['react.development.js','react-dom.development.js'])w.eval(fs.rea
 w.HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','');};
 w.Image=class{constructor(){this.naturalWidth=1200;this.naturalHeight=600;}set src(value){queueMicrotask(()=>value==='bad.jpg'?this.onerror?.():this.onload?.());}};
 w.eval(`var count=0;function uid(){return String(++count);}function now(){return 123;}function clamp(n,min,max){return Math.max(min,Math.min(max,n));}function fitsWholeImage(el){return el.imageFit==='contain';}var Context=React.createContext();function useStore(){return React.useContext(Context);}`);
-const utils=read('editor-utils.jsx');
+const utils=read('editor-utils.jsx');w.eval(utils.match(/const isSquareFrame = [^\n]+/)[0].replace('const ','var '));
 w.eval(Babel.transform(utils.slice(utils.indexOf('function photoSizePatch'),utils.indexOf('// Branded backgrounds'))+'\n'+utils.slice(utils.indexOf('const HISTORY_LIMIT'),utils.indexOf('// -------------- Snap guides'))+'\n'+read('photo-crop.jsx'),{presets:['react']}).code);
 w.eval(Babel.transform(`function Harness({type,src='photo.jpg'}){const [state,dispatch]=React.useReducer(reducer,{activeProjectId:'p',projects:[{id:'p',activeCanvasId:'c',canvases:[{id:'c',elements:[{id:'photo',type,shape:'circle',src,x:20,y:30,w:400,h:400,filter:{brightness:125,contrast:100,saturate:100,blur:0}}]}]}],past:[],future:[],selection:['photo']});window.latest=state;return <Context.Provider value={{state,dispatch}}><button onClick={()=>dispatch({type:'open-photo-crop',id:'photo'})}>Crop photo</button><PhotoCropPicker/></Context.Provider>;}window.Harness=Harness;`,{presets:['react']}).code);
 const root=w.ReactDOM.createRoot(w.document.getElementById('root'));

@@ -65,6 +65,7 @@ const isIllustration = el => el.type === 'icon' || !!el.stickerId || !!el.ctaGro
 const isBrandLogo = el => el.type === 'image' && (el.role === 'logo' || el.brandSlot === 'logo');
 const hasBrandLogoMask = el => isBrandLogo(el) && el.src === 'assets/wpr-logo.png';
 const keepsAspectOnResize = el => isIllustration(el) || el.type==='image' || el.type==='frame';
+const isSquareFrame = el => el.type==='frame'&&['circle','square'].includes(el.shape);
 const fitsWholeImage = el => el.imageFit?el.imageFit==='contain':isBrandLogo(el)||isIllustration(el);
 const brandLogoSize = el => Math.min(el.w, el.h);
 
@@ -92,7 +93,7 @@ function brandLogoSizePatch(el, size = brandLogoSize(el)) {
 }
 
 function proportionalElementResize(el, handle, width, height, min) {
-  if (isBrandLogo(el)) {
+  if (isBrandLogo(el)||isSquareFrame(el)) {
     const dx = width - el.w;
     const dy = height - el.h;
     const delta = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
@@ -139,6 +140,7 @@ const newElement = (type, patch = {}) => {
 };
 
 function photoSizePatch(el,width){
+  if(isBrandLogo(el)||isSquareFrame(el))return brandLogoSizePatch(el,Math.max(10,width));
   const w=Math.max(10,width),h=w*el.h/Math.max(1,el.w);
   return {w,h,x:el.x+(el.w-w)/2,y:el.y+(el.h-h)/2};
 }
@@ -653,7 +655,7 @@ function reducer(state, action) {
     case 'apply-photo-crop': {
       const t=state.photoCropTarget,el=photoCropContext(state,t),crop=action.crop;
       if(!el||t.requestId!==action.requestId||!photoCropRect({...el,crop})||!['zoom','x','y'].every(k=>Number.isFinite(crop[k]))||crop.zoom<1||crop.zoom>5||crop.x<0||crop.x>1||crop.y<0||crop.y>1)return state;
-      const size=el.type==='frame'?{w:el.w,h:el.h}:action.size;
+      const side=Math.min(el.w,el.h),size=isSquareFrame(el)?{w:side,h:side}:el.type==='frame'?{w:el.w,h:el.h}:action.size;
       if(!size||!Number.isFinite(size.w)||!Number.isFinite(size.h)||size.w<10||size.h<10)return state;
       const patch={crop:{...crop},imageFit:'cover',w:size.w,h:size.h,x:el.x+(el.w-size.w)/2,y:el.y+(el.h-size.h)/2};
       const next=activeProjectMutate(proj=>patchCanvas(proj,t.canvasId,{elements:proj.canvases.find(c=>c.id===t.canvasId).elements.map(e=>e.id===el.id?{...e,...patch}:e)}));
@@ -1357,5 +1359,5 @@ function parseEditableProjectFile(text) {
   return state;
 }
 
-Object.assign(window, { uid, clamp, now, SIZE_PRESETS, defaultCanvas, newElement, framePhotoContext, photoCropContext, photoCropRect, photoImageStyle, photoSizePatch, newProject, newBlankProject, defaultBrand, defaultCarousel, reducer, initialState, computeSnapGuides, brandBackgroundElements, reflowBrandBackground, SLIDE_TEXT_STYLES, slideTextRole, styleSlideText, cleanSlideSwipe, starterBackgroundElements, StoreCtx, useStore, StoreProvider, activeProject, activeCanvas, useMediaQuery, useIsMobile, alignElementsToPage, exportEditableProjectFile, parseEditableProjectFile, STORAGE_KEY });
+Object.assign(window, { uid, clamp, now, SIZE_PRESETS, defaultCanvas, newElement, framePhotoContext, isSquareFrame, photoCropContext, photoCropRect, photoImageStyle, photoSizePatch, newProject, newBlankProject, defaultBrand, defaultCarousel, reducer, initialState, computeSnapGuides, brandBackgroundElements, reflowBrandBackground, SLIDE_TEXT_STYLES, slideTextRole, styleSlideText, cleanSlideSwipe, starterBackgroundElements, StoreCtx, useStore, StoreProvider, activeProject, activeCanvas, useMediaQuery, useIsMobile, alignElementsToPage, exportEditableProjectFile, parseEditableProjectFile, STORAGE_KEY });
 
