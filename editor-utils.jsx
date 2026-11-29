@@ -502,8 +502,13 @@ function reducer(state, action) {
       return {...state,projects:existing?state.projects.map(p=>p.id===project.id?project:p):[project,...state.projects],activeProjectId:project.id,
         contentDraft:null,past:existing?[existing]:[],future:[],selection:[],tool:null};
     }
-    case 'open-project':
-      return { ...state, activeProjectId: action.id, tool: null, past: [], future: [], selection: [] };
+    case 'open-project': {
+      const project=state.projects.find(p=>p.id===action.id);
+      if(!project)return state;
+      const canvasId=project.canvases.some(c=>c.id===action.canvasId)?action.canvasId:project.activeCanvasId;
+      return { ...state, projects:canvasId===project.activeCanvasId?state.projects:state.projects.map(p=>p.id===project.id?{...p,activeCanvasId:canvasId}:p),
+        activeProjectId:action.id,tool:null,past:[],future:[],selection:[] };
+    }
     case 'close-project':
       return { ...state, view:'home', activeProjectId: null, past: [], future: [], selection: [] };
 
@@ -681,6 +686,14 @@ function reducer(state, action) {
         elements:proj.canvases.find(c=>c.id===target.canvasId).elements.map(e=>e.id===target.elementId?{...e,src:action.src,...(e.crop?{crop:null}:{})}:e),
       }));
       return {...next,framePhotoTarget:null,uploads:state.uploads?.includes(action.src)?state.uploads:[action.src,...(state.uploads||[])].slice(0,24)};
+    }
+    case 'paste-canvas-elements': {
+      const project=state.projects.find(p=>p.id===state.activeProjectId);
+      if(!project||project.id!==action.projectId||project.activeCanvasId!==action.canvasId||!project.canvases.some(c=>c.id===action.canvasId)||!action.elements?.length)return state;
+      const next=activeProjectMutate(proj=>patchCanvas(proj,action.canvasId,{
+        elements:[...proj.canvases.find(c=>c.id===action.canvasId).elements,...action.elements],
+      }));
+      return {...next,selection:action.elements.map(el=>el.id),uploads:[...new Set([...(action.uploads||[]),...(state.uploads||[])])].slice(0,24)};
     }
     case 'add-element':
       return {

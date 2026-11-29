@@ -114,6 +114,7 @@ function SaveErrorBanner() {
 
 // ---------- Top bar ----------
 function TopBar({ onResize, onBulkCreate }) {
+  const clipboard = React.useContext(CanvasPasteContext);
   const { state, dispatch } = useStore();
   const proj = activeProject(state);
   const canvas = activeCanvas(state);
@@ -258,11 +259,8 @@ function TopBar({ onResize, onBulkCreate }) {
             disabled={!state.future.length} onClick={() => dispatch({ type: 'redo' })} />
           <MenuDivider />
           <MenuItem icon="copy" label="Copy" shortcut="⌘C" disabled={!state.selection.length}
-            onClick={() => { const els = canvas.elements.filter(el => state.selection.includes(el.id));
-              window.__petalClipboard = JSON.parse(JSON.stringify(els)); }} />
-          <MenuItem icon="paste" label="Paste" shortcut="⌘V" disabled={!window.__petalClipboard?.length}
-            onClick={() => { const dupes = (window.__petalClipboard || []).map(el => ({ ...el, id: uid(), x: el.x + 20, y: el.y + 20 }));
-              dupes.forEach(el => dispatch({ type: 'add-element', element: el })); }} />
+            onClick={()=>clipboard?.copy()} />
+          <MenuItem icon="paste" label="Paste" shortcut="⌘V" onClick={()=>clipboard?.paste()} />
           <MenuItem icon="duplicate" label="Duplicate" shortcut="⌘D" disabled={!state.selection.length}
             onClick={() => dispatch({ type: 'duplicate-elements', ids: state.selection })} />
           <MenuItem icon="trash" label="Delete" shortcut="⌫" disabled={!state.selection.length}
@@ -468,14 +466,6 @@ function EditorScreen({ progressNav, onResize, onBulkCreate }) {
       if (meta && (e.key === 'y' || (e.shiftKey && (e.key === 'z' || e.key === 'Z')))) { e.preventDefault(); dispatch({ type: 'redo' }); return; }
       if (meta && e.key === 'd' && state.selection.length) { e.preventDefault(); dispatch({ type: 'duplicate-elements', ids: state.selection }); return; }
       if (meta && e.key === 'a') { e.preventDefault(); dispatch({ type: 'set-selection', ids: canvas.elements.map(el => el.id) }); return; }
-      if (meta && e.key === 'c' && state.selection.length) {
-        const els = canvas.elements.filter(el => state.selection.includes(el.id));
-        window.__petalClipboard = JSON.parse(JSON.stringify(els)); return;
-      }
-      if (meta && e.key === 'v' && window.__petalClipboard) {
-        const dupes = window.__petalClipboard.map(el => ({ ...el, id: uid(), x: el.x + 20, y: el.y + 20 }));
-        dupes.forEach(el => dispatch({ type: 'add-element', element: el })); return;
-      }
       if (state.selection.length && (e.key === ']' || e.key === '[')) {
         e.preventDefault();
         const id = state.selection[0];
