@@ -1071,6 +1071,7 @@ function MobilePageTools({ activeTool, onOpen }) {
   ];
   return (
     <>
+      <CanvasPasteButton mobile/>
       {tools.map(([id, icon, label]) => (
         <button key={id} className="mobile-ribbon-tool mobile-ribbon-page-tool"
           aria-label={label} title={label} aria-expanded={activeTool === id} onClick={() => onOpen(id)}>

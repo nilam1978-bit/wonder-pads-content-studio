@@ -118,6 +118,7 @@ function LeftRail() {
       display: 'flex', flexDirection: 'column',
       padding: '12px 0', gap: 4,
     }}>
+      <CanvasPasteButton/>
       {RAIL_TOOLS.filter(t=>more||['text','images','brand','bg'].includes(t.id)).map(t => (
         <button key={t.id}
           onClick={() => dispatch({ type: 'set-tool', tool: state.tool === t.id ? null : t.id })}

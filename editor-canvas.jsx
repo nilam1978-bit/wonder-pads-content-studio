@@ -35,6 +35,12 @@ function ElementView({ el, selected, dispatch, scale, editing, setEditing }) {
           data-text-content-id={el.id}
           contentEditable={editing}
           suppressContentEditableWarning
+          onPaste={event=>{
+            if(!editing)return;
+            event.preventDefault();
+            const target=captureCanvasTextTarget(),text=event.clipboardData.getData('text/plain');
+            if(target&&text)insertCanvasText(target,text);
+          }}
           onInput={e => dispatch({
             type: 'update-element', id: el.id, patch: { text: e.currentTarget.innerText }, transient: true,
           })}

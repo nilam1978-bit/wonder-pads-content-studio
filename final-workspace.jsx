@@ -166,7 +166,7 @@ function FinalProjectWorkspace({isMobile}){
   const exit = () => dispatch({type:'close-project'});
   const backLabel = ({carousel:'Create', 'ready-content':'Content Library', history:'Saved writing', repurpose:'Reuse words'})[state.view] || 'Studio';
   const nav=<nav className="simple-nav final-progress" aria-label="Carousel workflow"><button onClick={exit}>← {backLabel}</button><button aria-current={step==='design'} onClick={()=>setStep('design')}>Design</button><button onClick={openTemplates}>Try templates</button><button aria-current={step==='source'} onClick={()=>setStep('source')}>Source text</button><button aria-current={step==='preview'} onClick={()=>setStep('preview')}>Preview & Download</button></nav>;
-  return <div className="simple-workspace"><SimpleStudioStyles/><style>{`.final-progress{justify-content:flex-start!important;padding:6px!important;gap:2px!important}.final-progress button{padding:10px 8px!important;font-size:13px!important}.final-review{display:flex;flex-direction:column;align-items:center;gap:16px}.final-review button{min-height:44px}.final-review .preview-buttons{display:flex;align-items:center;gap:20px}.final-review .preview-image{max-width:100%;overflow:hidden}`}</style>
+  return <CanvasPasteProvider enabled={step==='design'}><div className="simple-workspace"><SimpleStudioStyles/><style>{`.final-progress{justify-content:flex-start!important;padding:6px!important;gap:2px!important}.final-progress button{padding:10px 8px!important;font-size:13px!important}.final-review{display:flex;flex-direction:column;align-items:center;gap:16px}.final-review button{min-height:44px}.final-review .preview-buttons{display:flex;align-items:center;gap:20px}.final-review .preview-image{max-width:100%;overflow:hidden}`}</style>
     {bulkOpen && <BulkCreateDialog project={project} onClose={()=>setBulkOpen(false)} onCreate={copies=>{
       dispatch({type:'create-projects',projects:copies});
       setBulkOpen(false);
@@ -211,7 +211,7 @@ function FinalProjectWorkspace({isMobile}){
         <button className="sc-link" onClick={()=>exportProjectFile(project)}>Save editable backup</button><p className="simple-muted">Download the images, then select them in order when making your Instagram post. Other social versions are copyable text, not automatically published posts or videos.</p>{error&&<p role="alert">{error}</p>}
       </section>
     </div></main></>}
-  </div>;
+  </div></CanvasPasteProvider>;
 }
 Object.assign(window,{FinalProjectWorkspace});
 
