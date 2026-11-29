@@ -215,7 +215,7 @@ function elementToSVG(el, embedImages) {
     return `<g transform="${t}"${op}><text font-family="${ff}" font-size="${fs}" font-weight="${fw}" font-style="${fst}" text-decoration="${dec}" letter-spacing="${el.letterSpacing || 0}" fill="${el.color}" text-anchor="${anchor}">${tspans}</text></g>`;
   }
   if (el.type === 'image') {
-    const f = el.filter || { brightness: 100, contrast: 100, saturate: 100, blur: 0 };
+    const f = {brightness:100,contrast:100,saturate:100,blur:0,...el.filter};
     const fid = 'flt-' + el.id;
     const filter = (f.brightness !== 100 || f.contrast !== 100 || f.saturate !== 100 || f.blur !== 0)
       ? `<filter id="${fid}"><feColorMatrix type="saturate" values="${f.saturate / 100}"/><feComponentTransfer><feFuncR type="linear" slope="${(f.brightness / 100) * (f.contrast / 100)}" intercept="${(1 - f.contrast / 100) / 2}"/><feFuncG type="linear" slope="${(f.brightness / 100) * (f.contrast / 100)}" intercept="${(1 - f.contrast / 100) / 2}"/><feFuncB type="linear" slope="${(f.brightness / 100) * (f.contrast / 100)}" intercept="${(1 - f.contrast / 100) / 2}"/></feComponentTransfer>${f.blur ? `<feGaussianBlur stdDeviation="${f.blur}"/>` : ''}</filter>`
@@ -245,10 +245,16 @@ function elementToSVG(el, embedImages) {
     const rx = el.shape === 'circle' ? el.w / 2 : el.shape === 'rounded' ? 16 : 0;
     const ry = el.shape === 'circle' ? el.h / 2 : el.shape === 'rounded' ? 16 : 0;
     const clipId = 'clip-' + el.id;
+    const f = {brightness:100,contrast:100,saturate:100,blur:0,...el.filter};
+    const fid = 'flt-' + el.id;
+    const filter = (f.brightness !== 100 || f.contrast !== 100 || f.saturate !== 100 || f.blur !== 0)
+      ? `<filter id="${fid}"><feColorMatrix type="saturate" values="${f.saturate / 100}"/><feComponentTransfer><feFuncR type="linear" slope="${(f.brightness / 100) * (f.contrast / 100)}" intercept="${(1 - f.contrast / 100) / 2}"/><feFuncG type="linear" slope="${(f.brightness / 100) * (f.contrast / 100)}" intercept="${(1 - f.contrast / 100) / 2}"/><feFuncB type="linear" slope="${(f.brightness / 100) * (f.contrast / 100)}" intercept="${(1 - f.contrast / 100) / 2}"/></feComponentTransfer>${f.blur ? `<feGaussianBlur stdDeviation="${f.blur}"/>` : ''}</filter>`
+      : '';
+    const filterAttr = filter ? ` filter="url(#${fid})"` : '';
     let inner = '';
     if (el.src) {
       const image=el.crop&&photoCropRect(el)?croppedPhotoSVG(el):`<image width="${el.w}" height="${el.h}" preserveAspectRatio="xMidYMid slice" href="${escapeAttr(el.src)}"/>`;
-      inner = `<defs><clipPath id="${clipId}"><rect width="${el.w}" height="${el.h}" rx="${rx}" ry="${ry}"/></clipPath></defs><g clip-path="url(#${clipId})">${image}</g>`;
+      inner = `<defs><clipPath id="${clipId}"><rect width="${el.w}" height="${el.h}" rx="${rx}" ry="${ry}"/></clipPath></defs><g clip-path="url(#${clipId})">${filter}<g${filterAttr}>${image}</g></g>`;
     } else {
       inner = `<rect width="${el.w}" height="${el.h}" fill="${el.bg}" rx="${rx}" ry="${ry}" stroke="rgba(194,96,168,0.4)" stroke-width="2" stroke-dasharray="8 6"/>`;
     }

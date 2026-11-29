@@ -226,7 +226,7 @@ function ElementView({ el, selected, dispatch, scale, editing, setEditing }) {
           boxSizing: 'border-box',
         }}>
           {el.src ? (
-            <div style={{width:'100%',height:'100%',transform:`scale(${el.flipX?-1:1},${el.flipY?-1:1})`}}><img src={el.src} draggable={false} style={photoImageStyle(el)} /></div>
+            <div style={{width:'100%',height:'100%',transform:`scale(${el.flipX?-1:1},${el.flipY?-1:1})`}}><img src={el.src} draggable={false} style={{...photoImageStyle(el),filter:photoFilterStyle(el)}} /></div>
           ) : (
             <button type="button" aria-label="Add photo to frame" disabled={el.locked}
               onPointerDown={e=>e.stopPropagation()} onTouchStart={e=>e.stopPropagation()}

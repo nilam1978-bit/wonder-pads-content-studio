@@ -139,6 +139,8 @@ const newElement = (type, patch = {}) => {
   return { ...base, ...defaults[type], ...patch };
 };
 
+function photoFilterStyle(el){const f=el.filter||{};return `brightness(${f.brightness??100}%) contrast(${f.contrast??100}%) saturate(${f.saturate??100}%) blur(${f.blur||0}px)`;}
+
 function photoSizePatch(el,width){
   if(isBrandLogo(el)||isSquareFrame(el))return brandLogoSizePatch(el,Math.max(10,width));
   const w=Math.max(10,width),h=w*el.h/Math.max(1,el.w);
@@ -147,12 +149,15 @@ function photoSizePatch(el,width){
 function photoCropRect(el){
   const c=el.crop;
   if(!c||!Number.isFinite(c.sourceW)||!Number.isFinite(c.sourceH)||c.sourceW<=0||c.sourceH<=0)return null;
+  if(c.rect){const r=c.rect;return ['sx','sy','sw','sh'].every(k=>Number.isFinite(r[k]))&&r.sx>=0&&r.sy>=0&&r.sw>0&&r.sh>0&&r.sx+r.sw<=c.sourceW+1e-7&&r.sy+r.sh<=c.sourceH+1e-7?{...r}:null;}
   const zoom=clamp(Number(c.zoom)||1,1,5),x=clamp(Number(c.x)||0,0,1),y=clamp(Number(c.y)||0,0,1);
   const scale=Math.max(el.w/c.sourceW,el.h/c.sourceH)*zoom,sw=el.w/scale,sh=el.h/scale;
   return {sx:(c.sourceW-sw)*x,sy:(c.sourceH-sh)*y,sw,sh};
 }
 function photoImageStyle(el){
   const contain=el.type!=='frame'&&fitsWholeImage(el),c=!contain&&el.crop;
+  const r=c?.rect&&photoCropRect(el);
+  if(r)return {width:`${c.sourceW/r.sw*100}%`,height:`${c.sourceH/r.sh*100}%`,maxWidth:'none',display:'block',objectFit:'fill',transform:`translate(${-r.sx/c.sourceW*100}%,${-r.sy/c.sourceH*100}%)`,pointerEvents:'none'};
   const x=c?clamp(Number(c.x)||0,0,1)*100:50,y=c?clamp(Number(c.y)||0,0,1)*100:50,zoom=c?clamp(Number(c.zoom)||1,1,5):1;
   return {width:'100%',height:'100%',display:'block',objectFit:contain?'contain':'cover',objectPosition:`${x}% ${y}%`,transform:`scale(${zoom})`,transformOrigin:`${x}% ${y}%`,pointerEvents:'none'};
 }
@@ -657,6 +662,7 @@ function reducer(state, action) {
       if(!el||t.requestId!==action.requestId||!photoCropRect({...el,crop})||!['zoom','x','y'].every(k=>Number.isFinite(crop[k]))||crop.zoom<1||crop.zoom>5||crop.x<0||crop.x>1||crop.y<0||crop.y>1)return state;
       const side=Math.min(el.w,el.h),size=isSquareFrame(el)?{w:side,h:side}:el.type==='frame'?{w:el.w,h:el.h}:action.size;
       if(!size||!Number.isFinite(size.w)||!Number.isFinite(size.h)||size.w<10||size.h<10)return state;
+      if(crop.rect&&Math.abs(size.w/size.h-crop.rect.sw/crop.rect.sh)>1e-6)return state;
       const patch={crop:{...crop},imageFit:'cover',w:size.w,h:size.h,x:el.x+(el.w-size.w)/2,y:el.y+(el.h-size.h)/2};
       const next=activeProjectMutate(proj=>patchCanvas(proj,t.canvasId,{elements:proj.canvases.find(c=>c.id===t.canvasId).elements.map(e=>e.id===el.id?{...e,...patch}:e)}));
       return {...next,photoCropTarget:null};
@@ -1359,5 +1365,5 @@ function parseEditableProjectFile(text) {
   return state;
 }
 
-Object.assign(window, { uid, clamp, now, SIZE_PRESETS, defaultCanvas, newElement, framePhotoContext, isSquareFrame, photoCropContext, photoCropRect, photoImageStyle, photoSizePatch, newProject, newBlankProject, defaultBrand, defaultCarousel, reducer, initialState, computeSnapGuides, brandBackgroundElements, reflowBrandBackground, SLIDE_TEXT_STYLES, slideTextRole, styleSlideText, cleanSlideSwipe, starterBackgroundElements, StoreCtx, useStore, StoreProvider, activeProject, activeCanvas, useMediaQuery, useIsMobile, alignElementsToPage, exportEditableProjectFile, parseEditableProjectFile, STORAGE_KEY });
+Object.assign(window, { uid, clamp, now, SIZE_PRESETS, defaultCanvas, newElement, framePhotoContext, isSquareFrame, photoCropContext, photoCropRect, photoImageStyle, photoFilterStyle, photoSizePatch, newProject, newBlankProject, defaultBrand, defaultCarousel, reducer, initialState, computeSnapGuides, brandBackgroundElements, reflowBrandBackground, SLIDE_TEXT_STYLES, slideTextRole, styleSlideText, cleanSlideSwipe, starterBackgroundElements, StoreCtx, useStore, StoreProvider, activeProject, activeCanvas, useMediaQuery, useIsMobile, alignElementsToPage, exportEditableProjectFile, parseEditableProjectFile, STORAGE_KEY });
 

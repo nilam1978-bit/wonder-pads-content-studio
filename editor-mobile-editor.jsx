@@ -1094,7 +1094,7 @@ function trayToolsFor(el) {
   if (el.type === 'text') return ['font', 'size', 'colour', 'styles', 'format', 'opacity', 'position'];
   if (el.type === 'image') return ['size','flip','fit','replace-artwork','adjust',...(!fitsWholeImage(el)?['corners']:[]),'opacity','position'];
   if (el.type === 'icon') return ['colour','shape',...(CARE_ICON_LIBRARY.some(i=>i.id===el.name)?['accent']:[]), 'size', 'flip', 'replace-icon', 'opacity', 'position'];
-  if (el.type === 'frame') return ['size', 'frame', 'opacity', 'position'];
+  if (el.type === 'frame') return ['size', ...(el.src?['adjust']:[]), 'frame', 'opacity', 'position'];
   return ['colour',...(SHAPE_TYPES.includes(el.type)?['outline','shape']:['shape']),...(el.type==='rect'?['corners']:[]),...(el.type==='polygon'?['sides']:[]), 'size', 'opacity', 'position'];
 }
 const TRAY_LABELS = { styles: 'Text styles', font: 'Font', size: 'Size', colour: 'Colour', format: 'Spacing', opacity: 'Opacity', position: 'Position', flip: 'Flip', adjust: 'Adjust image', frame: 'Frame', fit:'Image fit', shape:'Stroke',corners:'Corners',sides:'Sides',outline:'Stroke',accent:'Soft fill', 'replace-icon': 'Change icon', 'replace-artwork': 'Replace artwork' };
@@ -1159,7 +1159,7 @@ function MobileSelectionTools({ el, activeTool, onTool }) {
       {trayToolsFor(el).includes('sides')&&tool('Polygon sides','sides')}{trayToolsFor(el).includes('accent')&&tool('Soft fill','accent',<><span className="mobile-ribbon-swatch" style={{background:el.iconAccent}}/>Fill</>)}
       {trayToolsFor(el).includes('colour') && tool(colourKey(el)==='fill'?'Fill colour':colourKey(el)==='stroke'?'Stroke colour':'Colour','colour',<><span className="mobile-ribbon-swatch" style={{background:el[colourKey(el)]}}/>{colourKey(el)==='fill'?'Fill':colourKey(el)==='stroke'?'Stroke':'Colour'}</>)}
       {el.type==='image' && tool('Image fit','fit')}
-      {el.type==='image' && tool('Adjust image','adjust','Adjust')}
+      {['image','frame'].includes(el.type)&&el.src && tool('Adjust image','adjust','Adjust')}
       {el.type==='image' && tool('Replace artwork','replace-artwork','Replace')}
       {el.type==='icon' && tool('Change icon','replace-icon')}
       {el.type==='frame' && tool('Frame','frame')}
