@@ -156,7 +156,7 @@ function MobileEditor({ onExit, progressNav, onPreview, onSource, onResize, onBu
         const c = p?.canvases[0];
         if (!c) return;
         const svg = canvasToSVG(c);
-        const blob = await rasterizeSVG(svg, c.w, c.h, 'image/jpeg', 0.72, 0.4);
+        const blob = c.elements.some(hasTextAppearance)?await rasterizeDesign(c,'image/jpeg',.4,.72):await rasterizeSVG(svg,c.w,c.h,'image/jpeg',.72,.4);
         if (!blob) return;
         const url = await blobToDataURL(blob);
         dispatch({ type: 'update-project-thumbnail', id: p.id, thumbnail: url });
@@ -1083,13 +1083,13 @@ const SHAPE_TYPES = ['rect', 'circle', 'triangle', 'star', 'heart', 'diamond', '
 
 // Which tray tools make sense for each kind of item.
 function trayToolsFor(el) {
-  if (el.type === 'text') return ['font', 'size', 'colour', 'styles', 'format', 'opacity', 'position'];
+  if (el.type === 'text') return ['font', 'size', 'colour', 'highlight', 'effects', 'styles', 'format', 'opacity', 'position'];
   if (el.type === 'image') return ['size','flip','fit','replace-artwork','adjust',...(!fitsWholeImage(el)?['corners']:[]),'opacity','position'];
   if (el.type === 'icon') return ['colour','shape',...(CARE_ICON_LIBRARY.some(i=>i.id===el.name)?['accent']:[]), 'size', 'flip', 'replace-icon', 'opacity', 'position'];
   if (el.type === 'frame') return ['size', ...(el.src?['adjust']:[]), 'frame', 'opacity', 'position'];
   return ['colour',...(SHAPE_TYPES.includes(el.type)?['outline','shape']:['shape']),...(el.type==='rect'?['corners']:[]),...(el.type==='polygon'?['sides']:[]), 'size', 'opacity', 'position'];
 }
-const TRAY_LABELS = { styles: 'Text styles', font: 'Font', size: 'Size', colour: 'Colour', format: 'Spacing', opacity: 'Opacity', position: 'Position', flip: 'Flip', adjust: 'Adjust image', frame: 'Frame', fit:'Image fit', shape:'Stroke',corners:'Corners',sides:'Sides',outline:'Stroke',accent:'Soft fill', 'replace-icon': 'Change icon', 'replace-artwork': 'Replace artwork' };
+const TRAY_LABELS = { styles: 'Text styles', font: 'Font', size: 'Size', colour: 'Colour', format: 'Spacing', opacity: 'Opacity', position: 'Position', highlight:'Highlight', effects:'Effects', flip: 'Flip', adjust: 'Adjust image', frame: 'Frame', fit:'Image fit', shape:'Stroke',corners:'Corners',sides:'Sides',outline:'Stroke',accent:'Soft fill', 'replace-icon': 'Change icon', 'replace-artwork': 'Replace artwork' };
 // The property that holds this item's main colour.
 function colourKey(el) {
   if (el.type === 'text' || el.type === 'icon') return 'color';
@@ -1139,7 +1139,9 @@ function MobileSelectionTools({ el, activeTool, onTool }) {
       <button className={chip+' mobile-ribbon-icon'} aria-label="Italic" aria-pressed={!!el.italic} disabled={locked} onClick={()=>change({italic:!el.italic})}><i>I</i></button>
       <button className={chip+' mobile-ribbon-icon'} aria-label="Underline" aria-pressed={!!el.underline} disabled={locked} onClick={()=>change({underline:!el.underline})}><u>U</u></button>
       <button className={chip+' mobile-ribbon-icon'} aria-label={'Alignment: '+el.align} disabled={locked} onClick={()=>change({align:el.align==='left'?'center':el.align==='center'?'right':'left'})}><Icon name={el.align==='center'?'align_c':el.align==='right'?'align_r':'align_l'} size={16}/></button>
-      {tool('Text styles','styles')}
+      {tool('Highlight words','highlight','Highlight')}
+      {tool('Text effects','effects','Effects')}
+      {tool('Text styles','styles','Looks')}
       {tool('Weight and spacing','format','Spacing')}
     </>:<>
       {['image','frame'].includes(el.type)&&<button type="button" className="mobile-ribbon-tool" aria-label="Crop photo" disabled={locked||!el.src} onClick={()=>dispatch({type:'open-photo-crop',id:el.id})}><Icon name="crop" size={18}/><span>Crop</span></button>}

@@ -43,6 +43,7 @@ function MobileToolTray({el,tool,onClose}){
   const update=patch=>dispatch({type:'update-element',id:el.id,patch});
   const [widthOpen,setWidthOpen]=React.useState(false);
   const slider=(label,key,min,max,step=1,value=el[key],make=value=>({[key]:value}),unit='px')=><MobileControlSlider key={label} label={label} unit={unit} value={Number(value)||0} min={min} max={max} step={step} onLive={value=>live(make(value))} onDone={done} onSet={value=>update(make(value))}/>;
+  if(['highlight','effects'].includes(tool))return <section className="mobile-ribbon-panel" aria-label={tool==='highlight'?'Highlight controls':'Effects controls'}><TextAppearanceControls key={el.id} el={el} mode={tool} update={update}/></section>;
   if(tool==='font')return <MobileFontLibrary el={el} onClose={onClose}/>;
   if(tool==='adjust')return <MobileImageAdjustments key={el.id} el={el} onClose={onClose}/>;
   if(['colour','outline','accent'].includes(tool)){const field=tool==='outline'?'stroke':tool==='accent'?'iconAccent':colourKey(el),title=el.type==='text'?'Colour':field==='fill'?'Fill':field==='iconAccent'?'Soft fill':field==='stroke'?'Stroke':'Colour';return <MobileColourLibrary key={field} el={el} field={field} title={title} onClose={onClose}/>;}
@@ -50,7 +51,7 @@ function MobileToolTray({el,tool,onClose}){
   if(tool==='size'&&['image','frame'].includes(el.type))return <section className="mobile-ribbon-panel" aria-label="Size controls"><MobileImageSizeTool el={el}/></section>;
   const title=TRAY_LABELS[tool]||tool;
   let content;
-  if(tool==='styles')content=<MobileStyleChoices el={el} update={update}/>;
+  if(tool==='styles')content=<div style={{overflow:'auto'}}><TextAppearanceControls el={el} mode="looks" update={update}/><p style={{margin:'4px 10px',fontSize:12}}>Font looks</p><MobileStyleChoices el={el} update={update}/></div>;
   if(tool==='format')content=<><div className="mobile-horizontal-weights"><WeightChips el={el} update={update}/></div>{slider('Letter spacing','letterSpacing',-2,30,.5,el.letterSpacing||0)}{slider('Line spacing','lineHeight',.8,2.4,.05,el.lineHeight||1.2,undefined,'×')}</>;
   if(tool==='opacity')content=slider('Opacity','opacity',0,100,1,(el.opacity??1)*100,value=>({opacity:value/100}),'%');
   if(tool==='shape')content=slider(el.type==='icon'?'Icon stroke width':'Stroke width','strokeWidth',el.type==='icon'?.5:0,el.type==='icon'?3:40,el.type==='icon'?.1:.5,el.strokeWidth??1);

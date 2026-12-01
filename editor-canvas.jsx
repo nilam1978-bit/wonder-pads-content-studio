@@ -5,6 +5,8 @@ const { useEffect: uE, useLayoutEffect: uLE, useRef: uR, useState: uS, useCallba
 function ElementView({ el, selected, dispatch, scale, editing, setEditing }) {
   const editNode = uR(null);
   const originalText = uR('');
+  const appearanceFontRevision=useAppearanceFonts(el.type==='text'&&!el.hidden&&hasTextAppearance(el));
+  uLE(()=>{if(el.type==='text'&&hasTextAppearance(el)){const h=textLayout(el).height;if(Math.abs(h-el.h)>1)dispatch({type:'update-element',id:el.id,patch:{h},transient:true});}},[appearanceFontRevision,el.id]);
   uLE(() => {
     if (!editing || !editNode.current) return;
     originalText.current = el.text;
@@ -27,6 +29,9 @@ function ElementView({ el, selected, dispatch, scale, editing, setEditing }) {
     className: 'element',
   };
 
+  if(el.type==='text'&&hasTextAppearance(el)&&!editing){
+    return <div {...commonProps}><svg data-text-content-id={el.id} aria-label={el.text} role="img" width={el.w} height={textLayout(el).height} style={{display:'block',overflow:'visible',pointerEvents:'none'}} dangerouslySetInnerHTML={{__html:textAppearanceSVG(el)}}/></div>;
+  }
   if (el.type === 'text') {
     return (
       <div {...commonProps}>

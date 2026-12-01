@@ -5,7 +5,7 @@ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8'),utils=read('ed
 function loadPasteApi(extra={}){
   const context={window:{},React:{createContext:()=>({})},uid:(()=>{let n=0;return()=>String(++n);})(),now:()=>123,clamp:(n,a,b)=>Math.max(a,Math.min(b,n)),FLORAL_STICKERS:[],textLayout:el=>({height:Math.max(40,Math.ceil(el.text.length/30)*50)}),...extra};
   vm.createContext(context);
-  vm.runInContext(utils.slice(utils.indexOf('const isIllustration'),utils.indexOf('// Branded backgrounds'))+'\n'+utils.slice(utils.indexOf('const HISTORY_LIMIT'),utils.indexOf('// -------------- Snap guides'))+'\n'+read('canvas-paste.js')+'\nObject.assign(window,{reducer,canvasPasteSnapshot,readCanvasClipboard,prepareCanvasPaste,canvasPasteField,studioPreviewAction});',context);
+  vm.runInContext(utils.slice(utils.indexOf('const isIllustration'),utils.indexOf('// Branded backgrounds'))+'\n'+utils.slice(utils.indexOf('const HISTORY_LIMIT'),utils.indexOf('// -------------- Snap guides'))+'\n'+utils.slice(utils.indexOf('const activeProject ='),utils.indexOf('// ---------------- Responsive hooks'))+'\n'+read('canvas-paste.js')+'\nObject.assign(window,{reducer,canvasPasteSnapshot,readCanvasClipboard,prepareCanvasPaste,canvasPasteField,studioPreviewAction});',context);
   return context.window;
 }
 async function runCanvasPasteChecks(api,assert){
