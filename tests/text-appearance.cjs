@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
 let createCanvas;
-try{createCanvas=require(process.env.CANVAS_MODULE||'@napi-rs/canvas').createCanvas;}catch{createCanvas=()=>({getContext:()=>({measureText:text=>({width:Array.from(text).length*20})})});}
+try{createCanvas=require(process.env.CANVAS_MODULE||'@napi-rs/canvas').createCanvas;}catch{createCanvas=()=>({toDataURL:()=> 'data:image/png;base64,',getContext:()=>({measureText:text=>({width:Array.from(text).length*20}),fillText(){},drawImage(){},save(){},restore(){}})});}
 const context={window:{},React:{},document:{createElement:()=>createCanvas(1,1)},uid:()=> 'test',now:()=>123,clamp:(n,a,b)=>Math.max(a,Math.min(b,n)),FLORAL_STICKERS:[]};vm.createContext(context);
 const util=read('editor-utils.jsx'),render=read('editor-export.jsx');
 vm.runInContext(util.slice(util.indexOf('const isIllustration'),util.indexOf('// Branded backgrounds'))+'\n'+util.slice(util.indexOf('const HISTORY_LIMIT'),util.indexOf('// -------------- Snap guides'))+'\n'+render.slice(render.indexOf('let textMeasureContext'),render.indexOf('// ---------- File save helper'))+'\n'+read('text-appearance.js'),context);
@@ -19,6 +19,15 @@ for(const [effect] of context.window.TEXT_EFFECT_OPTIONS)for(const [highlight] o
  for(const rect of [...plan.plates,...plan.marks])assert(rect.w>=0&&rect.h>0);
  const layers=context.textEffectLayers(plan);assert(layers.every(layer=>Number.isFinite(layer.dx)&&layer.alpha>=0));
 }
+for(const effect of ['shadow','lift','glow','neon']){
+ const plan=context.textAppearancePlan({...base,textEffect:effect});
+ assert.equal(context.textEffectLayers(plan).length,plan.passes.length,'Soft effects must use actual blur rather than a grid of letter copies');
+ assert(context.textEffectLayers(plan).every(layer=>layer.blur>0));
+ const bitmap=context.textEffectBitmap({...base,textEffect:effect},plan);assert(bitmap.canvas.width>base.w);assert(bitmap.canvas.height>plan.height);
+ assert.equal(context.textEffectBitmap({...base,textEffect:effect},plan),bitmap,'Cache unchanged halos');
+ assert(context.textAppearanceSVG({...base,textEffect:effect}).includes('data:image/png;base64,'));
+}
+assert(context.textEffectLayers(context.textAppearancePlan({...base,textEffect:'echo'})).every(layer=>layer.blur===0),'Echo intentionally keeps distinct offset copies');
 const spaced={...base,text:'What began as a\nnecessity became\nsomething I love.',w:1200,italic:true,highlightWords:['began','necessity','something','love'],keywordHighlightStyle:'color'};
 for(const line of context.textAppearancePlan(spaced).lines)assert.equal(line.runs.map(run=>run.text).join(''),line.text,'Highlight runs must retain every boundary space');
 assert.equal(context.textAppearancePlan({...base,textEffect:'outline'}).strokeWidth,base.fontSize*.025);
