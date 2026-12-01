@@ -65,9 +65,10 @@ function appearanceEscape(value){return String(value).replace(/[&<>"']/g,c=>({'&
 function textAppearanceSVG(el){
   const p=textAppearancePlan(el),esc=appearanceEscape;
   let hash=2166136261;for(const ch of JSON.stringify([el.id,el.text,el.w,el.fontFamily,el.fontWeight,el.italic,el.align,el.lineHeight,el.letterSpacing,el.highlightWords,p.effect,p.effectColor,p.fs]))hash=Math.imul(hash^ch.charCodeAt(0),16777619);
-  const id='text-fx-'+(hash>>>0).toString(36),font=`font-family="${esc(el.fontFamily||'sans-serif')}" font-size="${p.fs}" font-weight="${esc(el.fontWeight||400)}" font-style="${el.italic?'italic':'normal'}" letter-spacing="${p.spacing}" text-anchor="start"`;
+  const id='text-fx-'+(hash>>>0).toString(36),font=`font-family="${esc(el.fontFamily||'sans-serif')}" font-size="${p.fs}" font-weight="${esc(el.fontWeight||400)}" font-style="${el.italic?'italic':'normal'}" letter-spacing="${p.spacing}" text-anchor="start" xml:space="preserve" style="white-space:pre"`;
   const rect=r=>`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="${r.r}" fill="${esc(r.color)}" opacity="${r.alpha}"/>`;
   const runs=p.lines.flatMap(line=>line.runs);
+  // Each highlight run is a separate text node; preserve its leading/trailing spaces.
   const text=(run,attrs='')=>`<text ${font} x="${run.x}" y="${run.y}" ${attrs}>${esc(run.text)}</text>`;
   const layers=textEffectLayers(p),defs=layers.length?`<g id="${id}-glyphs">${runs.map(run=>text(run)).join('')}</g>`:'';
   const shadows=layers.map(pass=>`<use href="#${id}-glyphs" transform="translate(${pass.dx} ${pass.dy})" opacity="${pass.alpha}" fill="${esc(p.effectColor)}"/>`).join('');

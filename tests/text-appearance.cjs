@@ -19,6 +19,8 @@ for(const [effect] of context.window.TEXT_EFFECT_OPTIONS)for(const [highlight] o
  for(const rect of [...plan.plates,...plan.marks])assert(rect.w>=0&&rect.h>0);
  const layers=context.textEffectLayers(plan);assert(layers.every(layer=>Number.isFinite(layer.dx)&&layer.alpha>=0));
 }
+const spaced={...base,text:'What began as a\nnecessity became\nsomething I love.',w:1200,italic:true,highlightWords:['began','necessity','something','love'],keywordHighlightStyle:'color'};
+for(const line of context.textAppearancePlan(spaced).lines)assert.equal(line.runs.map(run=>run.text).join(''),line.text,'Highlight runs must retain every boundary space');
 assert.equal(context.textAppearancePlan({...base,textEffect:'outline'}).strokeWidth,base.fontSize*.025);
 for(const value of [.5,2.5,6,12]){const el={...base,textEffect:'outline',textOutlineThickness:value},plan=context.textAppearancePlan(el);assert.equal(plan.strokeWidth,base.fontSize*value/100);assert(context.textAppearanceSVG(el).includes('stroke-width="'+plan.strokeWidth+'"'));}
 assert.equal(context.textAppearancePlan({...base,textOutlineThickness:100}).outlineThickness,12);
