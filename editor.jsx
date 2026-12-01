@@ -574,6 +574,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
       <App />
       <FramePhotoPicker />
       <PhotoCropPicker />
+      <PhotoCutoutPicker />
       <SaveErrorBanner />
     </StoreProvider>
   </ErrorBoundary>

@@ -1334,6 +1334,8 @@ function ElementProperties({ el }) {
       <ElementQuickBar el={el} />
       {['image','frame'].includes(el.type)&&<button className="btn btn-tonal" disabled={!el.src||el.locked} onClick={()=>dispatch({type:'open-photo-crop',id:el.id})}>Crop photo</button>}
 
+      {['image','frame'].includes(el.type)&&<div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:8}}><PhotoCutoutActions el={el}/></div>}
+
       {/* Text-specific */}
       {el.type === 'text' && <TextProps el={el} update={update} />}
 

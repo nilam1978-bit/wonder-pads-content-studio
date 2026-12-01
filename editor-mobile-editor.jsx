@@ -118,33 +118,20 @@ function MobileEditor({ onExit, progressNav, onPreview, onSource, onResize, onBu
   // The active tool opens above the ribbon without changing the canvas layout.
   const [tray, setTray] = meS(null);
   const [backgroundSelected,setBackgroundSelected]=meS(false);
-  // Draft words separately; the canvas never becomes a keyboard input.
-  const [wordDraft, setWordDraft] = meS(null);
-  const [frozenCanvasHeight, setFrozenCanvasHeight] = meS(null);
-  const canvasHost = meR(null);
-  const closeTimer = meR(null);
-  meE(() => () => clearTimeout(closeTimer.current), []);
-  const editingId = null;
-  const setEditingId = () => {};
-  const endEdit = () => {};
-  const beginEdit = (id) => {
-    const el = canvas.elements.find(e => e.id === id);
-    if (!el || el.locked || el.type !== 'text') return;
-    clearTimeout(closeTimer.current);
-    setFrozenCanvasHeight(canvasHost.current?.getBoundingClientRect().height || null);
-    setWordDraft({id, text: el.text || '', original: el.text || ''});
+  // Edit words in the compact popover above the existing ribbon.
+  const [wordDraft,setWordDraft]=meS(null);
+  const canvasHost=meR(null);
+  const editingId=null,setEditingId=()=>{},endEdit=()=>{};
+  const beginEdit=id=>{
+    const el=canvas.elements.find(e=>e.id===id);
+    if(!el||el.locked||el.type!=='text')return;
+    setTray(null);setOpenSheet(null);setWordDraft({id,canvasId:canvas.id});
   };
-  const closeWords = (save) => {
-    if (save && wordDraft.text !== wordDraft.original)
-      dispatch({type:'update-element', id:wordDraft.id, patch:{text:wordDraft.text}});
-    document.activeElement?.blur?.();
-    setWordDraft(null);
-    closeTimer.current = setTimeout(() => setFrozenCanvasHeight(null), 350);
-  };
+  const closeWords=()=>{document.activeElement?.blur?.();setWordDraft(null);};
 
   const primaryEl = canvas ? canvas.elements.find(e => e.id === state.selection[0]) : null;
   const toggleSelected=id=>{const el=canvas.elements.find(e=>e.id===id);if(!el||el.locked||el.hidden)return;dispatch({type:'set-selection',ids:state.selection.includes(id)?state.selection.filter(x=>x!==id):[...state.selection,id]});};
-  const startMultiple=()=>{setMultiSelecting(true);setTray(null);dispatch({type:'set-selection',ids:state.selection.filter(id=>canvas.elements.some(e=>e.id===id&&!e.locked&&!e.hidden))});};
+  const startMultiple=()=>{setWordDraft(null);setMultiSelecting(true);setTray(null);dispatch({type:'set-selection',ids:state.selection.filter(id=>canvas.elements.some(e=>e.id===id&&!e.locked&&!e.hidden))});};
   meE(()=>setMultiSelecting(false),[canvas?.id]);
   meE(()=>{if(state.selection.length>1)setMultiSelecting(true);},[state.selection.length]);
   // Stop typing if the selection moves to something else.
@@ -156,6 +143,8 @@ function MobileEditor({ onExit, progressNav, onPreview, onSource, onResize, onBu
     if(['text','images','icons','shapes','frames'].includes(openSheet))setOpenSheet(null);
   }, [canvas?.id, primaryEl?.id]);
   meE(()=>setBackgroundSelected(false),[canvas?.id]);
+  meE(()=>{setWordDraft(d=>d&&(d.canvasId!==canvas?.id||d.id!==primaryEl?.id||primaryEl?.locked||primaryEl?.hidden)?null:d);},[canvas?.id,primaryEl?.id,primaryEl?.locked,primaryEl?.hidden]);
+  meE(()=>{if(openSheet)setWordDraft(null);},[openSheet]);
 
   // Regenerate thumbnail
   const thumbSig = proj ? sigForThumb(proj.canvases[0]) : '';
@@ -180,6 +169,7 @@ function MobileEditor({ onExit, progressNav, onPreview, onSource, onResize, onBu
   if (!proj || !canvas) return null;
 
   const openTool = (tool) => {
+    setWordDraft(null);
     setTray(null);
     setBackgroundSelected(false);
     dispatch({ type: 'set-tool', tool });
@@ -188,8 +178,9 @@ function MobileEditor({ onExit, progressNav, onPreview, onSource, onResize, onBu
 
   const closeSheet = () => setOpenSheet(null);
 
-  const pickTool = (tool) => setTray(t => (t === tool ? null : tool));
+  const pickTool = (tool) => {setWordDraft(null);setTray(t => (t === tool ? null : tool));};
   const clearSelection = () => {
+    setWordDraft(null);
     setTray(null);setBackgroundSelected(false);setMultiSelecting(false);
     dispatch({ type: 'set-selection', ids: [] });
   };
@@ -201,7 +192,6 @@ function MobileEditor({ onExit, progressNav, onPreview, onSource, onResize, onBu
       display: 'flex', flexDirection: 'column',
       background: 'var(--pink-100)',
     }}>
-      {wordDraft && <MobileWordsDialog draft={wordDraft} onChange={text=>setWordDraft(d=>({...d,text}))} onCancel={()=>closeWords(false)} onDone={()=>closeWords(true)} />}
       {/* Top bar */}
       <MobileEditorTopBar proj={proj} canvas={canvas} compact={!!editingId} onDone={endEdit}
         onBack={onExit}
@@ -217,7 +207,7 @@ function MobileEditor({ onExit, progressNav, onPreview, onSource, onResize, onBu
       {!editingId && progressNav}
 
       {/* Canvas area */}
-      <div ref={canvasHost} style={{ flex: frozenCanvasHeight ? '0 0 '+frozenCanvasHeight+'px' : 1, minHeight: 0, position: 'relative' }}>
+      <div ref={canvasHost} style={{ flex: 1, minHeight: 0, position: 'relative' }}>
         <MobileCanvasArea editingId={editingId} setEditingId={setEditingId}
           showTransformHandles={!activeTray && !openSheet&&!multiSelecting&&state.selection.length<2} multiSelecting={multiSelecting} onToggleSelection={toggleSelected}
           onOverview={!openSheet && proj.canvases.length > 1 ? () => openTool('pages') : undefined}
@@ -262,6 +252,7 @@ function MobileEditor({ onExit, progressNav, onPreview, onSource, onResize, onBu
         {(multiSelecting||state.selection.length>1)&&!openSheet&&<div className="mobile-ribbon-context"><MobileMultiTools onDone={clearSelection}/></div>}
         {primaryEl && !multiSelecting&&state.selection.length<2 && !['text','images','icons','shapes','frames','pages','ai'].includes(openSheet) && (
           <div className="mobile-ribbon-context">
+            {wordDraft?.id===primaryEl.id&&primaryEl.type==='text'&&!primaryEl.locked&&<CompactTextEditor key={canvas.id+primaryEl.id} el={primaryEl} onDone={closeWords}/>}
             {activeTray==='adjust'&&!openSheet&&!wordDraft?<MobileImageAdjustments key={canvas.id+primaryEl.id} el={primaryEl} onClose={()=>setTray(null)}/>:<>
             {activeTray && !openSheet && !wordDraft && (
               <MobileToolTray key={primaryEl.id + activeTray} el={primaryEl} tool={activeTray} onClose={() => setTray(null)} />
@@ -1152,6 +1143,7 @@ function MobileSelectionTools({ el, activeTool, onTool }) {
       {tool('Weight and spacing','format','Spacing')}
     </>:<>
       {['image','frame'].includes(el.type)&&<button type="button" className="mobile-ribbon-tool" aria-label="Crop photo" disabled={locked||!el.src} onClick={()=>dispatch({type:'open-photo-crop',id:el.id})}><Icon name="crop" size={18}/><span>Crop</span></button>}
+      <PhotoCutoutActions el={el} mobile/>
       {tool('Size','size')}
       {(isIllustration(el)||el.type==='image') && tool('Flip','flip')}
       {trayToolsFor(el).includes('outline')&&tool('Stroke colour','outline',<><span className="mobile-ribbon-swatch" style={{background:el.stroke}}/>Stroke</>)}
@@ -1486,61 +1478,3 @@ Object.assign(window, {
   MobileEditor, MobileEditorTopBar, MobilePagesStrip,
   MobileCanvasArea, MobileSelectionOverlay, MobilePagesOverview, MobileDownloadOptions, MobileRenameSheet,
 });
-
-function MobileWordsDialog({draft,onChange,onCancel,onDone}) {
-  const { state } = useStore();
-  const [improving, setImproving] = meS(false);
-  const [error, setError] = meS('');
-  const field=meR(null),cancel=meR(null),done=meR(null),dialog=meR(null),improveButton=meR(null);
-  meE(()=>{
-    const previous=document.activeElement;
-    const siblings=[...dialog.current.parentElement.children].filter(el=>el!==dialog.current);
-    const old=siblings.map(el=>el.inert);
-    siblings.forEach(el=>{el.inert=true;});
-    field.current?.focus({preventScroll:true});
-    return ()=>{siblings.forEach((el,i)=>{el.inert=old[i];});previous?.focus?.({preventScroll:true});};
-  },[]);
-  const keys=e=>{
-    if(e.key==='Escape'){e.preventDefault();onCancel();}
-    if(e.key==='Tab'){
-      const items=[cancel.current,done.current,field.current,improveButton.current].filter(el=>el&&!el.disabled);
-      const i=items.indexOf(document.activeElement);
-      e.preventDefault();items[(i+(e.shiftKey?items.length-1:1))%items.length]?.focus();
-    }
-  };
-  const improve = async () => {
-    const input = draft.text;
-    setImproving(true);
-    setError('');
-    try {
-      const text = await aiGenerate({
-        brand: state.brand, vocab: state.vocab, provider: 'gemini',
-        task: 'Improve this one carousel text element. Keep the meaning. Return only the revised words, without labels or commentary.',
-        input, platform: 'Instagram carousel',
-      });
-      if (!text?.trim()) throw new Error('No revised text returned.');
-      if (field.current?.value === input) onChange(text.trim());
-    } catch (err) {
-      setError(err.message || 'AI could not rewrite this just now.');
-    } finally {
-      setImproving(false);
-    }
-  };
-  return <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="mobile-words-title" onKeyDown={keys}
-    style={{position:'fixed',inset:0,height:'var(--studio-viewport-height, 100dvh)',zIndex:2000,background:'var(--cream, #fff)',display:'flex',flexDirection:'column',boxSizing:'border-box',paddingTop:'env(safe-area-inset-top, 0px)'}}>
-    <header style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,padding:'8px 12px',borderBottom:'1px solid var(--line)',flexShrink:0}}>
-      <button ref={cancel} className="btn btn-ghost" style={{minHeight:44}} onClick={onCancel}>Cancel</button>
-      <span id="mobile-words-title">Edit words</span>
-      <button ref={done} className="btn btn-primary" style={{minHeight:44}} onClick={onDone}>Done</button>
-    </header>
-    <textarea ref={field} aria-label="Edit selected words" value={draft.text} onChange={e=>onChange(e.target.value)}
-      style={{flex:1,minHeight:0,width:'100%',boxSizing:'border-box',resize:'none',border:0,padding:20,font:'18px/1.6 Montserrat, sans-serif',color:'var(--ink)',background:'transparent',outlineOffset:-3}} />
-    <footer style={{padding:'6px 12px',borderTop:'1px solid var(--line)'}}>
-      <button ref={improveButton} className="btn btn-tonal" disabled={improving||!draft.text.trim()} onClick={improve}>
-        {improving?'Improving…':'Improve with AI'}
-      </button>
-      {error&&<p role="alert">{error}</p>}
-    </footer>
-  </div>;
-}
-
