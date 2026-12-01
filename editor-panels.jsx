@@ -1656,8 +1656,9 @@ function TextProps({ el, update, mode='basic' }) {
     <>
       {mode==='basic'&&<>
       <SectionLabel>Text</SectionLabel>
-      <details style={{marginBottom:12}}><summary style={{padding:'10px 0',cursor:'pointer'}}>Text looks</summary><TextLookPicker el={el} update={update}/></details>
+      <details style={{marginBottom:12}}><summary style={{padding:'10px 0',cursor:'pointer'}}>Font looks</summary><TextLookPicker el={el} update={update}/></details>
       <SlideTextStyleControls el={el} update={update}/>
+      <TextAppearanceDesktop el={el} update={update}/>
       <textarea className="text-input" value={el.text || ''}
         aria-label="Edit selected text"
         onChange={e => update({ text: e.target.value })}
@@ -2059,3 +2060,8 @@ function TextLookPicker({el,update}) {
   </div>;
 }
 Object.assign(window,{TextLookPicker,TEXT_LOOKS});
+
+function TextAppearanceDesktop({el,update}){
+  const [mode,setMode]=React.useState('effects');
+  return <div style={{margin:'12px 0',border:'1px solid var(--line)',borderRadius:12}}><div role="tablist" aria-label="Text appearance" style={{display:'flex',gap:4,padding:6}}>{[['highlight','Highlight'],['effects','Effects'],['looks','Looks']].map(([id,label])=><button key={id} type="button" role="tab" aria-selected={mode===id} onClick={()=>setMode(id)} style={{flex:1,padding:8,borderRadius:8,background:mode===id?'var(--pink-100)':'transparent'}}>{label}</button>)}</div><TextAppearanceControls el={el} mode={mode} update={update}/></div>;
+}

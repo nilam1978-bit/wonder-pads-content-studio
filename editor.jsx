@@ -446,7 +446,7 @@ function EditorScreen({ progressNav, onResize, onBulkCreate }) {
         const c = p?.canvases[0];
         if (!c) return;
         const svg = canvasToSVG(c);
-        const blob = await rasterizeSVG(svg, c.w, c.h, 'image/jpeg', 0.72, 0.4);
+        const blob = c.elements.some(hasTextAppearance)?await rasterizeDesign(c,'image/jpeg',.4,.72):await rasterizeSVG(svg,c.w,c.h,'image/jpeg',.72,.4);
         if (!blob) return;
         const url = await blobToDataURL(blob);
         dispatch({ type: 'update-project-thumbnail', id: p.id, thumbnail: url });
@@ -515,11 +515,18 @@ function EditorScreen({ progressNav, onResize, onBulkCreate }) {
 function sigForThumb(canvas) {
   if (!canvas) return '';
   try {
+    const sources=sigForThumb.sourceCache||(sigForThumb.sourceCache=new Map());
+    const sourceKey=src=>{
+      if(!src)return '';
+      if(sources.has(src))return sources.get(src);
+      let hash=2166136261;for(let i=0;i<src.length;i++)hash=Math.imul(hash^src.charCodeAt(i),16777619);
+      const key=src.length+':'+(hash>>>0);sources.set(src,key);if(sources.size>24)sources.delete(sources.keys().next().value);return key;
+    };
     return canvas.w + 'x' + canvas.h + '|' + JSON.stringify(canvas.bg) + '|' +
       canvas.elements.map(e => e.id + ':' + Math.round(e.x) + ',' + Math.round(e.y) + ',' +
         Math.round(e.w) + ',' + Math.round(e.h) + ',' + Math.round(e.rot||0) + ',' +
         (e.text||'') + ',' + (e.fill||'') + ',' + (e.color||'') + ',' + !!e.flipX + ',' + !!e.flipY + ',' +
-        (e.type==='icon' ? e.name : '') + ',' + (e.artworkRevision||'') + ',' + JSON.stringify(e.crop||null) + ',' + JSON.stringify(e.filter||null)).join('|');
+        sourceKey(e.src) + ',' + (e.type==='icon' ? e.name : '') + ',' + (e.artworkRevision||'') + ',' + JSON.stringify(e.crop||null) + ',' + JSON.stringify(e.filter||null) + ',' + JSON.stringify([e.opacity,e.fontFamily,e.fontSize,e.fontWeight,e.lineHeight,e.letterSpacing,e.align,e.italic,e.underline,e.textEffect,e.textEffectColor,e.textOutlineThickness,e.highlightWords,e.keywordHighlightStyle,e.keywordHighlightColor])).join('|');
   } catch { return ''; }
 }
 

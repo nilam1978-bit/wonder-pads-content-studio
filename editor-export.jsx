@@ -195,6 +195,7 @@ function elementToSVG(el, embedImages) {
     const mid = 'aM-' + el.id;
     return `<g transform="${t}"${op}><defs><marker id="${mid}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${el.stroke}"/></marker></defs><line x1="4" y1="${el.h / 2}" x2="${el.w - 8}" y2="${el.h / 2}" stroke="${el.stroke}" stroke-width="${el.strokeWidth || 4}" stroke-linecap="round" marker-end="url(#${mid})"/></g>`;
   }
+  if (el.type === 'text'&&((el.textEffect&&el.textEffect!=='none')||el.highlightWords?.length)&&hasTextAppearance(el))return `<g transform="${t}"${op}>${textAppearanceSVG(el)}</g>`;
   if (el.type === 'text') {
     const fs = el.fontSize || 24;
     const ff = escapeAttr(el.fontFamily || 'sans-serif');
@@ -298,7 +299,7 @@ async function rasterizeSVG(svgString, w, h, mime = 'image/png', quality = 0.92,
 }
 
 // ---------- Export orchestrator ----------
-async function rasterizeDesign(canvas,mime='image/png'){
+async function rasterizeDesign(canvas,mime='image/png',scale=1,quality=.95){
   await document.fonts.ready;
   const embed=async src=>{
     if(!src||src.startsWith('data:'))return src;
@@ -306,8 +307,8 @@ async function rasterizeDesign(canvas,mime='image/png'){
     const blob=await response.blob();return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob);});
   };
   const background=canvas.bg?.type==='image'?{...canvas.bg,value:await embed(canvas.bg.value)}:canvas.bg;
-  const output=document.createElement('canvas');output.width=canvas.w;output.height=canvas.h;
-  const ctx=output.getContext('2d');
+  const output=document.createElement('canvas');output.width=Math.max(1,Math.round(canvas.w*scale));output.height=Math.max(1,Math.round(canvas.h*scale));
+  const ctx=output.getContext('2d');if(scale!==1)ctx.scale(scale,scale);
   const paintSVG=async svg=>{
     const blob=await rasterizeSVG(svg,canvas.w,canvas.h,'image/png',1,1);
     const url=URL.createObjectURL(blob);
@@ -348,6 +349,7 @@ async function rasterizeDesign(canvas,mime='image/png'){
     }
     if(el.type!=='text'){const embedded=el.src?{...el,src:await embed(el.src)}:el;await paintSVG(`<svg xmlns="http://www.w3.org/2000/svg" width="${canvas.w}" height="${canvas.h}">${elementToSVG(embedded,true)}</svg>`);continue;}
     ctx.save();ctx.translate(el.x+el.w/2,el.y+el.h/2);ctx.rotate((el.rot||0)*Math.PI/180);ctx.translate(-el.w/2,-el.h/2);
+    if(((el.textEffect&&el.textEffect!=='none')||el.highlightWords?.length)&&hasTextAppearance(el)){ctx.globalAlpha=el.opacity??1;drawTextAppearance(ctx,el);ctx.restore();continue;}
     ctx.globalAlpha=el.opacity??1;ctx.fillStyle=el.color;ctx.font=`${el.italic?'italic':'normal'} ${el.fontWeight||400} ${el.fontSize}px "${el.fontFamily}"`;
     if('letterSpacing' in ctx)ctx.letterSpacing=`${el.letterSpacing||0}px`;
     ctx.textAlign=el.align==='center'?'center':el.align==='right'?'right':'left';ctx.textBaseline='alphabetic';
@@ -356,7 +358,7 @@ async function rasterizeDesign(canvas,mime='image/png'){
     textLayout(el).lines.forEach((line,i)=>{ctx.fillText(line,x,y+i*lh);if(el.underline){const width=ctx.measureText(line).width;const left=x-(el.align==='center'?width/2:el.align==='right'?width:0);ctx.fillRect(left,y+i*lh+el.fontSize*.1,width,Math.max(1,el.fontSize*.05));}});
     ctx.restore();
   }
-  return new Promise((resolve,reject)=>output.toBlob(blob=>blob?resolve(blob):reject(new Error('Could not prepare image')),mime,.95));
+  return new Promise((resolve,reject)=>output.toBlob(blob=>blob?resolve(blob):reject(new Error('Could not prepare image')),mime,quality));
 }
 async function prepareImageFiles(canvases, format, filename) {
   const mime = format === 'png' ? 'image/png' : 'image/jpeg';
@@ -434,7 +436,8 @@ function openPrintWindow(canvases, filename) {
     const svg = canvasToSVG(c);
     return `<div class="page" style="width:${c.w}px;height:${c.h}px;">${svg}</div>`;
   }).join('');
-  w.document.write(`<!doctype html><html><head><title>${filename}</title>
+  const fontLinks=[...document.querySelectorAll('link[rel="stylesheet"]')].filter(link=>link.href.startsWith('https://fonts.googleapis.com/')).map(link=>link.outerHTML).join('');
+  w.document.write(`<!doctype html><html><head><title>${escapeText(filename)}</title>${fontLinks}
 <style>
   @page { margin: 0; size: auto; }
   html, body { margin: 0; padding: 0; background: #fff; }
@@ -450,7 +453,7 @@ function openPrintWindow(canvases, filename) {
 </head><body>
 <button class="cta" onclick="window.print()">Save as PDF ⌘P</button>
 ${pages}
-<script>setTimeout(()=>window.print(), 500);</script>
+<script>window.addEventListener('load',()=>document.fonts.ready.then(()=>window.print()),{once:true});</script>
 </body></html>`);
   w.document.close();
 }

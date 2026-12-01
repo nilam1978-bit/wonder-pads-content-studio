@@ -102,6 +102,7 @@ function timeAgo(ts) {
 
 // A mini svg-preview of a canvas (used for cards without a rasterized thumbnail yet).
 function MiniPreview({ canvas, maxW = 240, maxH = 240, fluid = false }) {
+  useAppearanceFonts(!!canvas?.elements.some(hasTextAppearance));
   if (!canvas) return null;
   const scale = Math.min(maxW / canvas.w, maxH / canvas.h);
   const w = canvas.w * scale;
