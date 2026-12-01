@@ -19,6 +19,10 @@ for(const [effect] of context.window.TEXT_EFFECT_OPTIONS)for(const [highlight] o
  for(const rect of [...plan.plates,...plan.marks])assert(rect.w>=0&&rect.h>0);
  const layers=context.textEffectLayers(plan);assert(layers.every(layer=>Number.isFinite(layer.dx)&&layer.alpha>=0));
 }
+assert.equal(context.textAppearancePlan({...base,textEffect:'outline'}).strokeWidth,base.fontSize*.025);
+for(const value of [.5,2.5,6,12]){const el={...base,textEffect:'outline',textOutlineThickness:value},plan=context.textAppearancePlan(el);assert.equal(plan.strokeWidth,base.fontSize*value/100);assert(context.textAppearanceSVG(el).includes('stroke-width="'+plan.strokeWidth+'"'));}
+assert.equal(context.textAppearancePlan({...base,textOutlineThickness:100}).outlineThickness,12);
+assert.equal(context.textAppearancePlan({...base,textOutlineThickness:-3}).outlineThickness,.5);
 const escaped=context.textAppearanceSVG({...base,text:'<script>alert("x")</script> & sewing',textEffect:'box'});assert(!escaped.includes('<script>'));assert(escaped.includes('&lt;script&gt;'));
 for(const look of context.window.QUICK_TEXT_LOOKS){const patch=context.textLookPatch(look.id);assert(!('text' in patch));assert(!('x' in patch));assert(!('fontSize' in patch));assert(!('w' in patch));}
 let state={activeProjectId:'p',projects:[{id:'p',activeCanvasId:'c',canvases:[{id:'c',elements:[base]}]}],past:[],future:[],selection:['quote']};
@@ -29,4 +33,5 @@ const main=read('editor.jsx');vm.runInContext(main.slice(main.indexOf('function 
 assert.notEqual(context.sigForThumb({w:1080,h:1350,bg:{},elements:[base]}),context.sigForThumb({w:1080,h:1350,bg:{},elements:[{...base,textEffect:'shadow'}]}));
 assert.notEqual(context.sigForThumb({w:1080,h:1350,bg:{},elements:[base]}),context.sigForThumb({w:1080,h:1350,bg:{},elements:[{...base,highlightWords:['pads']}]}));
 assert.notEqual(context.sigForThumb({w:1080,h:1350,bg:{},elements:[{...base,type:'image',src:'before.png'}]}),context.sigForThumb({w:1080,h:1350,bg:{},elements:[{...base,type:'image',src:'after.png'}]}));
+assert.notEqual(context.sigForThumb({w:1080,h:1350,bg:{},elements:[{...base,textEffect:'outline',textOutlineThickness:1}]}),context.sigForThumb({w:1080,h:1350,bg:{},elements:[{...base,textEffect:'outline',textOutlineThickness:6}]}));
 console.log('PASS: all effect/highlight combinations, Unicode whole-word/repeated matching, safe SVG text, shared wrapping, non-destructive looks, appearance Undo/Redo/persistence and thumbnail refresh.');

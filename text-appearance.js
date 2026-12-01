@@ -51,7 +51,7 @@ function textAppearancePlan(el){
     }
   }
   const passes=effect==='shadow'?[{dx:fs*.05,dy:fs*.07,blur:fs*.035,alpha:.4}]:effect==='lift'?[{dx:0,dy:fs*.08,blur:fs*.13,alpha:.4}]:effect==='echo'?[{dx:fs*.14,dy:fs*.14,blur:0,alpha:.22},{dx:fs*.07,dy:fs*.07,blur:0,alpha:.45}]:effect==='glow'?[{dx:0,dy:0,blur:fs*.14,alpha:.85}]:effect==='neon'?[{dx:0,dy:0,blur:fs*.2,alpha:.8},{dx:0,dy:0,blur:fs*.06,alpha:.95}]:[];
-  return {fs,lh,spacing,color,accent,effect,effectColor,lines,plates,marks,passes,height:textLayout(el).height,width:el.w,strokeWidth:effect==='hollow'?Math.max(1.5,fs*.04):Math.max(2,fs*.09)};
+  return {fs,lh,spacing,color,accent,effect,effectColor,lines,plates,marks,passes,height:textLayout(el).height,width:el.w,outlineThickness:Number.isFinite(el.textOutlineThickness)?clamp(el.textOutlineThickness,.5,12):2.5,strokeWidth:Math.max(.1,fs*(Number.isFinite(el.textOutlineThickness)?clamp(el.textOutlineThickness,.5,12):2.5)/100)};
 }
 function textEffectLayers(plan){
   return plan.passes.flatMap(pass=>{
