@@ -423,6 +423,21 @@ function photoCropContext(state,target){
   return project.canvases.find(c=>c.id===target.canvasId)?.elements.find(e=>e.id===target.elementId&&['image','frame'].includes(e.type)&&e.src===target.src&&!e.locked&&!e.hidden&&e.w===target.w&&e.h===target.h)||null;
 }
 
+function photoCutoutContext(state,target){
+  if(!target||state.activeProjectId!==target.projectId)return null;
+  const project=state.projects.find(p=>p.id===target.projectId);
+  if(!project||project.activeCanvasId!==target.canvasId)return null;
+  return project.canvases.find(c=>c.id===target.canvasId)?.elements.find(e=>e.id===target.elementId&&['image','frame'].includes(e.type)&&e.src===target.src&&e.w===target.w&&e.h===target.h&&!e.locked&&!e.hidden)||null;
+}
+function photoCutoutPatch(el,result){
+  const crop=el.crop?{...el.crop,sourceW:result.w,sourceH:result.h}:el.crop;
+  if(crop?.rect&&el.crop.sourceW>0&&el.crop.sourceH>0){
+    const x=result.w/el.crop.sourceW,y=result.h/el.crop.sourceH;
+    crop.rect={sx:crop.rect.sx*x,sy:crop.rect.sy*y,sw:crop.rect.sw*x,sh:crop.rect.sh*y};
+  }
+  return {src:result.src,cutout:{originalSrc:el.cutout?.originalSrc||el.src,w:result.w,h:result.h},...(crop?{crop}:{})};
+}
+
 function reducer(state, action) {
   action=normalizeAppProse(action);
   // History is per active project. We mutate state.projects, then push snapshot to state.past.
@@ -656,6 +671,26 @@ function reducer(state, action) {
       };
 
     // ---------- Element CRUD ----------
+    case 'open-photo-cutout': {
+      const project=state.projects.find(p=>p.id===state.activeProjectId),element=project?.canvases.find(c=>c.id===project.activeCanvasId)?.elements.find(e=>e.id===action.id);
+      if(!element?.src||!['image','frame'].includes(element.type)||element.locked||element.hidden)return state;
+      return {...state,photoCutoutTarget:{projectId:project.id,canvasId:project.activeCanvasId,elementId:element.id,src:element.src,w:element.w,h:element.h,mode:action.mode==='remove'?'remove':'brush',requestId:uid()}};
+    }
+    case 'close-photo-cutout':return {...state,photoCutoutTarget:null};
+    case 'apply-photo-cutout': {
+      const target=state.photoCutoutTarget,element=photoCutoutContext(state,target),result=action.result;
+      if(!element||target.requestId!==action.requestId||!result||!/^data:image\/png;base64,[A-Za-z0-9+/=\r\n]+$/.test(result.src)||!['w','h'].every(k=>Number.isInteger(result[k])&&result[k]>0&&result[k]<=1400))return state;
+      const patch=photoCutoutPatch(element,result);
+      const next=activeProjectMutate(proj=>patchCanvas(proj,target.canvasId,{elements:proj.canvases.find(c=>c.id===target.canvasId).elements.map(e=>e.id===element.id?{...e,...patch}:e)}));
+      return {...next,photoCutoutTarget:null};
+    }
+    case 'commit-compact-text': {
+      const project=state.projects.find(p=>p.id===state.activeProjectId),canvas=project?.canvases.find(c=>c.id===action.canvasId),element=canvas?.elements.find(e=>e.id===action.id);
+      if(project?.id!==action.projectId||project?.activeCanvasId!==action.canvasId||element?.type!=='text'||typeof action.originalText!=='string'||element.text===action.originalText)return state;
+      const original={...element,text:action.originalText};original.h=textLayout(original).height;
+      const snapshot=patchCanvas(project,canvas.id,{elements:canvas.elements.map(e=>e.id===element.id?original:e)});
+      return reducer(state,{type:'commit-transient',snapshot});
+    }
     case 'open-photo-crop': {
       const project=state.projects.find(p=>p.id===state.activeProjectId),el=project?.canvases.find(c=>c.id===project.activeCanvasId)?.elements.find(e=>e.id===action.id);
       if(!el?.src||!['image','frame'].includes(el.type)||el.locked||el.hidden)return state;
@@ -683,7 +718,7 @@ function reducer(state, action) {
       const target=state.framePhotoTarget;
       if(!target||action.request?.requestId!==target.requestId||!framePhotoContext(state,target)||typeof action.src!=='string'||!action.src)return state;
       const next=activeProjectMutate(proj=>patchCanvas(proj,target.canvasId,{
-        elements:proj.canvases.find(c=>c.id===target.canvasId).elements.map(e=>e.id===target.elementId?{...e,src:action.src,...(e.crop?{crop:null}:{})}:e),
+        elements:proj.canvases.find(c=>c.id===target.canvasId).elements.map(e=>e.id===target.elementId?{...e,src:action.src,cutout:null,...(e.crop?{crop:null}:{})}:e),
       }));
       return {...next,framePhotoTarget:null,uploads:state.uploads?.includes(action.src)?state.uploads:[action.src,...(state.uploads||[])].slice(0,24)};
     }
@@ -711,7 +746,10 @@ function reducer(state, action) {
             .map(e => {
               if(e.id !== action.id) return e;
               const merged=deepMerge(e,action.patch);
-              if(action.patch.src!==undefined&&action.patch.src!==e.src&&!Object.prototype.hasOwnProperty.call(action.patch,'crop'))merged.crop=null;
+              if(action.patch.src!==undefined&&action.patch.src!==e.src){
+                if(!Object.prototype.hasOwnProperty.call(action.patch,'crop'))merged.crop=null;
+                if(!Object.prototype.hasOwnProperty.call(action.patch,'cutout'))merged.cutout=null;
+              }
               if(merged.type==='text') merged.h=textLayout(merged).height;
               return merged;
             }),
@@ -1132,7 +1170,7 @@ const initialState = () => ({
 });
 
 function studioSnapshot(state) {
-  const { past, future, selection, framePhotoTarget, photoCropTarget, saveStatus, saveError, savedAt, ...persist } = state;
+  const { past, future, selection, framePhotoTarget, photoCropTarget, photoCutoutTarget, saveStatus, saveError, savedAt, ...persist } = state;
   return persist;
 }
 
@@ -1378,5 +1416,5 @@ function parseEditableProjectFile(text) {
   return state;
 }
 
-Object.assign(window, { uid, clamp, now, SIZE_PRESETS, defaultCanvas, newElement, framePhotoContext, isSquareFrame, photoCropContext, photoCropRect, photoImageStyle, photoFilterStyle, photoSizePatch, newProject, newBlankProject, defaultBrand, defaultCarousel, reducer, initialState, computeSnapGuides, brandBackgroundElements, reflowBrandBackground, SLIDE_TEXT_STYLES, slideTextRole, styleSlideText, cleanSlideSwipe, starterBackgroundElements, StoreCtx, useStore, StoreProvider, activeProject, activeCanvas, useMediaQuery, useIsMobile, alignElementsToPage, exportEditableProjectFile, parseEditableProjectFile, STORAGE_KEY });
+Object.assign(window, { uid, clamp, now, SIZE_PRESETS, defaultCanvas, newElement, framePhotoContext, photoCutoutContext, photoCutoutPatch, isSquareFrame, photoCropContext, photoCropRect, photoImageStyle, photoFilterStyle, photoSizePatch, newProject, newBlankProject, defaultBrand, defaultCarousel, reducer, initialState, computeSnapGuides, brandBackgroundElements, reflowBrandBackground, SLIDE_TEXT_STYLES, slideTextRole, styleSlideText, cleanSlideSwipe, starterBackgroundElements, StoreCtx, useStore, StoreProvider, activeProject, activeCanvas, useMediaQuery, useIsMobile, alignElementsToPage, exportEditableProjectFile, parseEditableProjectFile, STORAGE_KEY });
 
