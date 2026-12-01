@@ -53,27 +53,62 @@ function textAppearancePlan(el){
   const passes=effect==='shadow'?[{dx:fs*.05,dy:fs*.07,blur:fs*.035,alpha:.4}]:effect==='lift'?[{dx:0,dy:fs*.08,blur:fs*.13,alpha:.4}]:effect==='echo'?[{dx:fs*.14,dy:fs*.14,blur:0,alpha:.22},{dx:fs*.07,dy:fs*.07,blur:0,alpha:.45}]:effect==='glow'?[{dx:0,dy:0,blur:fs*.14,alpha:.85}]:effect==='neon'?[{dx:0,dy:0,blur:fs*.2,alpha:.8},{dx:0,dy:0,blur:fs*.06,alpha:.95}]:[];
   return {fs,lh,spacing,color,accent,effect,effectColor,lines,plates,marks,passes,height:textLayout(el).height,width:el.w,outlineThickness:Number.isFinite(el.textOutlineThickness)?clamp(el.textOutlineThickness,.5,12):2.5,strokeWidth:Math.max(.1,fs*(Number.isFinite(el.textOutlineThickness)?clamp(el.textOutlineThickness,.5,12):2.5)/100)};
 }
-function textEffectLayers(plan){
-  return plan.passes.flatMap(pass=>{
-    if(!pass.blur)return [pass];
-    const samples=[];let sum=0;
-    for(let y=-3;y<=3;y++)for(let x=-3;x<=3;x++){const weight=Math.exp(-(x*x+y*y)/2);sum+=weight;samples.push({dx:pass.dx+x*pass.blur,dy:pass.dy+y*pass.blur,weight});}
-    return samples.map(sample=>({dx:sample.dx,dy:sample.dy,alpha:pass.alpha*sample.weight/sum}));
-  });
+function textEffectLayers(plan){return plan.passes;}
+
+// Blur the complete glyph mask once. Spaced copies produce visible ghost letters at large sizes.
+// Share the resulting halo bitmap between SVG and native output; foreground text stays vector.
+const textEffectBitmapCache=new Map();
+if(document.fonts){
+  document.fonts.ready.then(()=>textEffectBitmapCache.clear());
+  document.fonts.addEventListener?.('loadingdone',()=>textEffectBitmapCache.clear());
+}
+function textEffectBitmap(el,p){
+  const passes=textEffectLayers(p).filter(pass=>pass.blur);
+  if(!passes.length)return null;
+  const key=JSON.stringify([el.fontFamily,el.fontWeight,el.italic,p.fs,p.spacing,p.effectColor,p.lines,p.height,el.w,passes]);
+  if(textEffectBitmapCache.has(key)){
+    const hit=textEffectBitmapCache.get(key);textEffectBitmapCache.delete(key);textEffectBitmapCache.set(key,hit);return hit;
+  }
+  const pad=Math.ceil(Math.max(...passes.map(pass=>pass.blur*4+Math.abs(pass.dx)+Math.abs(pass.dy)))+p.fs*.3);
+  const mask=document.createElement('canvas');mask.width=Math.max(1,Math.ceil(el.w+pad*2));mask.height=Math.max(1,Math.ceil(p.height+pad*2));
+  const ink=mask.getContext('2d');ink.font=`${el.italic?'italic ':''}${el.fontWeight||400} ${p.fs}px "${el.fontFamily||'sans-serif'}"`;ink.fillStyle=p.effectColor;ink.textBaseline='alphabetic';ink.textAlign='left';
+  if('letterSpacing' in ink)ink.letterSpacing=p.spacing+'px';
+  for(const run of p.lines.flatMap(line=>line.runs)){
+    if(!p.spacing||'letterSpacing' in ink)ink.fillText(run.text,pad+run.x,pad+run.y);
+    else {let prefix='';for(const char of Array.from(run.text)){ink.fillText(char,pad+run.x+ink.measureText(prefix).width+Array.from(prefix).length*p.spacing,pad+run.y);prefix+=char;}}
+  }
+  const canvas=document.createElement('canvas');canvas.width=mask.width;canvas.height=mask.height;const glow=canvas.getContext('2d');
+  for(const pass of passes){
+    glow.save();glow.globalAlpha=pass.alpha;glow.shadowColor=p.effectColor;glow.shadowBlur=pass.blur*2;
+    // Move the source outside the bitmap while placing only its blurred shadow inside it.
+    glow.shadowOffsetX=mask.width*2;glow.shadowOffsetY=pass.dy;glow.drawImage(mask,-mask.width*2+pass.dx,0);glow.restore();
+  }
+  const bitmap={canvas,x:-pad,y:-pad};
+  const pixels=canvas.width*canvas.height;
+  if(pixels<=8e6){
+    let total=pixels;for(const entry of textEffectBitmapCache.values())total+=entry.canvas.width*entry.canvas.height;
+    while(textEffectBitmapCache.size&&(textEffectBitmapCache.size>=8||total>8e6)){
+      const first=textEffectBitmapCache.keys().next().value,entry=textEffectBitmapCache.get(first);total-=entry.canvas.width*entry.canvas.height;textEffectBitmapCache.delete(first);
+    }
+    textEffectBitmapCache.set(key,bitmap);
+  }
+  return bitmap;
 }
 function appearanceEscape(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));}
 function textAppearanceSVG(el){
   const p=textAppearancePlan(el),esc=appearanceEscape;
-  let hash=2166136261;for(const ch of JSON.stringify([el.id,el.text,el.w,el.fontFamily,el.fontWeight,el.italic,el.align,el.lineHeight,el.letterSpacing,el.highlightWords,p.effect,p.effectColor,p.fs]))hash=Math.imul(hash^ch.charCodeAt(0),16777619);
-  const id='text-fx-'+(hash>>>0).toString(36),font=`font-family="${esc(el.fontFamily||'sans-serif')}" font-size="${p.fs}" font-weight="${esc(el.fontWeight||400)}" font-style="${el.italic?'italic':'normal'}" letter-spacing="${p.spacing}" text-anchor="start"`;
+  const font=`font-family="${esc(el.fontFamily||'sans-serif')}" font-size="${p.fs}" font-weight="${esc(el.fontWeight||400)}" font-style="${el.italic?'italic':'normal'}" letter-spacing="${p.spacing}" text-anchor="start" xml:space="preserve" style="white-space:pre"`;
   const rect=r=>`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="${r.r}" fill="${esc(r.color)}" opacity="${r.alpha}"/>`;
   const runs=p.lines.flatMap(line=>line.runs);
+  // Each highlight run is a separate text node; preserve its leading/trailing spaces.
   const text=(run,attrs='')=>`<text ${font} x="${run.x}" y="${run.y}" ${attrs}>${esc(run.text)}</text>`;
-  const layers=textEffectLayers(p),defs=layers.length?`<g id="${id}-glyphs">${runs.map(run=>text(run)).join('')}</g>`:'';
-  const shadows=layers.map(pass=>`<use href="#${id}-glyphs" transform="translate(${pass.dx} ${pass.dy})" opacity="${pass.alpha}" fill="${esc(p.effectColor)}"/>`).join('');
+  const bitmap=textEffectBitmap(el,p);
+  if(bitmap&&!bitmap.url)bitmap.url=bitmap.canvas.toDataURL('image/png');
+  const softShadow=bitmap?`<image x="${bitmap.x}" y="${bitmap.y}" width="${bitmap.canvas.width}" height="${bitmap.canvas.height}" href="${bitmap.url}"/>`:'';
+  const shadows=softShadow+textEffectLayers(p).filter(pass=>!pass.blur).map(pass=>`<g transform="translate(${pass.dx} ${pass.dy})" opacity="${pass.alpha}" fill="${esc(p.effectColor)}">${runs.map(run=>text(run)).join('')}</g>`).join('');
   const outline=p.effect==='outline'||p.effect==='hollow'?runs.map(run=>text(run,`fill="none" stroke="${esc(p.effect==='hollow'&&run.highlighted&&['color','pill'].includes(el.keywordHighlightStyle)?run.color:p.effectColor)}" stroke-width="${p.strokeWidth}" stroke-linejoin="round"`)).join(''):'';
   const foreground=p.effect==='hollow'?'':runs.map(run=>text(run,`fill="${esc(run.color)}"`)).join('');
-  return (defs?'<defs>'+defs+'</defs>':'')+p.plates.map(rect).join('')+p.marks.map(rect).join('')+shadows+outline+foreground;
+  return p.plates.map(rect).join('')+p.marks.map(rect).join('')+shadows+outline+foreground;
 }
 function paintTextAppearance(ctx,el){
   const p=textAppearancePlan(el),alpha=ctx.globalAlpha;
@@ -86,7 +121,8 @@ function paintTextAppearance(ctx,el){
   const rect=r=>{ctx.globalAlpha=alpha*r.alpha;ctx.fillStyle=r.color;ctx.beginPath();ctx.roundRect(r.x,r.y,r.w,r.h,Math.max(0,Math.min(r.r,r.w/2,r.h/2)));ctx.fill();};
   p.plates.forEach(rect);p.marks.forEach(rect);
   const runs=p.lines.flatMap(line=>line.runs);
-  for(const pass of textEffectLayers(p)){ctx.save();ctx.globalAlpha=alpha*pass.alpha;ctx.translate(pass.dx,pass.dy);ctx.fillStyle=p.effectColor;
+  const bitmap=textEffectBitmap(el,p);if(bitmap){ctx.globalAlpha=alpha;ctx.drawImage(bitmap.canvas,bitmap.x,bitmap.y);}
+  for(const pass of textEffectLayers(p).filter(pass=>!pass.blur)){ctx.save();ctx.globalAlpha=alpha*pass.alpha;ctx.translate(pass.dx,pass.dy);ctx.fillStyle=p.effectColor;
     runs.forEach(run=>drawRun(run));ctx.restore();
   }
   ctx.globalAlpha=alpha;ctx.lineJoin='round';ctx.lineWidth=p.strokeWidth;

@@ -24,6 +24,35 @@ async function main(){
   const original=await selected();await page.getByRole('button',{name:'Text styles',exact:true}).click();await page.getByRole('button',{name:'Cream box',exact:true}).click();assert.equal((await selected()).textEffect,'box');await page.screenshot({path:path.join(output,'mobile-looks.png')});assert.equal((await selected()).text,original.text);assert.equal((await selected()).x,original.x);
   await page.getByRole('button',{name:'Undo',exact:true}).click();assert.equal((await selected()).textEffect,'shadow');await page.getByRole('button',{name:'Redo',exact:true}).click();assert.equal((await selected()).textEffect,'box');await page.evaluate(()=>window.appearanceDispatch({type:'set-selection',ids:['qa-text']}));
   await page.getByRole('button',{name:'Edit words',exact:true}).click();const textarea=page.getByRole('textbox',{name:'Edit selected words',exact:true});assert.equal(await textarea.getAttribute('rows'),'3');await textarea.fill('Soft pads, made with care.\nYour own words stay editable.');await page.getByRole('button',{name:'Done',exact:true}).click();assert((await selected()).text.includes('stay editable'));assert.equal((await selected()).textEffect,'box');
+  // SVG must retain spaces at highlight boundaries, including standalone spaces between selected words.
+  const spacingChecks=await page.evaluate(()=>{
+   const reports=[];
+   for(const italic of [false,true])for(const align of ['left','center','right'])for(const letterSpacing of [0,2])for(const style of ['color','underline','marker','pill']){
+    const el=newElement('text',{text:'What began as a\nnecessity became\nsomething I love.',fontFamily:'Georgia',fontSize:64,italic,align,letterSpacing,w:900,highlightWords:['began','necessity','something','love'],keywordHighlightStyle:style});
+    const plan=textAppearancePlan(el),svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('width','900');svg.setAttribute('height',String(plan.height));svg.innerHTML=textAppearanceSVG(el);document.body.appendChild(svg);
+    const runs=plan.lines.flatMap(line=>line.runs),nodes=[...svg.querySelectorAll('text')];
+    reports.push(...nodes.map((node,i)=>({text:runs[i].text,expected:runs[i].text.length,actual:node.getNumberOfChars(),italic,align,letterSpacing,style})));
+    svg.remove();
+   }
+   return reports;
+  });
+  assert(spacingChecks.every(run=>run.actual===run.expected),'Highlight boundary spaces were collapsed: '+JSON.stringify(spacingChecks.filter(run=>run.actual!==run.expected).slice(0,5)));
+  const beforeSoftPreview=await selected();
+  const softEffects=await page.evaluate(()=>{
+   return ['shadow','lift','glow','neon'].map(effect=>{
+    const el=newElement('text',{text:'I',fontFamily:'Georgia',fontSize:160,w:240,textEffect:effect,textEffectColor:'#361929'}),plan=textAppearancePlan(el),bitmap=textEffectBitmap(el,plan);
+    const ctx=bitmap.canvas.getContext('2d'),row=Math.round(-bitmap.y+plan.lines[0].y-plan.fs*.4),data=ctx.getImageData(0,row,bitmap.canvas.width,1).data;
+    const alpha=Array.from({length:bitmap.canvas.width},(_,x)=>data[x*4+3]);
+    return {effect,peak:Math.max(...alpha),coverage:alpha.filter(value=>value>0).length,jump:Math.max(...alpha.slice(1).map((value,i)=>Math.abs(value-alpha[i]))),copies:textEffectLayers(plan).length,passes:plan.passes.length};
+   });
+  });
+  for(const effect of softEffects){assert(effect.peak>0&&effect.coverage>20,'Missing blur: '+JSON.stringify(effect));assert(effect.jump<15,'Ghosted/discontinuous halo: '+JSON.stringify(effect));assert.equal(effect.copies,effect.passes);}
+  // Review the reported large-text case in the actual mobile canvas.
+  for(const effect of ['glow','neon']){
+   await page.evaluate(effect=>window.appearanceDispatch({type:'update-element',id:'qa-text',patch:{text:'You see flowers\nI see potential pads',fontFamily:'Georgia',fontSize:100,textEffect:effect,textEffectColor:'#361929',highlightWords:[],keywordHighlightStyle:'none'}}),effect);
+   await page.screenshot({path:path.join(output,'mobile-'+effect+'.png')});
+  }
+  await page.evaluate(patch=>window.appearanceDispatch({type:'update-element',id:'qa-text',patch}),beforeSoftPreview);
   const matrix=await page.evaluate(async()=>{
    const reports=[];for(const [effect]of TEXT_EFFECT_OPTIONS)for(const style of ['none','color','underline','marker','pill']){
     const el=newElement('text',{id:'render-'+effect+'-'+style,text:'Soft pads, soft cotton\nMade with care',fontFamily:'Arial',fontWeight:600,fontSize:36,lineHeight:1.25,letterSpacing:1,x:35,y:90,w:350,align:'center',textEffect:effect,textEffectColor:effect==='box'||effect==='pill'?'#78265F':'#963D80',color:effect==='box'||effect==='pill'?'#FFF8EE':'#361929',textOutlineThickness:effect==='outline'?.5:effect==='hollow'?12:undefined,highlightWords:['soft','care'],keywordHighlightStyle:style,keywordHighlightColor:'#E8B8DC',opacity:.7,rot:7});
