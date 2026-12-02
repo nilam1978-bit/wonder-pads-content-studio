@@ -240,6 +240,7 @@ function TopBar({ onResize, onBulkCreate }) {
           <MenuLabel>Pages</MenuLabel>
           <MenuItem icon="plus" label="New page" onClick={() => dispatch({ type: 'add-canvas' })} />
           <MenuItem icon="duplicate" label="Duplicate page" onClick={() => dispatch({ type: 'duplicate-canvas', id: canvas.id })} />
+          <MenuItem icon="duplicate" label="Copy slide style" onClick={() => dispatch({type:'open-copy-slide-style',id:canvas.id})} />
           <MenuDivider />
           <MenuLabel>Download</MenuLabel>
           <MenuItem icon="image_export" label="Export as PNG" onClick={() => doExport('png')} />

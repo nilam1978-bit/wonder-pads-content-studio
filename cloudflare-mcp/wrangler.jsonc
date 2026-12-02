@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "wonder-pads-studio-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-02",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "vars": {
+    "MCP_RESOURCE": "https://wonder-pads-studio-mcp.replace-with-your-subdomain.workers.dev/mcp",
+    "STUDIO_OWNER_LOGIN": "nilam1978-bit"
+  },
+  "kv_namespaces": [{"binding":"OAUTH_KV", "id":"REPLACE_WITH_CREATED_KV_ID"}],
+  "r2_buckets": [{"binding":"DESIGNS", "bucket_name":"wonder-pads-studio-designs"}]
+}
