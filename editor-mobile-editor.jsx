@@ -185,6 +185,7 @@ function MobileEditor({ onExit, progressNav, onPreview, onSource, onResize, onBu
     setTray(null);setBackgroundSelected(false);setMultiSelecting(false);
     dispatch({ type: 'set-selection', ids: [] });
   };
+  const slideNavigation=<nav className="mobile-slide-navigation" aria-label="Slide navigation"><button aria-label={`View all slides, slide ${proj.canvases.findIndex(c=>c.id===canvas.id)+1} of ${proj.canvases.length}`} onClick={()=>openTool('pages')}>{proj.canvases.findIndex(c=>c.id===canvas.id)+1} / {proj.canvases.length}</button><button aria-label="Add slide" onClick={()=>dispatch({type:'add-canvas'})}><Icon name="plus" size={16}/><span>Add slide</span></button></nav>;
   const activeTray = primaryEl && (!primaryEl.locked || tray === 'position') && trayToolsFor(primaryEl).includes(tray) ? tray : null;
 
   return (
@@ -209,7 +210,7 @@ function MobileEditor({ onExit, progressNav, onPreview, onSource, onResize, onBu
 
       {/* Canvas area */}
       <div ref={canvasHost} style={{ flex: 1, minHeight: 0, position: 'relative' }}>
-        {openSheet==='pages'?<MobilePagesOverview inline onClose={closeSheet}/>:<MobileCanvasArea editingId={editingId} setEditingId={setEditingId}
+        {openSheet==='pages'?<MobilePagesOverview inline onClose={closeSheet}/>:<MobileCanvasArea navigation={slideNavigation} editingId={editingId} setEditingId={setEditingId}
           showTransformHandles={!activeTray && !openSheet&&!multiSelecting&&state.selection.length<2} multiSelecting={multiSelecting} onToggleSelection={toggleSelected}
           onOverview={!openSheet && !multiSelecting ? () => openTool('pages') : undefined}
           onEditWords={(id) => beginEdit(id)} onBackground={()=>{if(multiSelecting)return;dispatch({type:'set-selection',ids:[]});setTray(null);setBackgroundSelected(true);}} />}
@@ -245,7 +246,6 @@ function MobileEditor({ onExit, progressNav, onPreview, onSource, onResize, onBu
       </div>
 
       <div className="mobile-ribbon-dock">
-      {openSheet!=='pages'&&<nav className="mobile-slide-navigation" aria-label="Slide navigation"><button aria-label={`View all slides, slide ${proj.canvases.findIndex(c=>c.id===canvas.id)+1} of ${proj.canvases.length}`} onClick={()=>openTool('pages')}>{proj.canvases.findIndex(c=>c.id===canvas.id)+1} / {proj.canvases.length}</button><button aria-label="Add slide" onClick={()=>dispatch({type:'add-canvas'})}><Icon name="plus" size={16}/><span>Add slide</span></button></nav>}
         {['text','images','icons','elements','shapes','frames','ai'].includes(openSheet)&&<div className="mobile-ribbon-context">{openSheet==='ai'?<MobileAiTools key={canvas.id} canvas={canvas} selected={primaryEl} onClose={closeSheet}/>:['elements','shapes','frames'].includes(openSheet)?<MobileElementsLibrary key={canvas.id} tool={openSheet} onChoose={openTool} onClose={closeSheet}/>:<MobileInsertLibrary key={canvas.id+openSheet} tool={openSheet} onClose={closeSheet}/>}</div>}
         {(multiSelecting||state.selection.length>1)&&!openSheet&&<div className="mobile-ribbon-context"><MobileMultiTools onDone={clearSelection}/></div>}
         {primaryEl && !multiSelecting&&state.selection.length<2 && !['text','images','icons','elements','shapes','frames','pages','ai'].includes(openSheet) && (
@@ -431,9 +431,11 @@ function MobilePagesStrip({ proj, onOpen }) {
   );
 }
 
-function MobileCanvasArea({ onEditWords, editingId: editingIdProp, setEditingId: setEditingIdProp, showTransformHandles = true, onOverview, onBackground, multiSelecting=false, onToggleSelection }) {
+function MobileCanvasArea({ navigation, onEditWords, editingId: editingIdProp, setEditingId: setEditingIdProp, showTransformHandles = true, onOverview, onBackground, multiSelecting=false, onToggleSelection }) {
   const { state, dispatch } = useStore();
   const canvas = activeCanvas(state);
+  // Reserve room for navigation and the contextual ribbon when fitting the slide.
+  const bottomSpace=navigation?100:0;
   const stageRef = meR(null);
   const multiTap = meR(null);
   const [pan, setPan] = meS({ x: 0, y: 0 });
@@ -471,7 +473,7 @@ function MobileCanvasArea({ onEditWords, editingId: editingIdProp, setEditingId:
     const rect = stageRef.current.getBoundingClientRect();
     const scaledW = canvas.w * state.zoom;
     const scaledH = canvas.h * state.zoom;
-    setPan({ x: (rect.width - scaledW) / 2, y: (rect.height - scaledH) / 2 });
+    setPan({ x: (rect.width - scaledW) / 2, y: (rect.height - bottomSpace - scaledH) / 2 });
   }, [canvas?.id, canvas?.w, canvas?.h]);
 
   // Auto-fit on first mount
@@ -479,11 +481,11 @@ function MobileCanvasArea({ onEditWords, editingId: editingIdProp, setEditingId:
     if (!stageRef.current || !canvas) return;
     const rect = stageRef.current.getBoundingClientRect();
     const availW = rect.width - 40;
-    const availH = rect.height - 40;
+    const availH = rect.height - 40 - bottomSpace;
     const z = clamp(Math.min(availW / canvas.w, availH / canvas.h), 0.05, 4);
     fitZoom.current = z;
     skipZoomPan.current = z;
-    setPan({ x: (rect.width - canvas.w * z) / 2, y: (rect.height - canvas.h * z) / 2 });
+    setPan({ x: (rect.width - canvas.w * z) / 2, y: (rect.height - bottomSpace - canvas.h * z) / 2 });
     dispatch({ type: 'set-zoom', zoom: z });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canvas?.id]);
@@ -858,6 +860,8 @@ function MobileCanvasArea({ onEditWords, editingId: editingIdProp, setEditingId:
         <MobileTransformHandle icon="rotate_element" label="Drag to rotate" onDrag={e => startRotate(e, primary.id)} />
         <MobileTransformHandle icon="move_element" label="Drag to move" onDrag={e => startElementDrag(e, primary.id)} />
       </div>}
+
+      {navigation&&<div className="mobile-canvas-navigation" style={{top:Math.max(8,Math.min(pan.y+canvas.h*state.zoom+8,(stageSize?.height||window.innerHeight)-96))}} onPointerDown={event=>event.stopPropagation()} onTouchStart={event=>event.stopPropagation()}>{navigation}</div>}
 
       {/* Zoom badge */}
       <div style={{
