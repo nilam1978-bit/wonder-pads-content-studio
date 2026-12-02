@@ -268,11 +268,11 @@ function MobileEditor({ onExit, progressNav, onPreview, onSource, onResize, onBu
           </div>
         )}
         {backgroundSelected&&!primaryEl&&!openSheet&&<div className="mobile-ribbon-context">{(tray==='bg-fill'||tray==='bg-images')&&<MobileBackgroundLibrary key={canvas.id+tray} mode={tray==='bg-images'?'images':'fill'} onClose={()=>setTray(null)}/>}<MobileRibbon label="Slide tools" end={<button className="mobile-ribbon-pin mobile-ribbon-done" aria-label="Done selecting background" onClick={()=>{setTray(null);setBackgroundSelected(false);}}><Icon name="check" size={22}/></button>}>
-          <button className="mobile-ribbon-tool" aria-label="Background fill" aria-expanded={tray==='bg-fill'} onClick={()=>setTray(tray==='bg-fill'?null:'bg-fill')}><Icon name="bg" size={19}/><span>BG</span></button>
-          <button className="mobile-ribbon-tool" aria-label="Background image" aria-expanded={tray==='bg-images'} onClick={()=>setTray(tray==='bg-images'?null:'bg-images')}><Icon name="images" size={19}/><span>BG photo</span></button>
-          <button className="mobile-ribbon-tool" aria-label="Copy slide style" onClick={()=>{setTray(null);dispatch({type:'open-copy-slide-style',id:canvas.id});}}><Icon name="style_copy" size={19}/><span>Copy style</span></button>
-          <button className="mobile-ribbon-tool" aria-label="Duplicate slide" onClick={()=>dispatch({type:'duplicate-canvas',id:canvas.id})}><Icon name="duplicate" size={19}/><span>Duplicate</span></button>
-          <button className="mobile-ribbon-tool mobile-slide-delete" aria-label="Delete slide" disabled={proj.canvases.length===1} onClick={()=>{if(confirm('Delete this slide? You can restore it with Undo.'))dispatch({type:'delete-canvas',id:canvas.id});}}><Icon name="trash" size={19}/><span>Delete</span></button>
+          <button className="mobile-ribbon-tool" aria-label="Background fill" title="Background fill" aria-expanded={tray==='bg-fill'} onClick={()=>setTray(tray==='bg-fill'?null:'bg-fill')}><Icon name="bg" size={19}/></button>
+          <button className="mobile-ribbon-tool" aria-label="Background image" title="Background image" aria-expanded={tray==='bg-images'} onClick={()=>setTray(tray==='bg-images'?null:'bg-images')}><Icon name="images" size={19}/></button>
+          <button className="mobile-ribbon-tool" aria-label="Copy slide style" title="Copy slide style" onClick={()=>{setTray(null);dispatch({type:'open-copy-slide-style',id:canvas.id});}}><Icon name="style_copy" size={19}/></button>
+          <button className="mobile-ribbon-tool" aria-label="Duplicate slide" title="Duplicate slide" onClick={()=>dispatch({type:'duplicate-canvas',id:canvas.id})}><Icon name="duplicate" size={19}/></button>
+          <button className="mobile-ribbon-tool mobile-slide-delete" aria-label="Delete slide" title="Delete slide" disabled={proj.canvases.length===1} onClick={()=>{if(confirm('Delete this slide? You can restore it with Undo.'))dispatch({type:'delete-canvas',id:canvas.id});}}><Icon name="trash" size={19}/></button>
         </MobileRibbon></div>}
         <MobileRibbon label="Page tools"><MobilePageTools activeTool={openSheet} onOpen={openTool} /></MobileRibbon>
       </div>
