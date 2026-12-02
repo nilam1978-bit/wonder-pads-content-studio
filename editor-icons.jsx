@@ -50,6 +50,7 @@ const ICONS = {
   minus: '<path d="M5 12h14"/>',
   x: '<path d="M6 6l12 12M18 6l-12 12"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13a1 1 0 001 1h8a1 1 0 001-1l1-13"/>',
+  style_copy: '<rect x="3" y="3" width="14" height="7" rx="1.5"/><path d="M17 6h3v8h-9v3M9 17h4v4H9z"/>',
   duplicate: '<rect x="7" y="7" width="12" height="12" rx="1.5"/><path d="M5 15V6a1 1 0 011-1h9"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>',
   unlock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 017.5-2"/>',

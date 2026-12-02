@@ -337,6 +337,22 @@
     display: flex; justify-content: center; align-items: center; gap: 6px;
     min-height: 60px; border: 1px dashed var(--pink-500); border-radius: 9px;
   }
+  .mobile-pages-overview.mobile-pages-workspace{position:absolute;inset:0;height:100%;max-height:none;border-radius:0;display:flex;flex-direction:column;background:transparent}
+  .mobile-pages-workspace header{background:transparent;border:0;padding:8px 16px}
+  .mobile-pages-workspace .mobile-pages-grid{flex:1;grid-template-columns:repeat(2,minmax(0,1fr));padding-top:6px;padding-bottom:16px}
+  .mobile-page-tile{position:relative}
+  .mobile-page-caption button,.mobile-pages-overview header button{min-width:44px;min-height:44px}
+  .mobile-page-actions{position:fixed;z-index:20;width:min(205px,calc(100vw - 40px));box-shadow:0 6px 22px #36192926;padding:4px;max-height:75dvh;overflow:auto}
+  .mobile-page-actions button{display:flex;align-items:center;gap:8px;font-size:13px;line-height:1.2;padding:8px 10px}
+  .mobile-page-actions .mobile-slide-clear{border-top:1px solid var(--line);margin-top:3px}
+  .mobile-slide-delete{color:#a52b51!important}
+  .mobile-slide-navigation{display:flex;justify-content:center;align-items:center;gap:10px;flex-shrink:0;height:44px;background:transparent}
+  .mobile-slide-navigation button{min-height:40px;padding:6px 12px;border-radius:18px;background:#ffffffb8;display:flex;align-items:center;gap:4px;font-size:12px}
+  [aria-label="Slide tools"] .mobile-ribbon-items{gap:3px}
+  [aria-label="Slide tools"] .mobile-ribbon-tool{flex-direction:column;gap:3px;font-size:10px;padding:6px;min-width:44px;min-height:44px}
+  .mobile-elements-library{display:flex;align-items:stretch;min-width:0}
+  .mobile-elements-library>.mobile-library-strip{flex:1;min-width:0}
+  .mobile-elements-back{flex:0 0 44px;min-height:44px;border:0;background:var(--pink-50);border-radius:12px}
   .mobile-transform-handles {
     position: absolute;
     z-index: 6;
@@ -603,7 +619,7 @@
     // ONE version number for every app file. Change it each time you upload new files,
     // so phones and browsers fetch the fresh copies instead of reusing old ones.
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
-      const APP_VERSION = '2026-12-02-copy-slide-style';
+      const APP_VERSION = '2026-12-02-editor-navigation';
     document.write('<link rel="stylesheet" href="content-workspace.css?v=' + APP_VERSION + '">');
     // Files load in this order. The data file is plain JavaScript; the rest are React (.jsx).
     const APP_FILES = [
