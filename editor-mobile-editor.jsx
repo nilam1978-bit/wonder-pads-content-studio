@@ -140,7 +140,7 @@ function MobileEditor({ onExit, progressNav, onPreview, onSource, onResize, onBu
   // A tool belongs to the item it was opened for.
   meE(() => {
     setTray(null);if(primaryEl)setBackgroundSelected(false);
-    if(['text','images','icons','shapes','frames'].includes(openSheet))setOpenSheet(null);
+    if(['text','images','icons','elements','shapes','frames'].includes(openSheet))setOpenSheet(null);
   }, [canvas?.id, primaryEl?.id]);
   meE(()=>setBackgroundSelected(false),[canvas?.id]);
   meE(()=>{setWordDraft(d=>d&&(d.canvasId!==canvas?.id||d.id!==primaryEl?.id||primaryEl?.locked||primaryEl?.hidden)?null:d);},[canvas?.id,primaryEl?.id,primaryEl?.locked,primaryEl?.hidden]);
@@ -165,14 +165,15 @@ function MobileEditor({ onExit, progressNav, onPreview, onSource, onResize, onBu
     return () => clearTimeout(t);
   }, [thumbSig, proj?.id]);
 
-  meE(()=>{const outside=e=>{if(e.target.closest?.('.mobile-ribbon-dock,dialog,.sheet-back'))return;setTray(null);if(['text','images','icons','shapes','frames','ai'].includes(openSheet))setOpenSheet(null);};document.addEventListener('pointerdown',outside,true);return()=>document.removeEventListener('pointerdown',outside,true);},[openSheet]);
+  meE(()=>{const outside=e=>{if(e.target.closest?.('.mobile-ribbon-dock,dialog,.sheet-back'))return;setTray(null);if(['text','images','icons','elements','shapes','frames','ai'].includes(openSheet))setOpenSheet(null);};document.addEventListener('pointerdown',outside,true);return()=>document.removeEventListener('pointerdown',outside,true);},[openSheet]);
   if (!proj || !canvas) return null;
 
   const openTool = (tool) => {
     setWordDraft(null);
     setTray(null);
     setBackgroundSelected(false);
-    dispatch({ type: 'set-tool', tool });
+    dispatch({ type: 'set-tool', tool: tool==='elements'?'shapes':tool });
+    if(tool==='pages'){setMultiSelecting(false);dispatch({type:'set-selection',ids:[]});}
     setOpenSheet(tool);
   };
 
@@ -208,10 +209,10 @@ function MobileEditor({ onExit, progressNav, onPreview, onSource, onResize, onBu
 
       {/* Canvas area */}
       <div ref={canvasHost} style={{ flex: 1, minHeight: 0, position: 'relative' }}>
-        <MobileCanvasArea editingId={editingId} setEditingId={setEditingId}
+        {openSheet==='pages'?<MobilePagesOverview inline onClose={closeSheet}/>:<MobileCanvasArea editingId={editingId} setEditingId={setEditingId}
           showTransformHandles={!activeTray && !openSheet&&!multiSelecting&&state.selection.length<2} multiSelecting={multiSelecting} onToggleSelection={toggleSelected}
-          onOverview={!openSheet && proj.canvases.length > 1 ? () => openTool('pages') : undefined}
-          onEditWords={(id) => beginEdit(id)} onBackground={()=>{if(multiSelecting)return;dispatch({type:'set-selection',ids:[]});setTray(null);setBackgroundSelected(true);}} />
+          onOverview={!openSheet && !multiSelecting ? () => openTool('pages') : undefined}
+          onEditWords={(id) => beginEdit(id)} onBackground={()=>{if(multiSelecting)return;dispatch({type:'set-selection',ids:[]});setTray(null);setBackgroundSelected(true);}} />}
         {/* Undo / redo float in the empty space beside the slide while typing (replaces the old top stripe). */}
         {editingId && (() => {
           const fb = (enabled) => ({ width: 36, height: 36, borderRadius: '50%', border: 0, padding: 0, display: 'grid', placeItems: 'center',
@@ -226,7 +227,7 @@ function MobileEditor({ onExit, progressNav, onPreview, onSource, onResize, onBu
           );
         })()}
         {/* Subtle slide switcher, like Canva: arrows at the edges and a small "1 / 5" pill that opens all slides. */}
-        {!editingId && proj.canvases.length > 0 && (() => {
+        {!editingId && openSheet!=='pages' && proj.canvases.length > 0 && (() => {
           const idx = Math.max(0, proj.canvases.findIndex(c => c.id === canvas.id)), n = proj.canvases.length;
           const goTo = (i) => dispatch({ type: 'set-active-canvas', id: proj.canvases[Math.max(0, Math.min(n - 1, i))].id });
           const arrow = (dir, disabled) => (
@@ -239,18 +240,15 @@ function MobileEditor({ onExit, progressNav, onPreview, onSource, onResize, onBu
           );
           return <>
             {arrow(-1, idx === 0)}{arrow(1, idx === n - 1)}
-            <button aria-label={`View all slides, slide ${idx + 1} of ${n}`} onClick={() => openTool('pages')}
-              style={{ position: 'absolute', left: '50%', bottom: 10, transform: 'translateX(-50%)', zIndex: 5, border: 0, borderRadius: 999,
-                background: 'rgba(255,255,255,.9)', boxShadow: '0 1px 6px rgba(80,30,70,.16)', padding: '6px 14px', fontSize: 12, fontWeight: 600,
-                color: 'var(--ink-2)', minHeight: 44, fontVariantNumeric: 'tabular-nums' }}>{idx + 1} / {n}</button>
           </>;
         })()}
       </div>
 
       <div className="mobile-ribbon-dock">
-        {['text','images','icons','shapes','frames','pages','ai'].includes(openSheet)&&<div className="mobile-ribbon-context">{openSheet==='ai'?<MobileAiTools key={canvas.id} canvas={canvas} selected={primaryEl} onClose={closeSheet}/>:openSheet==='pages'?<MobileSlideLibrary onActions={()=>openTool('more')} onClose={closeSheet}/>:<MobileInsertLibrary key={canvas.id+openSheet} tool={openSheet} onClose={closeSheet}/>}</div>}
+      {openSheet!=='pages'&&<nav className="mobile-slide-navigation" aria-label="Slide navigation"><button aria-label={`View all slides, slide ${proj.canvases.findIndex(c=>c.id===canvas.id)+1} of ${proj.canvases.length}`} onClick={()=>openTool('pages')}>{proj.canvases.findIndex(c=>c.id===canvas.id)+1} / {proj.canvases.length}</button><button aria-label="Add slide" onClick={()=>dispatch({type:'add-canvas'})}><Icon name="plus" size={16}/><span>Add slide</span></button></nav>}
+        {['text','images','icons','elements','shapes','frames','ai'].includes(openSheet)&&<div className="mobile-ribbon-context">{openSheet==='ai'?<MobileAiTools key={canvas.id} canvas={canvas} selected={primaryEl} onClose={closeSheet}/>:['elements','shapes','frames'].includes(openSheet)?<MobileElementsLibrary key={canvas.id} tool={openSheet} onChoose={openTool} onClose={closeSheet}/>:<MobileInsertLibrary key={canvas.id+openSheet} tool={openSheet} onClose={closeSheet}/>}</div>}
         {(multiSelecting||state.selection.length>1)&&!openSheet&&<div className="mobile-ribbon-context"><MobileMultiTools onDone={clearSelection}/></div>}
-        {primaryEl && !multiSelecting&&state.selection.length<2 && !['text','images','icons','shapes','frames','pages','ai'].includes(openSheet) && (
+        {primaryEl && !multiSelecting&&state.selection.length<2 && !['text','images','icons','elements','shapes','frames','pages','ai'].includes(openSheet) && (
           <div className="mobile-ribbon-context">
             {wordDraft?.id===primaryEl.id&&primaryEl.type==='text'&&!primaryEl.locked&&<CompactTextEditor key={canvas.id+primaryEl.id} el={primaryEl} onDone={closeWords}/>}
             {activeTray==='adjust'&&!openSheet&&!wordDraft?<MobileImageAdjustments key={canvas.id+primaryEl.id} el={primaryEl} onClose={()=>setTray(null)}/>:<>
@@ -269,7 +267,13 @@ function MobileEditor({ onExit, progressNav, onPreview, onSource, onResize, onBu
             </>}
           </div>
         )}
-        {backgroundSelected&&!primaryEl&&!openSheet&&<div className="mobile-ribbon-context">{(tray==='bg-fill'||tray==='bg-images')&&<MobileBackgroundLibrary key={canvas.id+tray} mode={tray==='bg-images'?'images':'fill'} onClose={()=>setTray(null)}/>} <MobileRibbon label="Background tools" end={<button className="mobile-ribbon-pin mobile-ribbon-done" aria-label="Done selecting background" onClick={()=>setBackgroundSelected(false)}><Icon name="check" size={22}/></button>}><button className="mobile-ribbon-tool" aria-label="Background fill" aria-expanded={tray==='bg-fill'} onClick={()=>setTray(tray==='bg-fill'?null:'bg-fill')}><Icon name="bg" size={19}/></button><button className="mobile-ribbon-tool" aria-label="Background image" aria-expanded={tray==='bg-images'} onClick={()=>setTray(tray==='bg-images'?null:'bg-images')}><Icon name="images" size={19}/></button></MobileRibbon></div>}
+        {backgroundSelected&&!primaryEl&&!openSheet&&<div className="mobile-ribbon-context">{(tray==='bg-fill'||tray==='bg-images')&&<MobileBackgroundLibrary key={canvas.id+tray} mode={tray==='bg-images'?'images':'fill'} onClose={()=>setTray(null)}/>}<MobileRibbon label="Slide tools" end={<button className="mobile-ribbon-pin mobile-ribbon-done" aria-label="Done selecting background" onClick={()=>{setTray(null);setBackgroundSelected(false);}}><Icon name="check" size={22}/></button>}>
+          <button className="mobile-ribbon-tool" aria-label="Background fill" aria-expanded={tray==='bg-fill'} onClick={()=>setTray(tray==='bg-fill'?null:'bg-fill')}><Icon name="bg" size={19}/><span>BG</span></button>
+          <button className="mobile-ribbon-tool" aria-label="Background image" aria-expanded={tray==='bg-images'} onClick={()=>setTray(tray==='bg-images'?null:'bg-images')}><Icon name="images" size={19}/><span>BG photo</span></button>
+          <button className="mobile-ribbon-tool" aria-label="Copy slide style" onClick={()=>{setTray(null);dispatch({type:'open-copy-slide-style',id:canvas.id});}}><Icon name="style_copy" size={19}/><span>Copy style</span></button>
+          <button className="mobile-ribbon-tool" aria-label="Duplicate slide" onClick={()=>dispatch({type:'duplicate-canvas',id:canvas.id})}><Icon name="duplicate" size={19}/><span>Duplicate</span></button>
+          <button className="mobile-ribbon-tool mobile-slide-delete" aria-label="Delete slide" disabled={proj.canvases.length===1} onClick={()=>{if(confirm('Delete this slide? You can restore it with Undo.'))dispatch({type:'delete-canvas',id:canvas.id});}}><Icon name="trash" size={19}/><span>Delete</span></button>
+        </MobileRibbon></div>}
         <MobileRibbon label="Page tools"><MobilePageTools activeTool={openSheet} onOpen={openTool} /></MobileRibbon>
       </div>
 
@@ -288,6 +292,7 @@ function MobileEditor({ onExit, progressNav, onPreview, onSource, onResize, onBu
 
 
       <BottomSheet open={openSheet === 'more'} onClose={closeSheet} title="Design actions" height="auto">
+        <SheetAction icon="sparkle" label="AI" onClick={() => openTool('ai')} />
         <SheetAction icon="layer" label="Layers" onClick={() => openTool('layers')} />
         <SheetAction icon="brand_kit" label="Brand" onClick={() => openTool('brand')} />
         {onSource && <SheetAction icon="text" label="Source text" onClick={() => { closeSheet(); onSource(); }} />}
@@ -716,7 +721,7 @@ function MobileCanvasArea({ onEditWords, editingId: editingIdProp, setEditingId:
         const zoomFactor = newDist / gestureRef.current.startDist;
         const { startZoom, startPan } = gestureRef.current;
         const rawZoom = startZoom * zoomFactor;
-        if (onOverview && zoomFactor < 0.85 && rawZoom <= fitZoom.current * 0.75) {
+        if (onOverview && startZoom <= fitZoom.current * 1.05 && zoomFactor < 0.85 && rawZoom <= fitZoom.current * 0.75) {
           up();
           skipZoomPan.current = prevZoom.current === startZoom ? false : startZoom;
           setPan(startPan);
@@ -761,7 +766,7 @@ function MobileCanvasArea({ onEditWords, editingId: editingIdProp, setEditingId:
     : null;
 
   return (
-    <div ref={stageRef}
+    <div ref={stageRef} data-mobile-stage
       onTouchStartCapture={e => {
         if (e.touches.length === 2) {
           multiTap.current=null;
@@ -969,9 +974,9 @@ function MobileRibbon({ label, children, end }) {
   );
 }
 
-function MobileSlideLibrary({onClose,onActions}){
-  const {state,dispatch}=useStore(),project=activeProject(state),[open,setOpen]=meS(false);
-  return <>{open?<MobilePagesOverview onActions={onActions} onClose={()=>setOpen(false)}/>:<MobileLibraryStrip title="Slides" onExpand={()=>setOpen(true)} onClose={onClose}><button className="mobile-ribbon-pin" aria-label="Design actions" onClick={onActions}><Icon name="more" size={18}/></button>{project.canvases.map((c,i)=><button className="mobile-slide-library-choice" key={c.id} aria-label={'Open slide '+(i+1)} aria-pressed={c.id===project.activeCanvasId} onClick={()=>{dispatch({type:'set-active-canvas',id:c.id});onClose();}}><MiniPreview canvas={c} maxW={40} maxH={48}/><span>{i+1}</span></button>)}<button className="mobile-insert-upload" onClick={()=>{dispatch({type:'add-canvas'});onClose();}} aria-label="Add slide"><Icon name="plus" size={20}/></button></MobileLibraryStrip>}</>;
+function MobileElementsLibrary({tool,onChoose,onClose}){
+  if(tool==='elements')return <MobileRibbon label="Elements choices"><button className="mobile-ribbon-tool" aria-label="Frames" onClick={()=>onChoose('frames')}><Icon name="frames" size={20}/><span>Frames</span></button><button className="mobile-ribbon-tool" aria-label="Shapes" onClick={()=>onChoose('shapes')}><Icon name="shapes" size={20}/><span>Shapes</span></button></MobileRibbon>;
+  return <div className="mobile-elements-library"><button className="mobile-elements-back" aria-label="Back to Elements" onClick={()=>onChoose('elements')}><Icon name="arrow_left" size={18}/></button><MobileInsertLibrary key={tool} tool={tool} onClose={onClose}/></div>;
 }
 
 function MobileInsertLibrary({tool,onClose}){
@@ -1058,16 +1063,16 @@ function MobileAiTools({canvas,selected,onClose}){
 function MobilePageTools({ activeTool, onOpen }) {
   const tools = [
     ['text','text','Text'],['images','images','Images'],['icons','flower','Illustrations'],
-    ['shapes','shapes','Shapes'],['frames','frames','Frames'],['ai','sparkle','AI'],['pages','copy','Slides'],
+    ['elements','shapes','Elements'],['more','menu','Design actions'],
   ];
   return (
     <>
       <CanvasPasteButton mobile/>
       {tools.map(([id, icon, label]) => (
         <button key={id} className="mobile-ribbon-tool mobile-ribbon-page-tool"
-          aria-label={label} title={label} aria-expanded={activeTool === id} onClick={() => onOpen(id)}>
+          aria-label={label} title={label} aria-expanded={activeTool === id||(id==='elements'&&['shapes','frames'].includes(activeTool))} onClick={() => onOpen(id)}>
           <Icon name={icon} size={21} stroke={1.7} />
-          <span>{id==='icons'?'Illustr.':label}</span>
+          {id!=='more'&&<span>{id==='icons'?'Illustr.':label}</span>}
         </button>
       ))}
     </>
@@ -1352,17 +1357,19 @@ function PositionTool({ el }) {
   </>;
 }
 
-function MobilePagesOverview({ onClose, onActions }) {
+function MobilePagesOverview({ onClose, inline=false }) {
   const { state, dispatch } = useStore();
   const project = activeProject(state);
   const dialog = meR(null);
   const [menuId, setMenuId] = meS(null);
+  const [menuAnchor,setMenuAnchor]=meS({left:8,top:8});
 
   meE(() => {
+    if(inline)return;
     const element = dialog.current;
     element.showModal();
     return () => element.close();
-  }, []);
+  }, [inline]);
 
   const run = action => {
     dispatch(action);
@@ -1370,13 +1377,15 @@ function MobilePagesOverview({ onClose, onActions }) {
     setMenuId(null);
   };
 
-  return <dialog ref={dialog} className="mobile-pages-overview" aria-labelledby="mobile-pages-title"
+  meE(()=>{if(!inline)return;const escape=event=>{if(event.key==='Escape'){event.stopPropagation();if(menuId)setMenuId(null);else onClose();}};document.addEventListener('keydown',escape);return()=>document.removeEventListener('keydown',escape);},[inline,menuId,onClose]);
+  const Surface=inline?'section':'dialog';
+  return <Surface ref={dialog} className={'mobile-pages-overview'+(inline?' mobile-pages-workspace':'')} aria-labelledby="mobile-pages-title" role={inline?'region':undefined} onPointerDown={event=>{if(!event.target.closest('.mobile-page-actions,.mobile-page-caption button'))setMenuId(null);}}
     onCancel={e => { e.preventDefault(); onClose(); }}>
     <header className="safe-top">
-      <h2 id="mobile-pages-title">Slides</h2>{onActions&&<button className="icon-btn" aria-label="Design actions" onClick={onActions}><Icon name="more" size={18}/></button>}
+      <h2 id="mobile-pages-title">Slides</h2>
       <button className="icon-btn" aria-label="Close slides" onClick={onClose}><Icon name="x" size={20} /></button>
     </header>
-    <div className="mobile-pages-grid">
+    <div className="mobile-pages-grid" onScroll={()=>setMenuId(null)}>
       {project.canvases.map((page, index) => {
         const active = page.id === project.activeCanvasId;
         const menuOpen = menuId === page.id;
@@ -1391,21 +1400,21 @@ function MobilePagesOverview({ onClose, onActions }) {
           <div className="mobile-page-caption">
             <span>Slide {index + 1}</span>
             <button className="icon-btn" aria-label={`Actions for slide ${index + 1}`}
-              aria-expanded={menuOpen} onClick={() => setMenuId(menuOpen ? null : page.id)}>
+              aria-expanded={menuOpen} onClick={event => {const r=event.currentTarget.getBoundingClientRect();setMenuAnchor({left:Math.max(8,Math.min(r.right-205,window.innerWidth-213)),top:Math.max(8,Math.min(r.bottom+4,(window.visualViewport?.height||window.innerHeight)-370))});setMenuId(menuOpen ? null : page.id);}}>
               <Icon name="more" size={20} />
             </button>
           </div>
-          {menuOpen && <div className="mobile-page-actions" role="group" aria-label={`Slide ${index + 1} actions`}>
-            <button onClick={() => run({ type: 'duplicate-canvas', id: page.id })}>Duplicate slide</button>
-            <button onClick={() => { onClose(); dispatch({type:'open-copy-slide-style',id:page.id}); }}>Copy style</button>
-            <button disabled={index === 0} onClick={() => run({ type: 'reorder-canvas', from: index, to: index - 1 })}>Move earlier</button>
-            <button disabled={index === project.canvases.length - 1} onClick={() => run({ type: 'reorder-canvas', from: index, to: index + 1 })}>Move later</button>
-            <button disabled={page.elements.length === 0} onClick={() => {
+          {menuOpen && <div className="mobile-page-actions" style={menuAnchor} role="group" aria-label={`Slide ${index + 1} actions`}>
+            <button onClick={() => run({ type: 'duplicate-canvas', id: page.id })}><Icon name="duplicate" size={16}/>Duplicate slide</button>
+            <button onClick={() => { onClose(); dispatch({type:'open-copy-slide-style',id:page.id}); }}><Icon name="style_copy" size={16}/>Copy style</button>
+            <button disabled={index === 0} onClick={() => run({ type: 'reorder-canvas', from: index, to: index - 1 })}><Icon name="arrow_up" size={16}/>Move earlier</button>
+            <button disabled={index === project.canvases.length - 1} onClick={() => run({ type: 'reorder-canvas', from: index, to: index + 1 })}><Icon name="arrow_down" size={16}/>Move later</button>
+            <button className="mobile-slide-clear" disabled={page.elements.length === 0} onClick={() => {
               if (confirm('Remove all elements on this slide?')) run({ type: 'update-canvas', id: page.id, patch: { elements: [] } });
-            }}>Clear slide</button>
-            <button disabled={project.canvases.length === 1} onClick={() => {
+            }}><Icon name="x" size={16}/>Clear slide</button>
+            <button className="mobile-slide-delete" disabled={project.canvases.length === 1} onClick={() => {
               if (confirm('Delete this slide? You can restore it with Undo.')) run({ type: 'delete-canvas', id: page.id });
-            }}>Delete slide</button>
+            }}><Icon name="trash" size={16}/>Delete slide</button>
           </div>}
         </section>;
       })}
@@ -1413,7 +1422,7 @@ function MobilePagesOverview({ onClose, onActions }) {
         <Icon name="plus" size={20} /> Add slide
       </button>
     </div>
-  </dialog>;
+  </Surface>;
 }
 
 function MobileDownloadOptions({ proj, canvas, onDone }) {

@@ -4,7 +4,8 @@ function CompactTextEditor({el,onDone}){
   const destination=React.useRef({projectId:state.activeProjectId,canvasId:activeCanvas(state).id,id:el.id});
   const commit=()=>{dispatch({type:'commit-compact-text',...destination.current,originalText:original.current});original.current=current.current;};
   const commitRef=React.useRef(commit);commitRef.current=commit;
-  React.useEffect(()=>{field.current?.focus({preventScroll:true});return()=>commitRef.current();},[]);
+  // Opening Edit does not focus the field or summon the keyboard. A user tap does.
+  React.useEffect(()=>()=>commitRef.current(),[]);
   current.current=el.text||'';
   const finish=()=>{commit();onDone();};
   return React.createElement('section',{className:'compact-word-editor','aria-label':'Edit text controls',onKeyDown:event=>{event.stopPropagation();if(event.key==='Escape'){event.preventDefault();finish();}}},

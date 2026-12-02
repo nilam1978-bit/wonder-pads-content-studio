@@ -22,8 +22,9 @@ async function main(){
    window.appearanceDispatch({type:'update-project',id:'qa-project',patch:{canvases:[source,target,other]}});
    window.appearanceDispatch({type:'set-selection',ids:[]});
   });
+  await page.waitForFunction(()=>activeProject(window.appearanceState).canvases.length===3);
   const before=await page.evaluate(()=>JSON.parse(JSON.stringify(activeProject(window.appearanceState))));
-  await page.getByRole('button',{name:'Slides',exact:true}).click();await page.getByRole('button',{name:'Expand Slides library',exact:true}).click();await page.getByRole('button',{name:'Actions for slide 1',exact:true}).click();await page.getByRole('button',{name:'Copy style',exact:true}).click();
+  await page.getByRole('button',{name:/^View all slides/}).click();await page.getByRole('button',{name:'Actions for slide 1',exact:true}).click();await page.getByRole('button',{name:'Copy style',exact:true}).click();
   const dialog=page.getByRole('dialog',{name:'Copy slide style',exact:true});await dialog.waitFor();assert.equal(await dialog.getByRole('button',{name:'Apply style',exact:true}).isEnabled(),false);
   await dialog.getByRole('checkbox',{name:'Apply to slide 2',exact:true}).check();
   await page.screenshot({path:path.join(output,'mobile-copy-style.png')});
