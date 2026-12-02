@@ -1,0 +1,22 @@
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict'),path=require('path');
+const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8'),util=read('editor-utils.jsx');
+const c={window:{},React:{},uid:()=> 'new',now:()=>123,clamp:(n,a,b)=>Math.max(a,Math.min(b,n)),textLayout:el=>({height:(el.text.length/10+1)*el.fontSize}),FLORAL_STICKERS:[]};vm.createContext(c);
+vm.runInContext(util.slice(util.indexOf('const isIllustration'),util.indexOf('// Branded backgrounds'))+'\n'+util.slice(util.indexOf('const HISTORY_LIMIT'),util.indexOf('// -------------- Snap guides'))+'\n'+read('copy-slide-style.js'),c);
+const text=(id,role,patch={})=>({id,type:'text',text:'Own wording '+id,__role:role,x:40,y:100,w:500,h:100,fontSize:40,fontFamily:'Arial',...patch});
+const source={id:'a',w:1080,h:1350,bg:{type:'color',value:'#78265F'},elements:[text('heading','heading',{fontSize:90,fontFamily:'Georgia',color:'#fff',textEffect:'outline',highlightWords:['source']}),text('body','body',{fontSize:48})]};
+const target={id:'b',w:540,h:675,bg:{type:'color',value:'#fff'},elements:[text('title','heading',{highlightWords:['Own'],textOutlineThickness:10}),text('copy','body'),text('lock','body',{locked:true}),text('brand','body',{fromBrand:true}),{id:'photo',type:'image',src:'original.jpg',x:20,w:100}]};
+const project={id:'p',activeCanvasId:'a',canvases:[source,target,{...target,id:'c'}]};
+const state={activeProjectId:'p',projects:[project],past:[],future:[],selection:[]};
+const next=c.reducer(state,{type:'apply-copied-slide-style',sourceId:'a',targetIds:['a','b','missing'],options:{text:true,background:true}}),page=next.projects[0].canvases[1];
+assert.equal(next.past.length,1);assert.equal(next.projects[0].canvases[0],source);assert.equal(next.projects[0].canvases[2],project.canvases[2]);
+assert.equal(page.bg.value,'#78265F');assert.equal(page.elements[0].fontFamily,'Georgia');assert.equal(page.elements[0].fontSize,45);assert.equal(page.elements[0].textEffect,'outline');assert.equal(page.elements[0].textOutlineThickness,undefined);assert.equal(page.elements[0].highlightWords[0],'Own');
+for(let i=0;i<page.elements.length;i++){assert.equal(page.elements[i].text,target.elements[i].text);assert.equal(page.elements[i].x,target.elements[i].x);assert.equal(page.elements[i].y,target.elements[i].y);assert.equal(page.elements[i].w,target.elements[i].w);}
+for(const i of [2,3,4])assert.equal(page.elements[i],target.elements[i]);
+assert.deepEqual(c.reducer(next,{type:'undo'}).projects[0],project);assert.deepEqual(c.reducer(c.reducer(next,{type:'undo'}),{type:'redo'}).projects[0],next.projects[0]);
+assert.equal(c.copySlideStyle(project,'a',[],{text:true}),project);assert.equal(c.copySlideStyle(project,'missing',['b'],{text:true}),project);assert.equal(c.copySlideStyle(project,'a',['b'],{}),project);
+const photoProject={...project,canvases:[{...source,bg:{type:'image',value:'source.jpg'}},target]};
+assert.equal(c.copySlideStyle(photoProject,'a',['b'],{background:true}),photoProject);assert.equal(c.copySlideStyle(photoProject,'a',['b'],{background:true,photoBackground:true}).canvases[1].bg.value,'source.jpg');
+const backgroundOnly=c.copySlideStyle(project,'a',['b'],{background:true});assert.equal(backgroundOnly.canvases[1].elements,target.elements);
+const textOnly=c.copySlideStyle(project,'a',['b'],{text:true});assert.equal(textOnly.canvases[1].bg,target.bg);
+assert.equal(c.copySlideStyle(project,'a',['a'],{text:true}),project);
+console.log('PASS: selected slides only, roles, protected elements, preserved content/geometry, scaled typography, background opt-in, no-op and one-step Undo/Redo.');

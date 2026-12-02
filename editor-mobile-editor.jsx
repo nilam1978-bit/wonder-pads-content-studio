@@ -1397,6 +1397,7 @@ function MobilePagesOverview({ onClose, onActions }) {
           </div>
           {menuOpen && <div className="mobile-page-actions" role="group" aria-label={`Slide ${index + 1} actions`}>
             <button onClick={() => run({ type: 'duplicate-canvas', id: page.id })}>Duplicate slide</button>
+            <button onClick={() => { onClose(); dispatch({type:'open-copy-slide-style',id:page.id}); }}>Copy style</button>
             <button disabled={index === 0} onClick={() => run({ type: 'reorder-canvas', from: index, to: index - 1 })}>Move earlier</button>
             <button disabled={index === project.canvases.length - 1} onClick={() => run({ type: 'reorder-canvas', from: index, to: index + 1 })}>Move later</button>
             <button disabled={page.elements.length === 0} onClick={() => {

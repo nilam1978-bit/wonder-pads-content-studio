@@ -614,6 +614,14 @@ function reducer(state, action) {
         return patchCanvas(proj, action.id, patch);
       });
 
+    case 'open-copy-slide-style':
+      return {...state,copyStyleSource:{projectId:state.activeProjectId,canvasId:action.id}};
+    case 'close-copy-slide-style':return {...state,copyStyleSource:null};
+    case 'apply-copied-slide-style': {
+      const next=activeProjectMutate(project=>copySlideStyle(project,action.sourceId,action.targetIds,action.options));
+      return {...next,copyStyleSource:null};
+    }
+
     case 'apply-slide-text-styles':
       return activeProjectMutate(proj=>({...proj,canvases:proj.canvases.map(c=>action.scope==='all'||c.id===proj.activeCanvasId?styleSlideText(c):c)}));
 
