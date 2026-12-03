@@ -1,11 +1,16 @@
 // Closing layouts use the same elements, text measurement and preview renderer as the editor.
 const CLOSING_LAYOUTS = [
-  { id: 'save', name: 'Save for later', title: 'Save this for later', body: 'Keep this handy for your next cycle.', bg: '#F1CFEA' },
+  { id: 'save', name: 'Save for later', title: 'Save this\nfor later', body: 'Keep this handy for your next cycle.', bg: '#F8E9F4' },
   { id: 'question', name: 'What do you think?', title: 'What do you think?', body: 'I’d love to hear what works for you.', bg: '#E6EDDF' },
-  { id: 'helpful', name: 'Found this helpful?', title: 'Found this helpful?', body: 'Follow for more cloth pad tips.', bg: '#F7E1F0' },
-  { id: 'engage', name: 'Enjoying my content?', title: 'Enjoying my content?', body: 'A little support goes a long way.', bg: '#FCF5ED' },
+  { id: 'helpful', name: 'Found this helpful?', title: 'Found this\nhelpful?', body: 'Follow for more cloth pad tips from my sewing table.', bg: '#DCE5EF' },
+  { id: 'engage', name: 'Enjoying my content?', title: 'Enjoying my\ncontent?', body: 'A little support goes a long way.', bg: '#FCF8FC' },
   { id: 'photo', name: 'Photo closing', title: 'Thanks for being here', body: 'Handmade with care in Singapore.', bg: '#E8D8E3' },
 ];
+const CLOSING_LOGO_PALETTE = {
+  paper: '#FFFDFD', ink: '#24253B', berry: '#A93674', ring: '#E7B8DB',
+  pink: '#F3B9DA', blue: '#C7D4E0', green: '#CCDCCC', lilac: '#DED1E7',
+};
+
 const CLOSING_SOCIAL_ICONS = [
   { name: 'heart', label: 'Like' },
   { name: 'send', label: 'Share' },
@@ -15,6 +20,9 @@ const CLOSING_SOCIAL_ICONS = [
 
 function closingLayoutCanvas(canvas, brand, layout) {
   const cream = '#FFF9F3', plum = '#592F50', blush = '#F1CFEA', sage = '#DAE6D6';
+  const { paper, ink, berry, ring, pink, blue, green, lilac } = CLOSING_LOGO_PALETTE;
+  const logoPalette = ['save', 'helpful', 'engage'].includes(layout.id);
+  const textColor = logoPalette ? ink : plum;
   const w = 1080, h = 1350;
   const photoLayout = layout.id === 'photo';
   const old = canvas.elements;
@@ -29,7 +37,7 @@ function closingLayoutCanvas(canvas, brand, layout) {
   const handle = oldHandle?.text ?? brand.handles?.find(entry => entry.platform === 'instagram')?.value ?? '@ecoclothpad';
   const priorFrame = old.find(el => el.closingPart === 'photo' && !el.locked && !el.hidden);
   const slidePhoto = old.find(el => ['image', 'frame'].includes(el.type) && el.src && !el.hidden &&
-    !el.locked && !el.fromBrand && !el.stickerId && !el.ctaGroup && !isBrandLogo(el));
+    !el.locked && !el.fromBrand && !el.stickerId && !el.ctaGroup && el.closingPart !== 'portrait' && !isBrandLogo(el));
   const photo = priorFrame?.src ? priorFrame : slidePhoto || priorFrame;
   const assets = old.filter(el => !authoredText.includes(el) && !(photoLayout && el === photo) &&
     (el.locked && !el.fromBrand || !el.fromBrand && !el.contentDecoration && !el.endpointDecoration &&
@@ -40,28 +48,34 @@ function closingLayoutCanvas(canvas, brand, layout) {
   const add = (type, patch) => elements.push(newElement(type, { closingPart: 'decoration', ...patch }));
   const rect = (x, y, width, height, fill, radius = 36, extra = {}) =>
     add('rect', { x, y, w: width, h: height, fill, radius, ...extra });
-  const icon = (name, x, y, size, color = plum) =>
-    add('icon', { name, x, y, w: size, h: size, color, strokeWidth: 1.6 });
+  const icon = (name, x, y, size, color = textColor, extra = {}) =>
+    add('icon', { name, x, y, w: size, h: size, color, strokeWidth: 1.6, ...extra });
   const text = (value, x, y, width, fontSize, extra = {}) =>
-    add('text', { text: value, x, y, w: width, fontSize, color: plum, fontFamily: brand.fontBody || 'Montserrat', ...extra });
+    add('text', { text: value, x, y, w: width, fontSize, color: textColor, fontFamily: brand.fontBody || 'Montserrat', ...extra });
 
-  let wordsTop = 320, wordsBottom = 660, wordsWidth = 800;
+  let wordsTop = 320, wordsBottom = 660, wordsWidth = 800, wordsAlign = 'center';
+  let handleX = 190, handleY = 1150;
   if (photoLayout) {
     rect(110, 405, 860, 490, cream, 58, { opacity: .94 });
     wordsTop = 476;
     wordsBottom = 754;
     wordsWidth = 710;
-  } else {
+  } else if (!logoPalette) {
     rect(72, 72, 936, 1206, cream, 64);
   }
 
   switch (layout.id) {
     case 'save':
-      rect(103, 103, 874, 1144, 'transparent', 50, { stroke: '#BC8DAE', strokeWidth: 3 });
-      add('circle', { x: 465, y: 142, w: 150, h: 150, fill: blush });
-      icon('bookmark', 498, 175, 84);
-      rect(298, 805, 484, 118, blush, 59);
-      icon('bookmark', 345, 845, 38);
+      icon('closing_blob', 0, 0, 390, '#DCE8DE');
+      icon('closing_blob', 657, 927, 423, pink, { rot: 180 });
+      rect(68, 102, 944, 1145, paper, 100);
+      rect(102, 133, 876, 1083, 'transparent', 75, { stroke: '#CE97BB', strokeWidth: 3, dashedStroke: true });
+      add('circle', { x: 444, y: 192, w: 192, h: 192, fill: '#F6CEE6' });
+      icon('bookmark', 492, 240, 96, berry);
+      rect(258, 922, 564, 110, berry, 55);
+      icon('bookmark', 311, 957, 40, paper);
+      wordsTop = 408;
+      wordsBottom = 858;
       break;
     case 'question':
       rect(330, 175, 420, 92, sage, 46);
@@ -69,16 +83,35 @@ function closingLayoutCanvas(canvas, brand, layout) {
       rect(203, 803, 674, 128, sage, 34);
       icon('chat', 253, 847, 42);
       break;
-    case 'helpful':
-      rect(132, 124, 816, 988, '#FBEDF5', 300);
-      wordsTop = 276;
-      wordsBottom = 624;
-      add('circle', { x: 457, y: 661, w: 166, h: 166, fill: cream });
-      if (brand.logo) add('image', { src: brand.logo, x: 474, y: 678, w: 132, h: 132, role: 'logo', radius: 66 });
-      else icon('user_plus', 504, 708, 72);
+    case 'helpful': {
+      icon('closing_blob', 0, 0, 370, '#EEE0EF');
+      icon('closing_blob', 750, 1020, 330, green, { rot: 180 });
+      icon('closing_arch', 50, 130, 980, paper);
+      icon('closing_arch_stitch', 50, 130, 980, '#CE97BB', { strokeWidth: .07 });
+      icon('closing_sprig', 783, 768, 125, '#72967F', { strokeWidth: .7 });
+      add('circle', { x: 354, y: 648, w: 372, h: 372, fill: ring });
+      add('circle', { x: 363, y: 657, w: 354, h: 354, fill: paper });
+      const portrait = old.find(el => el.closingPart === 'portrait' && !el.locked);
+      add('frame', {
+        ...(portrait ? { id: portrait.id, src: portrait.src, crop: portrait.crop, filter: portrait.filter } : { src: brand.logo || '' }),
+        x: 375, y: 669, w: 330, h: 330, shape: 'circle', bg: '#F3E6F1', closingPart: 'portrait',
+      });
+      wordsTop = 250;
+      wordsBottom = 633;
+      wordsWidth = 720;
+      handleY = 1035;
       break;
+    }
     case 'engage':
-      rect(365, 197, 350, 12, blush, 6);
+      icon('closing_blob', 680, 0, 400, '#E0E9EF', { flipX: true });
+      icon('closing_blob', 0, 870, 480, '#F2D4E8', { flipY: true });
+      icon('closing_sprig', 795, 124, 120, '#72967F', { strokeWidth: .7 });
+      wordsTop = 140;
+      wordsBottom = 590;
+      wordsWidth = 860;
+      wordsAlign = 'left';
+      handleX = 110;
+      handleY = 1168;
       break;
   }
 
@@ -88,7 +121,7 @@ function closingLayoutCanvas(canvas, brand, layout) {
       ...(original ? {} : { closingSample: sample }),
       text: original?.text ?? sample,
       closingPart: 'words', __role: original?.__role || role,
-      x: (w - wordsWidth) / 2, y: 0, w: wordsWidth, fontSize: size, color: plum, align: 'center',
+      x: (w - wordsWidth) / 2, y: 0, w: wordsWidth, fontSize: size, color: textColor, align: wordsAlign,
       fontFamily: role === 'heading' ? brand.fontHeading || 'Cormorant Garamond' : brand.fontBody || 'Montserrat',
       fontWeight: role === 'heading' ? 600 : 400, lineHeight: role === 'heading' ? 1.08 : 1.32,
     });
@@ -116,27 +149,50 @@ function closingLayoutCanvas(canvas, brand, layout) {
     elements.push(el);
   }
 
-  const action = (name, label, x, y, width) => {
+  const action = (name, label, x, y, width, extra = {}) => {
     const previous = old.find(el => el.closingAction === name);
     text(previous?.text ?? label, x, y, width, 34, {
       ...(previous ? { id: previous.id } : {}),
-      __role: 'engagementLabel', closingPart: 'action', closingAction: name, fontWeight: 600,
+      __role: 'engagementLabel', closingPart: 'action', closingAction: name, fontWeight: 600, ...extra,
     });
   };
-  if (layout.id === 'save') action('bookmark', 'Save', 385, 836, 320);
+  if (layout.id === 'save') action('bookmark', 'Save this post', 365, 953, 360, { color: paper });
   if (layout.id === 'question') action('chat', 'Tell me in the comments', 302, 840, 540);
-  if (layout.id === 'helpful' || layout.id === 'engage') {
-    const tiles = layout.id === 'engage';
+  if (layout.id === 'helpful') {
     CLOSING_SOCIAL_ICONS.forEach(({ name, label }, i) => {
-      const x = 122 + i * 211, y = tiles ? 789 : 900;
-      if (tiles) rect(x, y, 201, 181, i % 2 ? sage : blush, 30);
-      icon(name, x + 70, y + 25, 61);
-      action(name, label, x, y + 105, 201);
+      const x = 225 + i * 160;
+      icon(name, x + 28, 1132, 56, '#465B6F');
+      action(name, label, x, 1197, 112, { fontSize: 25, color: '#465B6F' });
     });
   }
-  text(handle, 190, photoLayout ? 793 : 1150, 700, 36, {
+  if (layout.id === 'engage') {
+    const tagColors = [pink, blue, green, lilac];
+    const tilts = [-7, 5, 5, -5];
+    CLOSING_SOCIAL_ICONS.forEach(({ name, label }, i) => {
+      const x = 112 + (i % 2) * 454;
+      const y = 645 + Math.floor(i / 2) * 215 + (i % 2) * 24;
+      const rot = tilts[i];
+      const cx = x + 203, cy = y + 72;
+      const radians = rot * Math.PI / 180;
+      // Turn the label and icon around the fabric tag's centre while keeping each editable.
+      const onTag = (left, top, width, height) => {
+        const dx = left + width / 2 - cx, dy = top + height / 2 - cy;
+        return [cx + dx * Math.cos(radians) - dy * Math.sin(radians) - width / 2,
+          cy + dx * Math.sin(radians) + dy * Math.cos(radians) - height / 2];
+      };
+      rect(x, y, 406, 144, tagColors[i], 25, { rot });
+      rect(x + 10, y + 10, 386, 124, 'transparent', 18, {
+        rot, stroke: '#756A85', strokeWidth: 3, dashedStroke: true,
+      });
+      const iconPosition = onTag(x + 55, y + 43, 58, 58);
+      icon(name, ...iconPosition, 58, ink, { rot });
+      const labelPosition = onTag(x + 129, y + 44, 231, 56);
+      action(name, label, ...labelPosition, 231, { rot, fontSize: 40, align: 'left' });
+    });
+  }
+  text(handle, handleX, photoLayout ? 793 : handleY, 700, 36, {
     ...(oldHandle ? { id: oldHandle.id } : {}),
-    __role: 'handles', closingPart: 'handle', fontWeight: 600,
+    __role: 'handles', closingPart: 'handle', fontWeight: 600, align: wordsAlign,
   });
 
   const fitted = resizeSlideToFit({ w, h, elements }, canvas);

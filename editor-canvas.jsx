@@ -87,7 +87,7 @@ function ElementView({ el, selected, dispatch, scale, editing, setEditing }) {
         <div style={{
           width: '100%', height: '100%',
           background: el.fill,
-          border: el.strokeWidth ? `${el.strokeWidth}px solid ${el.stroke}` : 'none',
+          border: el.strokeWidth ? `${el.strokeWidth}px ${el.dashedStroke ? 'dashed' : 'solid'} ${el.stroke}` : 'none',
           borderRadius: el.radius,
           boxSizing: 'border-box',
         }} />
