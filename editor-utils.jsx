@@ -352,6 +352,24 @@ function slideTextRole(el,canvas) {
   if(role==='handle'||role==='website'||role==='instagram') return 'handle';
   return 'body';
 }
+function slideFontRole(el, canvas) {
+  if (el.type !== 'text' || el.fromBrand || el.hidden) return null;
+  const role = slideTextRole(el, canvas);
+  if (['h1', 'h2'].includes(role) || ['heading', 'sub'].includes(el.__role)) return 'heading';
+  return role === 'body' ? 'body' : null;
+}
+function applySlideFonts(canvas, fonts) {
+  let changed = false;
+  const elements = canvas.elements.map(el => {
+    const family = !el.locked && fonts[slideFontRole(el, canvas)];
+    if (!family || family === el.fontFamily) return el;
+    changed = true;
+    const next = { ...el, fontFamily: family, fontWeight: nearestWeight(family, el.fontWeight) };
+    delete next.brandFontBase;
+    return { ...next, h: textLayout(next).height };
+  });
+  return changed ? { ...canvas, elements } : canvas;
+}
 function styleSlideText(canvas) {
   const scale=Math.min(canvas.w,canvas.h)/1080;
   let elements=canvas.elements.map(el=>{
@@ -625,8 +643,12 @@ function reducer(state, action) {
         return patchCanvas(proj, action.id, patch);
       });
 
+    case 'set-slide-text-font':
+      return mutateScopedSlides(canvas => applySlideFonts(canvas, action.fonts));
+
     case 'set-slide-background':
-      return mutateScopedSlides(canvas => {
+      return mutateScopedSlides(source => {
+        const canvas = action.fonts ? applySlideFonts(source, action.fonts) : source;
         const previous = canvas.bg || { type: 'color', value: '#FDFBFC' };
         const bg = action.replace ? action.bg : { ...previous, ...action.bg };
         const artwork = (action.artwork || []).map(({ id, ...element }) =>

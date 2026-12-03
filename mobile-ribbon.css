@@ -18,12 +18,13 @@
   box-shadow: 0 -4px 20px rgba(54,25,41,.06);
 }
 .mobile-ribbon-dock > .mobile-ribbon { position: relative; z-index: 2; background: #fff; }
-.mobile-ribbon-dock > .mobile-ribbon .mobile-ribbon-items { justify-content: space-around; padding: 0; }
+.mobile-ribbon-dock > .mobile-ribbon .mobile-ribbon-items { width: max-content; min-width: 100%; justify-content: space-between; gap: 1px; padding: 0; }
 .mobile-ribbon-dock .mobile-ribbon-page-tool {
-  flex: 0 0 auto;
-  min-height: 0;
+  flex: 1 0 44px;
+  min-width: 44px;
+  min-height: 44px;
   height: auto;
-  padding: 2px 6px;
+  padding: 3px 4px;
   gap: 2px;
   border-radius: 8px;
   font-size: 10px;
@@ -42,7 +43,6 @@
   box-shadow: 0 10px 15px -3px #0000001a, 0 4px 6px -4px #0000001a;
 }
 .mobile-ribbon-context > .mobile-ribbon,
-.mobile-ribbon-context [aria-label="Slide tools"],
 .mobile-ribbon-context .mobile-photo-adjust {
   box-sizing: border-box; height: 48px; padding: 6px 8px; gap: 4px;
 }
@@ -62,13 +62,6 @@
 .mobile-ribbon-context .mobile-ribbon-fixed-actions .mobile-ribbon-tool {
   flex: 0 0 32px; width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0;
 }
-.mobile-ribbon-context [aria-label="Slide tools"] .mobile-ribbon-items { justify-content: space-around; }
-.mobile-ribbon-context [aria-label="Slide tools"] .mobile-ribbon-tool.studio-layout-tool {
-  width: auto; min-width: 76px; padding-inline: 8px; flex: 0 0 auto;
-  flex-direction: row; align-items: center; justify-content: center; gap: 5px;
-}
-.mobile-ribbon-context .studio-layout-tool > span { display: inline; white-space: nowrap; }
-.mobile-ribbon-context .studio-layout-tool > svg { flex: 0 0 auto; }
 .mobile-ribbon-context .mobile-ribbon-fixed-actions { gap: 4px; padding-left: 0; border: 0; box-shadow: none; }
 .mobile-ribbon-divider { width: 1px; height: 20px; margin-inline: 2px; }
 .mobile-ribbon-dock .mobile-ribbon-swatch { width: 16px; height: 16px; }
@@ -147,3 +140,37 @@
 
 .mobile-ribbon-context .mobile-ribbon-panel:has(> .text-appearance-controls) { overflow-y: auto; overscroll-behavior: contain; }
 
+
+.mobile-design-panel { display: grid; gap: 12px; justify-items: start; }
+.mobile-design-panel > :not(.slide-scope-chip) { width: 100%; min-width: 0; }
+.mobile-design-panel .slide-scope-chip { min-height: 40px; }
+.mobile-design-actions { display: flex; gap: 6px; }
+.mobile-design-actions button, .mobile-design-back {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  flex: 1 0 0; min-height: 44px; padding: 5px;
+  border: 1px solid #e7cddd; border-radius: 10px; background: #fff8fc;
+  color: #65204e; font-size: 12px; font-weight: 650;
+}
+.mobile-design-back { padding-inline: 8px; white-space: nowrap; }
+.mobile-design-actions button[aria-pressed=true] { background: #f2d1e8; border-color: #d7a1c4; }
+.mobile-slide-style {
+  display: grid; align-content: start; gap: 4px;
+  min-width: 0; text-align: left; background-size: cover; background-position: center;
+}
+.mobile-slide-style span { font-size: 11px; }
+.mobile-slide-style strong, .mobile-slide-style small {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; overflow-wrap: anywhere;
+}
+.mobile-slide-style strong { font-size: 19px; line-height: 1.1; }
+.mobile-text-style-fields { display: grid; gap: 12px; }
+.mobile-text-style-fields label { display: grid; gap: 5px; margin: 0; }
+.mobile-text-style-fields select { min-width: 0; }
+.mobile-bg-swatches { display: flex; gap: 8px; flex-wrap: wrap; }
+.mobile-bg-image-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.mobile-bg-image-grid:empty { display: none; }
+.mobile-bg-swatch { width: 44px; height: 44px; border: 1px solid #ddc6d6; border-radius: 9px; }
+.mobile-bg-swatch[aria-pressed=true] { outline: 2px solid #78265f; outline-offset: 2px; }
+.mobile-bg-swatch.mobile-bg-image { width: 100%; height: auto; aspect-ratio: 1; }
+.mobile-custom-fill { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.mobile-custom-fill input { min-width: 44px; min-height: 44px; }
