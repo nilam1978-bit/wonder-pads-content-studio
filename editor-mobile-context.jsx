@@ -13,7 +13,7 @@ function MobileContextShelf({el,tool,title,onClose,children,expand=false}){
 function MobileStyleChoices({el,update}){
   const [busy,setBusy]=React.useState(false),[error,setError]=React.useState(''),alive=React.useRef(true);React.useEffect(()=>()=>{alive.current=false;},[]);
   const apply=async look=>{setBusy(true);setError('');try{await fontChangePatch({...el,fontWeight:look.fontWeight},look.fontFamily);if(!alive.current)return;const patch={...look,underline:false};delete patch.name;update(patch);}catch(e){if(alive.current)setError('This font could not load. Try again.');}finally{if(alive.current)setBusy(false);}};
-  return <>{TEXT_LOOKS.map(look=><button key={look.name} className="mobile-font-choice" disabled={busy} style={{fontFamily:look.fontFamily,fontWeight:look.fontWeight,fontStyle:look.italic?'italic':'normal'}} onClick={()=>apply(look)}>{look.name}</button>)}{error&&<span role="alert">{error}</span>}</>;
+  return <div className="mobile-font-look-grid">{TEXT_LOOKS.map(look=><button key={look.name} className="mobile-font-choice" disabled={busy} style={{fontFamily:look.fontFamily,fontWeight:look.fontWeight,fontStyle:look.italic?'italic':'normal'}} onClick={()=>apply(look)}>{look.name}</button>)}{error&&<span role="alert">{error}</span>}</div>;
 }
 
 const PHOTO_ADJUSTMENTS=[

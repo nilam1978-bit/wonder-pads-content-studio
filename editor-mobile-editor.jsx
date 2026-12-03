@@ -246,6 +246,7 @@ function MobileEditor({ onExit, progressNav, onPreview, onSource, onResize, onBu
       </div>
 
       <div className="mobile-ribbon-dock">
+        {((activeTray&&activeTray!=='adjust'&&!wordDraft)||['bg-fill','bg-images'].includes(tray))&&!openSheet&&<div className="mobile-ribbon-backdrop" aria-hidden="true" onPointerDown={event=>{event.stopPropagation();setTray(null);}}/>}
         {['text','images','icons','elements','shapes','frames','ai'].includes(openSheet)&&<div className="mobile-ribbon-context">{openSheet==='ai'?<MobileAiTools key={canvas.id} canvas={canvas} selected={primaryEl} onClose={closeSheet}/>:['elements','shapes','frames'].includes(openSheet)?<MobileElementsLibrary key={canvas.id} tool={openSheet} onChoose={openTool} onClose={closeSheet}/>:<MobileInsertLibrary key={canvas.id+openSheet} tool={openSheet} onClose={closeSheet}/>}</div>}
         {(multiSelecting||state.selection.length>1)&&!openSheet&&<div className="mobile-ribbon-context"><MobileMultiTools onDone={clearSelection}/></div>}
         {primaryEl && !multiSelecting&&state.selection.length<2 && !['text','images','icons','elements','shapes','frames','pages','ai'].includes(openSheet) && (
@@ -268,11 +269,11 @@ function MobileEditor({ onExit, progressNav, onPreview, onSource, onResize, onBu
           </div>
         )}
         {backgroundSelected&&!primaryEl&&!openSheet&&<div className="mobile-ribbon-context">{(tray==='bg-fill'||tray==='bg-images')&&<MobileBackgroundLibrary key={canvas.id+tray} mode={tray==='bg-images'?'images':'fill'} onClose={()=>setTray(null)}/>}<MobileRibbon label="Slide tools" end={<button className="mobile-ribbon-pin mobile-ribbon-done" aria-label="Done selecting background" onClick={()=>{setTray(null);setBackgroundSelected(false);}}><Icon name="check" size={22}/></button>}>
-          <button className="mobile-ribbon-tool" aria-label="Background fill" aria-expanded={tray==='bg-fill'} onClick={()=>setTray(tray==='bg-fill'?null:'bg-fill')}><Icon name="bg" size={19}/><span>BG</span></button>
-          <button className="mobile-ribbon-tool" aria-label="Background image" aria-expanded={tray==='bg-images'} onClick={()=>setTray(tray==='bg-images'?null:'bg-images')}><Icon name="images" size={19}/><span>BG photo</span></button>
-          <button className="mobile-ribbon-tool" aria-label="Copy slide style" onClick={()=>{setTray(null);dispatch({type:'open-copy-slide-style',id:canvas.id});}}><Icon name="style_copy" size={19}/><span>Copy style</span></button>
-          <button className="mobile-ribbon-tool" aria-label="Duplicate slide" onClick={()=>dispatch({type:'duplicate-canvas',id:canvas.id})}><Icon name="duplicate" size={19}/><span>Duplicate</span></button>
-          <button className="mobile-ribbon-tool mobile-slide-delete" aria-label="Delete slide" disabled={proj.canvases.length===1} onClick={()=>{if(confirm('Delete this slide? You can restore it with Undo.'))dispatch({type:'delete-canvas',id:canvas.id});}}><Icon name="trash" size={19}/><span>Delete</span></button>
+          <button className="mobile-ribbon-tool" aria-label="Background fill" title="Background fill" aria-expanded={tray==='bg-fill'} onClick={()=>setTray(tray==='bg-fill'?null:'bg-fill')}><Icon name="bg" size={19}/></button>
+          <button className="mobile-ribbon-tool" aria-label="Background image" title="Background image" aria-expanded={tray==='bg-images'} onClick={()=>setTray(tray==='bg-images'?null:'bg-images')}><Icon name="images" size={19}/></button>
+          <button className="mobile-ribbon-tool" aria-label="Copy slide style" title="Copy slide style" onClick={()=>{setTray(null);dispatch({type:'open-copy-slide-style',id:canvas.id});}}><Icon name="style_copy" size={19}/></button>
+          <button className="mobile-ribbon-tool" aria-label="Duplicate slide" title="Duplicate slide" onClick={()=>dispatch({type:'duplicate-canvas',id:canvas.id})}><Icon name="duplicate" size={19}/></button>
+          <button className="mobile-ribbon-tool mobile-slide-delete" aria-label="Delete slide" title="Delete slide" disabled={proj.canvases.length===1} onClick={()=>{if(confirm('Delete this slide? You can restore it with Undo.'))dispatch({type:'delete-canvas',id:canvas.id});}}><Icon name="trash" size={19}/></button>
         </MobileRibbon></div>}
         <MobileRibbon label="Page tools"><MobilePageTools activeTool={openSheet} onOpen={openTool} /></MobileRibbon>
       </div>
@@ -1001,10 +1002,10 @@ function MobileImageSizeTool({el}){
 }
 
 function MobileLibraryDrawer({title,onClose,onDismiss=onClose,children}){
-  const viewport=()=>({height:window.visualViewport?.height||window.innerHeight,top:window.visualViewport?.offsetTop||0,width:window.visualViewport?.width||window.innerWidth,left:window.visualViewport?.offsetLeft||0});
+  const viewport=()=>{const height=window.visualViewport?.height||window.innerHeight,top=window.visualViewport?.offsetTop||0,width=window.visualViewport?.width||window.innerWidth,left=window.visualViewport?.offsetLeft||0;const anchor=(document.querySelector('.mobile-ribbon-context')||document.querySelector('.mobile-ribbon-dock'))?.getBoundingClientRect().top??top+height;return {height,top,width,left,anchor:Math.max(top+8,anchor-6),panelWidth:Math.min(576,width-(width<640?16:0))};};
   const ref=meR(null),id=React.useId(),[view,setView]=meS(viewport);
   meE(()=>{const resize=()=>setView(viewport());window.visualViewport?.addEventListener('resize',resize);window.visualViewport?.addEventListener('scroll',resize);window.addEventListener('resize',resize);const dialog=ref.current;dialog.showModal();return()=>{window.visualViewport?.removeEventListener('resize',resize);window.visualViewport?.removeEventListener('scroll',resize);window.removeEventListener('resize',resize);dialog.close();};},[]);
-  return <dialog ref={ref} aria-labelledby={id} className="mobile-library-drawer" onPointerDown={e=>{if(e.target!==e.currentTarget)return;const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onDismiss();}} style={{top:view.top+view.height,transform:'translateY(-100%)',bottom:'auto',left:view.left+Math.max(0,(view.width-576)/2),right:'auto',width:Math.min(576,view.width),height:'auto',maxHeight:view.height*.5}} onCancel={e=>{e.preventDefault();onClose();}}><header><h2 id={id}>{title}</h2><button className="mobile-ribbon-pin" aria-label={'Collapse '+title} onClick={onClose}><Icon name="chevron_dn" size={20}/></button></header><div className="mobile-library-drawer-body">{children}</div></dialog>;
+  return <dialog ref={ref} aria-labelledby={id} className="mobile-library-drawer" onPointerDown={e=>{if(e.target!==e.currentTarget)return;const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onDismiss();}} style={{top:view.anchor,transform:'translateY(-100%)',bottom:'auto',left:view.left+(view.width-view.panelWidth)/2,right:'auto',width:view.panelWidth,height:'auto',maxHeight:Math.min(view.height*.56,view.anchor-view.top-8)}} onCancel={e=>{e.preventDefault();onClose();}}><header><h2 id={id}>{title}</h2><button className="mobile-ribbon-pin" aria-label={'Collapse '+title} onClick={onClose}><Icon name="chevron_dn" size={20}/></button></header><div className="mobile-library-drawer-body">{children}</div></dialog>;
 }
 
 function MobileLibraryStrip({title,onExpand,onClose,children,extra}){

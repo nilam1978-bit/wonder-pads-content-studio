@@ -349,11 +349,14 @@
   .mobile-canvas-navigation{position:absolute;left:0;right:0;z-index:7}
   .mobile-slide-navigation{display:flex;justify-content:center;align-items:center;gap:10px;flex-shrink:0;height:44px;background:transparent}
   .mobile-slide-navigation button{min-height:40px;padding:6px 12px;border-radius:18px;background:#ffffffb8;display:flex;align-items:center;gap:4px;font-size:12px}
-  [aria-label="Slide tools"] .mobile-ribbon-items{gap:3px}
-  [aria-label="Slide tools"] .mobile-ribbon-tool{flex-direction:column;gap:3px;font-size:10px;padding:6px;min-width:44px;min-height:44px}
-  .mobile-elements-library{display:flex;align-items:stretch;min-width:0}
-  .mobile-elements-library>.mobile-library-strip{flex:1;min-width:0}
-  .mobile-elements-back{flex:0 0 44px;min-height:44px;border:0;background:var(--pink-50);border-radius:12px}
+  .mobile-ribbon-context [aria-label="Slide tools"]{height:56px;padding:6px 8px}
+  .mobile-ribbon-context [aria-label="Slide tools"] .mobile-ribbon-scroll{overflow:hidden}
+  .mobile-ribbon-context [aria-label="Slide tools"] .mobile-ribbon-items{width:100%;justify-content:space-around;gap:2px}
+  .mobile-ribbon-context [aria-label="Slide tools"] .mobile-ribbon-tool,.mobile-ribbon-context [aria-label="Slide tools"] .mobile-ribbon-done{width:44px;min-width:44px;height:44px;min-height:44px;padding:0}
+  .mobile-ribbon-context [aria-label="Slide tools"] svg{width:18px;height:18px}
+  .mobile-elements-library{display:flex;align-items:center;gap:4px;min-width:0;padding:4px}
+  .mobile-elements-library>.mobile-library-strip.mobile-ribbon-panel{position:static;inset:auto;flex:1;min-width:0;max-height:none;border:0;border-radius:0;box-shadow:none;padding:0;background:transparent}
+  .mobile-elements-back{flex:0 0 44px;width:44px;height:44px;min-height:44px;border:0;background:var(--pink-50);border-radius:12px}
   .mobile-transform-handles {
     position: absolute;
     z-index: 6;
@@ -620,8 +623,9 @@
     // ONE version number for every app file. Change it each time you upload new files,
     // so phones and browsers fetch the fresh copies instead of reusing old ones.
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
-      const APP_VERSION = '2026-12-03-canvas-slide-count';
+      const APP_VERSION = '2026-12-03-compact-ribbon-spec';
     document.write('<link rel="stylesheet" href="content-workspace.css?v=' + APP_VERSION + '">');
+    document.write('<link rel="stylesheet" href="mobile-ribbon.css?v=' + APP_VERSION + '">');
     // Files load in this order. The data file is plain JavaScript; the rest are React (.jsx).
     const APP_FILES = [
       'editor-icons.jsx',
