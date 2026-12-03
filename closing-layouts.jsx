@@ -206,42 +206,67 @@ function closingLayoutCanvas(canvas, brand, layout) {
     })];
   }
   // Preserve original photo and artwork layers. The new template sits above those layers.
-  return { ...canvas, closingLayoutId: layout.id, bg: { type: 'color', value: layout.bg },
+  return { ...canvas, closingLayoutId: layout.id, occasionLayoutId: null, bg: { type: 'color', value: layout.bg },
     elements: [...backgroundPhoto, ...assets, ...fitted.elements] };
 }
 
-function ClosingLayoutsPanel({ canvas, onApplied }) {
+function SlideLayoutsPanel({ canvas, mode, onApplied }) {
   const { state, dispatch } = useStore();
   const [selected, setSelected] = React.useState(null);
-  const thumbnails = React.useMemo(() => CLOSING_LAYOUTS.map(layout => ({
-    layout, canvas: closingLayoutCanvas({ w: canvas.w, h: canvas.h, bg: canvas.bg, elements: [] }, state.brand, layout),
-  })), [canvas.w, canvas.h, canvas.bg, state.brand]);
-  const preview = React.useMemo(() => selected && closingLayoutCanvas(canvas, state.brand, selected),
-    [canvas, state.brand, selected]);
+  const [reel, setReel] = React.useState(false);
+  const [grid, setGrid] = React.useState(false);
+  const isCover = mode === 'cover';
+  const name = isCover ? 'Cover layouts' : 'Closing layouts';
+  const layouts = isCover ? OCCASION_COVERS : [...CLOSING_LAYOUTS, ...OCCASION_CLOSINGS];
+  const render = (slide, layout) => (layout.kind ? occasionLayoutCanvas : closingLayoutCanvas)(slide, state.brand, layout);
+  const reelSize = SIZE_PRESETS.find(size => size.id === 'ig-reel-cover');
+  const matchesReel = canvas.w * 16 === canvas.h * 9;
+  const preview = selected && render(reel ? resizeSlideToFit(canvas, reelSize) : canvas, selected);
+
   function apply() {
-    dispatch({ type: 'update-canvas', id: canvas.id, patch: {
-      closingLayoutId: preview.closingLayoutId, bg: preview.bg, elements: preview.elements,
-    } });
-    dispatch({ type: 'set-selection', ids: [] });
+    if (reel) {
+      const project = newProject(selected.name + ' · Reel cover', reelSize);
+      project.projectType = 'post';
+      project.canvases[0] = { ...preview, id: project.activeCanvasId, name: 'Reel cover',
+        elements: preview.elements.map(element => ({ ...element, id: uid() })) };
+      dispatch({ type: 'create-project', project });
+    } else {
+      dispatch({ type: 'update-canvas', id: canvas.id, patch: {
+        closingLayoutId: preview.closingLayoutId, occasionLayoutId: preview.occasionLayoutId,
+        bg: preview.bg, elements: preview.elements,
+      } });
+      dispatch({ type: 'set-selection', ids: [] });
+    }
     setSelected(null);
     onApplied?.();
   }
+
   return selected ? (
     <section className="closing-layout-preview" aria-label={selected.name + ' preview'}>
-      <button type="button" className="btn btn-tonal" onClick={() => setSelected(null)}>← All closing layouts</button>
-      <div className="closing-layout-art" aria-hidden="true"><MiniPreview canvas={preview} fluid /></div>
-      {selected.id === 'photo' && !preview.elements[0].src && <small>After applying, select the frame to add your photo.</small>}
-      <button type="button" className="btn btn-primary" onClick={apply}>Apply to this slide</button>
+      <button type="button" className="btn btn-tonal" onClick={() => { setSelected(null); setReel(false); setGrid(false); }}>
+        ← {name}
+      </button>
+      {isCover && !matchesReel && <button type="button" className="btn btn-tonal" aria-pressed={reel}
+        onClick={() => { setReel(!reel); setGrid(false); }}>Reel cover · 9:16</button>}
+      {isCover && (reel || matchesReel) && <label className="reel-grid-choice">
+        <input type="checkbox" checked={grid} onChange={event => setGrid(event.target.checked)} /> Show profile grid crop
+      </label>}
+      <div className={'closing-layout-art' + (grid ? ' reel-grid-preview' : '')} aria-hidden="true"><MiniPreview canvas={preview} fluid /></div>
+      {preview.elements.some(element => element.type === 'frame' && element.closingPart === 'photo' && !element.src) &&
+        <small>After applying, select the frame to add your photo.</small>}
+      <button type="button" className="btn btn-primary" onClick={apply}>{reel ? 'Create Reel cover' : 'Apply to this slide'}</button>
     </section>
   ) : (
-    <div className="closing-layout-grid" aria-label="Closing layouts">
-      {thumbnails.map(({ layout, canvas: thumbnail }) => (
-        <button type="button" key={layout.id} className="closing-layout-choice"
-          aria-current={canvas.closingLayoutId === layout.id ? 'true' : undefined} onClick={() => setSelected(layout)}>
+    <div className="closing-layout-grid" aria-label={name}>
+      {layouts.map(layout => {
+        const thumbnail = render({ w: canvas.w, h: canvas.h, bg: canvas.bg, elements: [] }, layout);
+        return <button type="button" key={layout.id} className="closing-layout-choice"
+          aria-current={(canvas.occasionLayoutId || canvas.closingLayoutId) === layout.id ? 'true' : undefined}
+          onClick={() => setSelected(layout)}>
           <div className="closing-layout-art" aria-hidden="true"><MiniPreview canvas={thumbnail} fluid /></div>
           <span>{layout.name}</span>
-        </button>
-      ))}
+        </button>;
+      })}
     </div>
   );
 }

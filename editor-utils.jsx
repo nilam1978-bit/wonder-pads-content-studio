@@ -9,6 +9,7 @@ const now = () => Date.now();
 const SIZE_PRESETS = [
   { id: 'ig-post',      name: 'Instagram Post',     w: 1080, h: 1080, group: 'Social' },
   { id: 'ig-portrait',  name: 'Instagram Portrait', w: 1080, h: 1350, group: 'Social' },
+  { id: 'ig-reel-cover', name: 'Instagram Reel cover', w: 1080, h: 1920, group: 'Social' },
   { id: 'ig-story',     name: 'Instagram Story',    w: 1080, h: 1920, group: 'Social' },
   { id: 'fb-post',      name: 'Facebook Post',      w: 1200, h: 630,  group: 'Social' },
   { id: 'yt-thumb',     name: 'YouTube Thumbnail',  w: 1280, h: 720,  group: 'Social' },

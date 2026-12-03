@@ -85,6 +85,10 @@
   .mobile-library-strip .slide-scope-chip { position: sticky; left: 0; z-index: 1; }
   .mobile-library-drawer-body > .slide-scope-chip { margin-bottom: 8px; }
 
+  .reel-grid-choice { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+  .reel-grid-preview { position: relative; }
+  .reel-grid-preview::after { content: ''; position: absolute; inset: 12.5% 0; border-block: 1px dashed white; box-shadow: 0 0 0 220px rgb(35 18 32 / .38); pointer-events: none; }
+
   /* scrollbars */
   .scroll::-webkit-scrollbar { width: 8px; height: 8px; }
   .scroll::-webkit-scrollbar-track { background: transparent; }
@@ -649,7 +653,7 @@
     // ONE version number for every app file. Change it each time you upload new files,
     // so phones and browsers fetch the fresh copies instead of reusing old ones.
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
-      const APP_VERSION = '2026-12-03-slide-scope';
+      const APP_VERSION = '2026-12-03-occasion-layouts';
     document.write('<link rel="stylesheet" href="content-workspace.css?v=' + APP_VERSION + '">');
     document.write('<link rel="stylesheet" href="mobile-ribbon.css?v=' + APP_VERSION + '">');
     // Files load in this order. The data file is plain JavaScript; the rest are React (.jsx).
@@ -667,6 +671,7 @@
       'text-appearance.js',
       'text-appearance-ui.jsx',
       'editor-canvas.jsx',
+      'occasion-layouts.jsx',
       'closing-layouts.jsx',
       'editor-panels.jsx',
       'editor-brand.jsx',
