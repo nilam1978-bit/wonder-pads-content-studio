@@ -299,12 +299,13 @@ function ContentEntryScreen({backLabel,draft,hasSlides=false,embedded=false,dirt
   const restore=()=>{const saved=cleared;selection.current={start:saved.start,end:saved.end};pendingSelection.current={...selection.current,scrollTop:saved.scrollTop};onChange({source:saved.source,sourceEncoding:saved.sourceEncoding});setCleared(null);};
   return <div ref={shell} className={(embedded?'cw-source-panel':'cw-shell')+' cw-entry-shell'+(focused&&shortViewport?' cw-entry-typing':'')}>{!embedded&&<SimpleStudioStyles/>}
     {!embedded&&<StudioSectionHeader className="cw-header" title="Your words" subtitle="Wonder Pads · Content Studio" icon="text" onBack={onBack} backLabel={backLabel||studioBackLabel('words','home')} disabled={busy} actions={<SaveIndicator/>}/>}
+    {!embedded && <StudioSourceTabs current="words" disabled={busy}/>}
     <main className="cw-entry-main"><div className="cw-entry-paper">
-      {embedded?<h2 className="cw-source-title">Your words</h2>:<StudioSourceTabs current="words" disabled={busy}/>}
+      {embedded && <h2 className="cw-source-title">Your words</h2>}
       {!embedded&&<div className="studio-write-actions">
         <label className="studio-upload-source">Upload file<input type="file" accept=".txt,.json,text/plain,application/json"
           aria-label="Upload text or JSON file" disabled={busy} onChange={uploadFile}/></label>
-        <button className="cw-entry-start-blank" disabled={busy} onClick={()=>setBlank(true)}>Start blank</button>
+        <button disabled={busy} onClick={()=>setBlank(true)}>Start blank</button>
       </div>}
       {uploadError && <p className="cw-error" role="alert">{uploadError}</p>}
       {blank && <StartBlankDialog onClose={()=>setBlank(false)} />}
@@ -417,3 +418,4 @@ function SavedWritingGallery() {
   return <><label className="studio-work-search">Find writing<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label><div className="simple-grid">{writing.map(e=><div className="simple-card" key={e.id}><h3>{e.title.slice(0,90)}</h3><p className="cw-writing-excerpt">{e.text}</p><button className="simple-action" onClick={()=>openContentWords(state,dispatch,e.text)}>Use these words</button></div>)}</div>{!writing.length&&<p>No saved writing matches here.</p>}<button className="simple-action simple-secondary" onClick={()=>studioOpen(dispatch,'history','work')}>Open all saved writing and versions</button></>;
 }
 Object.assign(window,{CONTENT_LOOKS,contentLook,contentDraftNew,contentDraftFromPost,contentDraftFromProject,renderContentSlide,contentOverflow,prepareContentSlides,prepareSourceUpdate,contentDraftForSource,contentSplitSlide,ContentWorkspace,ProjectSourceEditor,SavedWritingGallery});
+

@@ -1102,6 +1102,7 @@ const StoreCtx = createContext(null);
 const useStore = () => useContext(StoreCtx);
 
 const STORAGE_KEY = 'wpr-simple-preview-v1';
+const OPEN_DESIGN_KEY = 'wpr-open-design';
 const LEGACY_KEY = 'wpr-simple-preview-legacy';
 const UPLOADS_KEY = 'simple-preview-uploads';
 
@@ -1288,9 +1289,14 @@ function StoreProvider({ children }) {
         if (!saved.savedBackgrounds) saved.savedBackgrounds = [];
         if(typeof refreshWonderBrandCopy==='function')refreshWonderBrandCopy(saved);
         refreshStockHookLogos(saved);
-        // Always land on home when reloading
+        // A tab that reloads while editing resumes its saved design.
+        let openDesign;
+        try { openDesign = sessionStorage.getItem(OPEN_DESIGN_KEY); } catch {}
+        const project = saved.projects?.find(project => project.id === openDesign &&
+          project.canvases?.some(canvas => canvas.id === project.activeCanvasId));
         dispatch({ type: 'load-state', state: {
-          ...saved, view: 'home', activeProjectId: null, past: [], future: [], selection: [],
+          ...saved, view: project ? saved.view || 'home' : 'home',
+          activeProjectId: project?.id || null, past: [], future: [], selection: [],
           saveStatus: record ? 'saved' : 'idle',
         } });
       }
@@ -1328,6 +1334,14 @@ function StoreProvider({ children }) {
       writing.current = false;
     }
   }, []);
+
+  React.useLayoutEffect(() => {
+    if (!ready) return;
+    try {
+      if (state.activeProjectId) sessionStorage.setItem(OPEN_DESIGN_KEY, state.activeProjectId);
+      else sessionStorage.removeItem(OPEN_DESIGN_KEY);
+    } catch {}
+  }, [ready, state.activeProjectId]);
 
   // Queue the latest committed edit before the next paint, including text input.
   React.useLayoutEffect(() => {
@@ -1469,4 +1483,5 @@ function parseEditableProjectFile(text) {
 }
 
 Object.assign(window, { uid, clamp, now, SIZE_PRESETS, defaultCanvas, newElement, framePhotoContext, photoCutoutContext, photoCutoutPatch, isSquareFrame, photoCropContext, photoCropRect, photoImageStyle, photoFilterStyle, photoSizePatch, newProject, newBlankProject, defaultBrand, defaultCarousel, reducer, initialState, computeSnapGuides, brandBackgroundElements, reflowBrandBackground, SLIDE_TEXT_STYLES, slideTextRole, styleSlideText, cleanSlideSwipe, starterBackgroundElements, StoreCtx, useStore, StoreProvider, activeProject, activeCanvas, useMediaQuery, useIsMobile, alignElementsToPage, exportEditableProjectFile, parseEditableProjectFile, STORAGE_KEY });
+
 

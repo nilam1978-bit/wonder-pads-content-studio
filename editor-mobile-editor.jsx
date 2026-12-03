@@ -6,7 +6,7 @@ const { useState: meS, useEffect: meE, useRef: meR, useMemo: meM } = React;
 const { useState: mbS, useEffect: mbE, useRef: mbR, useMemo: mbM, useCallback: mbCB } = React;
 
 // ==================== BOTTOM SHEET PRIMITIVE ====================
-function BottomSheet({ open, onClose, title, height = '70vh', children, actionRight }) {
+function BottomSheet({ open, onClose, title, height = '70vh', children, actionRight, backdropClass = '' }) {
   const sheetRef = mbR(null);
   const [dragY, setDragY] = mbS(0);
   const [dragging, setDragging] = mbS(false);
@@ -50,7 +50,7 @@ function BottomSheet({ open, onClose, title, height = '70vh', children, actionRi
   if (!open) return null;
 
   return (
-    <div className="sheet-back" onClick={onClose}>
+    <div className={'sheet-back ' + backdropClass} onClick={onClose}>
       <div className="sheet safe-bottom" ref={sheetRef}
         onClick={e => e.stopPropagation()}
         style={{
@@ -254,7 +254,8 @@ function MobileEditor({ onExit, onPreview, onSource, onResize, onBulkCreate }) {
       </div>
 
       {/* Sheets */}
-      <BottomSheet open={openSheet === 'layouts'} onClose={closeSheet} title="Layouts">
+      <BottomSheet open={openSheet === 'layouts'} onClose={closeSheet} title="Layouts"
+        height="calc(var(--studio-viewport-height, 100dvh) * .76)" backdropClass="sheet-back--layouts">
         <TemplatesPanel key={canvas.id} onLayoutApplied={closeSheet} />
       </BottomSheet>
       <BottomSheet open={openSheet === 'brand'} onClose={closeSheet} title="Brand">
@@ -1486,3 +1487,4 @@ Object.assign(window, {
   MobileEditor, MobileEditorTopBar, MobilePagesStrip,
   MobileCanvasArea, MobileSelectionOverlay, MobilePagesOverview, MobileDownloadOptions, MobileRenameSheet,
 });
+

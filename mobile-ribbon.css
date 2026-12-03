@@ -63,6 +63,12 @@
   flex: 0 0 32px; width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0;
 }
 .mobile-ribbon-context [aria-label="Slide tools"] .mobile-ribbon-items { justify-content: space-around; }
+.mobile-ribbon-context [aria-label="Slide tools"] .mobile-ribbon-tool.studio-layout-tool {
+  width: auto; min-width: 76px; padding-inline: 8px; flex: 0 0 auto;
+  flex-direction: row; align-items: center; justify-content: center; gap: 5px;
+}
+.mobile-ribbon-context .studio-layout-tool > span { display: inline; white-space: nowrap; }
+.mobile-ribbon-context .studio-layout-tool > svg { flex: 0 0 auto; }
 .mobile-ribbon-context .mobile-ribbon-fixed-actions { gap: 4px; padding-left: 0; border: 0; box-shadow: none; }
 .mobile-ribbon-divider { width: 1px; height: 20px; margin-inline: 2px; }
 .mobile-ribbon-dock .mobile-ribbon-swatch { width: 16px; height: 16px; }
@@ -140,3 +146,4 @@
 }
 
 .mobile-ribbon-context .mobile-ribbon-panel:has(> .text-appearance-controls) { overflow-y: auto; overscroll-behavior: contain; }
+
