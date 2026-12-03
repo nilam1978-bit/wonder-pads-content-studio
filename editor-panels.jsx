@@ -241,7 +241,7 @@ function fitTemplateToCanvas(tpl, canvas) {
   });
 }
 
-function TemplatesPanel({ initialTab, onClosingApplied }) {
+function TemplatesPanel({ initialTab, onLayoutApplied }) {
   const { state, dispatch } = useStore();
   // Use the Wonder Pads shop-specific starters from the home page (not the old generic 4).
   const list = window.STARTER_TEMPLATES || TEMPLATES;
@@ -249,10 +249,12 @@ function TemplatesPanel({ initialTab, onClosingApplied }) {
   const appliedName = proj?.appliedStarter;
   const canvas = activeCanvas(state);
   const closingFirst = proj?.canvases.length > 1 && proj.canvases.at(-1)?.id === canvas?.id;
-  const [tab, setTab] = pS(initialTab || (closingFirst ? 'closing' : 'templates'));
+  const coverFirst = proj?.canvases[0]?.id === canvas?.id;
+  const [tab, setTab] = pS(initialTab || (closingFirst ? 'closing' : coverFirst ? 'cover' : 'templates'));
   const standardTabs = [{ id: 'templates', label: 'Templates' }, { id: 'blank', label: 'Blank pages' }];
   const closingTab = { id: 'closing', label: 'Closing layouts' };
-  const tabs = closingFirst ? [closingTab, ...standardTabs] : [...standardTabs, closingTab];
+  const coverTab = { id: 'cover', label: 'Cover layouts' };
+  const tabs = closingFirst ? [closingTab, coverTab, ...standardTabs] : [coverTab, closingTab, ...standardTabs];
   if (!canvas) return null;
 
   const applyTemplate = (tpl) => {
@@ -282,7 +284,6 @@ function TemplatesPanel({ initialTab, onClosingApplied }) {
     <>
       {tab === 'templates' && <PanelHeader title="Branded backgrounds" subtitle="Blank space for your words · adapts to your slide size" />}
 
-      {/* Tabs — Templates | Blank pages */}
       <div style={{
         display: 'flex', gap: 2, padding: 3, background: 'var(--pink-50)',
         borderRadius: 10, marginBottom: 12,
@@ -314,7 +315,8 @@ function TemplatesPanel({ initialTab, onClosingApplied }) {
         </div>
       )}
 
-      {tab === 'closing' && <ClosingLayoutsPanel canvas={canvas} onApplied={onClosingApplied} />}
+      {(tab === 'closing' || tab === 'cover') &&
+        <SlideLayoutsPanel key={tab} canvas={canvas} mode={tab} onApplied={onLayoutApplied} />}
 
       {tab === 'blank' && (
         <BlankPagesGrid dispatch={dispatch} />
@@ -392,7 +394,7 @@ function BlankPagesGrid({ dispatch }) {
     {
       label: 'Instagram',
       icon: 'instagram',
-      items: SIZE_PRESETS.filter(p => p.id === 'ig-post' || p.id === 'ig-portrait' || p.id === 'ig-story'),
+      items: SIZE_PRESETS.filter(p => ['ig-post', 'ig-portrait', 'ig-story', 'ig-reel-cover'].includes(p.id)),
     },
     {
       label: 'Video',
@@ -410,7 +412,8 @@ function BlankPagesGrid({ dispatch }) {
   const shortLabel = (p) => {
     if (p.id === 'ig-post') return 'Post';
     if (p.id === 'ig-portrait') return 'Portrait';
-    if (p.id === 'ig-story') return 'Story / Reel';
+    if (p.id === 'ig-story') return 'Story';
+    if (p.id === 'ig-reel-cover') return 'Reel cover';
     if (p.id === 'tiktok') return 'TikTok';
     if (p.id === 'yt-thumb') return 'YouTube';
     if (p.id === 'fb-post') return 'Facebook';
