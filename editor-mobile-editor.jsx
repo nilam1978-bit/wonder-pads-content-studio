@@ -172,8 +172,9 @@ function MobileEditor({ onExit, progressNav, onPreview, onSource, onResize, onBu
     setWordDraft(null);
     setTray(null);
     setBackgroundSelected(false);
-    dispatch({ type: 'set-tool', tool: tool==='elements'?'shapes':tool });
+    dispatch({ type: 'set-tool', tool: tool==='elements'?'shapes':tool==='closing-layouts'?'templates':tool });
     if(tool==='pages'){setMultiSelecting(false);dispatch({type:'set-selection',ids:[]});}
+    if(tool==='closing-layouts')setMultiSelecting(false);
     setOpenSheet(tool);
   };
 
@@ -185,7 +186,8 @@ function MobileEditor({ onExit, progressNav, onPreview, onSource, onResize, onBu
     setTray(null);setBackgroundSelected(false);setMultiSelecting(false);
     dispatch({ type: 'set-selection', ids: [] });
   };
-  const slideNavigation=<nav className="mobile-slide-navigation" aria-label="Slide navigation"><button aria-label={`View all slides, slide ${proj.canvases.findIndex(c=>c.id===canvas.id)+1} of ${proj.canvases.length}`} onClick={()=>openTool('pages')}>{proj.canvases.findIndex(c=>c.id===canvas.id)+1} / {proj.canvases.length}</button><button aria-label="Add slide" onClick={()=>dispatch({type:'add-canvas'})}><Icon name="plus" size={16}/><span>Add slide</span></button></nav>;
+  const suggestClosing = proj.canvases.length > 1 && proj.canvases.at(-1)?.id === canvas.id;
+  const slideNavigation=<nav className="mobile-slide-navigation" aria-label="Slide navigation"><button aria-label={`View all slides, slide ${proj.canvases.findIndex(c=>c.id===canvas.id)+1} of ${proj.canvases.length}`} onClick={()=>openTool('pages')}>{proj.canvases.findIndex(c=>c.id===canvas.id)+1} / {proj.canvases.length}</button><button aria-label="Add slide" onClick={()=>dispatch({type:'add-canvas'})}><Icon name="plus" size={16}/><span>Add slide</span></button>{suggestClosing && <button type="button" onClick={()=>openTool('closing-layouts')}><Icon name="templates" size={16}/><span>Closing layouts</span></button>}</nav>;
   const activeTray = primaryEl && (!primaryEl.locked || tray === 'position') && trayToolsFor(primaryEl).includes(tray) ? tray : null;
 
   return (
@@ -279,8 +281,8 @@ function MobileEditor({ onExit, progressNav, onPreview, onSource, onResize, onBu
       </div>
 
       {/* Sheets */}
-      <BottomSheet open={openSheet === 'templates'} onClose={closeSheet} title="Templates">
-        <TemplatesPanel />
+      <BottomSheet open={openSheet === 'templates' || openSheet === 'closing-layouts'} onClose={closeSheet} title="Slide templates">
+        <TemplatesPanel key={canvas.id + openSheet} initialTab={openSheet === 'closing-layouts' ? 'closing' : undefined} onClosingApplied={closeSheet} />
       </BottomSheet>
       <BottomSheet open={openSheet === 'brand'} onClose={closeSheet} title="Brand">
         <BrandPanel />
@@ -297,6 +299,7 @@ function MobileEditor({ onExit, progressNav, onPreview, onSource, onResize, onBu
         <SheetAction icon="layer" label="Layers" onClick={() => openTool('layers')} />
         <SheetAction icon="brand_kit" label="Brand" onClick={() => openTool('brand')} />
         {onSource && <SheetAction icon="text" label="Source text" onClick={() => { closeSheet(); onSource(); }} />}
+        <SheetAction icon="templates" label="Closing layouts" onClick={() => openTool('closing-layouts')} />
         {onTemplates && <SheetAction icon="grid" label="Try templates" onClick={() => { closeSheet(); onTemplates(); }} />}
         {onResize && <SheetAction icon="duplicate" label="Resize as a copy" onClick={() => { closeSheet(); onResize(); }} />}
         {onBulkCreate && <SheetAction icon="grid" label="Bulk create" onClick={() => { closeSheet(); onBulkCreate(); }} />}
