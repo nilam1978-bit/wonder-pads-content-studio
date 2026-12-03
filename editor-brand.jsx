@@ -235,7 +235,7 @@ function QuickBrandPlacement({ compact = false }) {
 }
 
 // -------------- EDITOR: BrandPanel --------------
-function BrandPanel({ showQuickPlacement = true } = {}) {
+function BrandPanel({ showQuickPlacement = true, showHeading = true } = {}) {
   const { state, dispatch } = useStore();
   const canvas = activeCanvas(state);
   const brand = state.brand;
@@ -305,7 +305,7 @@ function BrandPanel({ showQuickPlacement = true } = {}) {
 
   return (
     <>
-      <PanelHeader title="Brand" subtitle="One-click apply your brand" />
+      {showHeading && <PanelHeader title="Brand" subtitle="One-click apply your brand" />}
 
       {/* Brand summary card */}
       <div style={{
@@ -868,4 +868,5 @@ Object.assign(window, {
   BrandPanel, BrandKitSection, BrandKitModal,
   placementElements, PLACEMENTS, HANDLE_PLATFORMS, platformById,
 });
+
 

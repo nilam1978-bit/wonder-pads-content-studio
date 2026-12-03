@@ -27,7 +27,7 @@ function studioBackLabel(view,fallback) {
 
 function StudioSourceTabs({ current, disabled = false }) {
   const { dispatch } = useStore();
-  return <nav className="cw-entry-tabs studio-source-tabs" aria-label="Starting point">
+  return <nav className="studio-source-tabs" aria-label="Starting point">
     {[['ready-content','Library'],['repurpose','Repurpose'],['words','Write']].map(([view,label]) =>
       <button type="button" key={view} aria-pressed={current === view} disabled={disabled}
         onClick={() => { if (current !== view) studioShow(dispatch, view); }}>{label}</button>)}
@@ -236,6 +236,7 @@ function SimpleSlideStrip() {
     <AddSlideMenu />
   </nav>;
 }
+
 
 
 

@@ -226,6 +226,41 @@ function starterSlideLayoutCanvas(canvas, brand, layout) {
     elements: cleanSlideSwipe([...artwork.filter(el => el.type === 'rect'), ...elements, ...artwork.filter(el => el.type !== 'rect')], canvas) };
 }
 
+function renderLayoutPreview(canvas, brand, layout) {
+  try {
+    return (layout.starter ? starterSlideLayoutCanvas : layout.kind ? occasionLayoutCanvas : closingLayoutCanvas)(canvas, brand, layout);
+  } catch (error) {
+    console.warn('Could not prepare slide layout', layout.id, error);
+    return null;
+  }
+}
+
+function SlideLayoutThumbnail({ canvas, brand, layout }) {
+  const ref = React.useRef(null);
+  const [visible, setVisible] = React.useState(false);
+  React.useEffect(() => {
+    if (typeof IntersectionObserver !== 'function') {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        observer.disconnect();
+        setVisible(true);
+      }
+    }, { rootMargin: '72px' });
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+  const thumbnail = React.useMemo(() => visible
+    ? renderLayoutPreview({ w: canvas.w, h: canvas.h, bg: canvas.bg, elements: [] }, brand, layout)
+    : null, [visible, canvas.w, canvas.h, canvas.bg, brand, layout]);
+  return <div ref={ref} className="closing-layout-art studio-layout-placeholder"
+    aria-hidden="true" style={{ aspectRatio: canvas.w + ' / ' + canvas.h }}>
+    {thumbnail ? <MiniPreview canvas={thumbnail} fluid/> : visible ? 'Preview unavailable' : null}
+  </div>;
+}
+
 function SlideLayoutsPanel({ canvas, mode, onApplied }) {
   const { state, dispatch } = useStore();
   const [selected, setSelected] = React.useState(null);
@@ -236,13 +271,14 @@ function SlideLayoutsPanel({ canvas, mode, onApplied }) {
   const starters = (window.STARTER_TEMPLATES || TEMPLATES).filter(item => (item.slideKind === 'cta') !== isCover)
     .map(item => ({ id: 'starter-' + item.name, name: item.name, starter: item }));
   const layouts = [...(isCover ? OCCASION_COVERS : [...CLOSING_LAYOUTS, ...OCCASION_CLOSINGS]), ...starters];
-  const render = (slide, layout) => (layout.starter ? starterSlideLayoutCanvas :
-    layout.kind ? occasionLayoutCanvas : closingLayoutCanvas)(slide, state.brand, layout);
   const reelSize = SIZE_PRESETS.find(size => size.id === 'ig-reel-cover');
   const matchesReel = canvas.w * 16 === canvas.h * 9;
-  const preview = selected && render(reel ? resizeSlideToFit(canvas, reelSize) : canvas, selected);
+  const preview = React.useMemo(() => selected &&
+    renderLayoutPreview(reel ? resizeSlideToFit(canvas, reelSize) : canvas, state.brand, selected),
+  [canvas, reel, reelSize, selected, state.brand]);
 
   function apply() {
+    if (!preview) return;
     if (reel) {
       const project = newProject(selected.name + ' · Reel cover', reelSize);
       project.projectType = 'post';
@@ -270,19 +306,19 @@ function SlideLayoutsPanel({ canvas, mode, onApplied }) {
       {isCover && (reel || matchesReel) && <label className="reel-grid-choice">
         <input type="checkbox" checked={grid} onChange={event => setGrid(event.target.checked)} /> Show profile grid crop
       </label>}
-      <div className={'closing-layout-art' + (grid ? ' reel-grid-preview' : '')} aria-hidden="true"><MiniPreview canvas={preview} fluid /></div>
-      {preview.elements.some(element => element.type === 'frame' && element.closingPart === 'photo' && !element.src) &&
+      {preview ? <div className={'closing-layout-art' + (grid ? ' reel-grid-preview' : '')} aria-hidden="true"><MiniPreview canvas={preview} fluid /></div> :
+        <p role="status">This layout could not be previewed. Choose another layout.</p>}
+      {preview?.elements.some(element => element.type === 'frame' && element.closingPart === 'photo' && !element.src) &&
         <small>After applying, select the frame to add your photo.</small>}
-      <button type="button" className="btn btn-primary" onClick={apply}>{reel ? 'Create Reel cover' : 'Apply to this slide'}</button>
+      <button type="button" className="btn btn-primary" disabled={!preview} onClick={apply}>{reel ? 'Create Reel cover' : 'Apply to this slide'}</button>
     </section>
   ) : (
     <div className="closing-layout-grid" aria-label={name}>
       {layouts.map(layout => {
-        const thumbnail = render({ w: canvas.w, h: canvas.h, bg: canvas.bg, elements: [] }, layout);
         return <button type="button" key={layout.id} className="closing-layout-choice" aria-label={layout.shortName || layout.name}
           aria-current={(canvas.occasionLayoutId || canvas.closingLayoutId) === layout.id ? 'true' : undefined}
           onClick={() => setSelected(layout)}>
-          <div className="closing-layout-art" aria-hidden="true"><MiniPreview canvas={thumbnail} fluid /></div>
+          <SlideLayoutThumbnail canvas={canvas} brand={state.brand} layout={layout}/>
           <span>{layout.shortName || layout.name}{(canvas.occasionLayoutId || canvas.closingLayoutId) === layout.id &&
             <span className="studio-layout-check" aria-label="Current layout"> ✓</span>}</span>
         </button>;
@@ -290,3 +326,4 @@ function SlideLayoutsPanel({ canvas, mode, onApplied }) {
     </div>
   );
 }
+

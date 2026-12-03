@@ -6,7 +6,7 @@ const { useState: meS, useEffect: meE, useRef: meR, useMemo: meM } = React;
 const { useState: mbS, useEffect: mbE, useRef: mbR, useMemo: mbM, useCallback: mbCB } = React;
 
 // ==================== BOTTOM SHEET PRIMITIVE ====================
-function BottomSheet({ open, onClose, title, height = '70vh', children, actionRight }) {
+function BottomSheet({ open, onClose, title, height = '70vh', children, actionRight, backdropClass = '' }) {
   const sheetRef = mbR(null);
   const [dragY, setDragY] = mbS(0);
   const [dragging, setDragging] = mbS(false);
@@ -50,7 +50,7 @@ function BottomSheet({ open, onClose, title, height = '70vh', children, actionRi
   if (!open) return null;
 
   return (
-    <div className="sheet-back" onClick={onClose}>
+    <div className={'sheet-back ' + backdropClass} onClick={onClose}>
       <div className="sheet safe-bottom" ref={sheetRef}
         onClick={e => e.stopPropagation()}
         style={{
@@ -217,7 +217,7 @@ function MobileEditor({ onExit, onPreview, onSource, onResize, onBulkCreate }) {
       </div>
 
       <div className="mobile-ribbon-dock" hidden={openSheet==='pages'}>
-        {((activeTray&&activeTray!=='adjust'&&!wordDraft)||['bg-fill','bg-images'].includes(tray))&&!openSheet&&<div className="mobile-ribbon-backdrop" aria-hidden="true" onPointerDown={event=>{event.stopPropagation();setTray(null);}}/>}
+        {(activeTray&&activeTray!=='adjust'&&!wordDraft)&&!openSheet&&<div className="mobile-ribbon-backdrop" aria-hidden="true" onPointerDown={event=>{event.stopPropagation();setTray(null);}}/>}
         {['text','images','icons','elements','shapes','frames','ai'].includes(openSheet)&&<div className="mobile-ribbon-context">{openSheet==='ai'?<MobileAiTools key={canvas.id} canvas={canvas} selected={primaryEl} onClose={closeSheet}/>:['elements','shapes','frames'].includes(openSheet)?<MobileElementsLibrary key={canvas.id} tool={openSheet} onChoose={openTool} onClose={closeSheet}/>:<MobileInsertLibrary key={canvas.id+openSheet} tool={openSheet} onClose={closeSheet}/>}</div>}
         {(multiSelecting||state.selection.length>1)&&!openSheet&&<div className="mobile-ribbon-context"><MobileMultiTools onDone={clearSelection}/></div>}
         {primaryEl && !multiSelecting&&state.selection.length<2 && !['text','images','icons','elements','shapes','frames','pages','ai'].includes(openSheet) && (
@@ -239,38 +239,29 @@ function MobileEditor({ onExit, onPreview, onSource, onResize, onBulkCreate }) {
             </>}
           </div>
         )}
-        {!primaryEl&&!multiSelecting&&!openSheet&&<div className="mobile-ribbon-context">{(tray==='bg-fill'||tray==='bg-images')&&<MobileBackgroundLibrary key={canvas.id+tray} mode={tray==='bg-images'?'images':'fill'} onClose={()=>setTray(null)}/>}
-          {tray==='quick-brand'&&<MobileLibraryDrawer title="1-Tap Brand" onClose={()=>setTray(null)}>
-            <QuickBrandPlacement key={canvas.id} compact />
-          </MobileLibraryDrawer>}
-          <MobileRibbon label="Slide tools">
-          <button type="button" className="mobile-ribbon-tool studio-layout-tool" onClick={()=>openTool('layouts')}><Icon name="templates" size={19}/><span>Layouts</span></button>
-          <button className="mobile-ribbon-tool" aria-label="Background fill" title="Background fill" aria-expanded={tray==='bg-fill'} onClick={()=>setTray(tray==='bg-fill'?null:'bg-fill')}><Icon name="bg" size={19}/></button>
-          <button className="mobile-ribbon-tool" aria-label="Background image" title="Background image" aria-expanded={tray==='bg-images'} onClick={()=>setTray(tray==='bg-images'?null:'bg-images')}><Icon name="images" size={19}/></button>
-          <button type="button" className="mobile-ribbon-tool" aria-label="1-Tap Brand" title="1-Tap Brand" aria-expanded={tray==='quick-brand'} onClick={()=>setTray(tray==='quick-brand'?null:'quick-brand')}><Icon name="brand_kit" size={19}/></button>
-          <button className="mobile-ribbon-tool" aria-label="Copy slide style" title="Copy slide style" onClick={()=>{setTray(null);dispatch({type:'open-copy-slide-style',id:canvas.id});}}><Icon name="style_copy" size={19}/></button>
-        </MobileRibbon></div>}
         <MobileRibbon label="Page tools"><MobilePageTools activeTool={openSheet} onOpen={openTool} /></MobileRibbon>
       </div>
 
-      {/* Sheets */}
-      <BottomSheet open={openSheet === 'layouts'} onClose={closeSheet} title="Layouts">
-        <TemplatesPanel key={canvas.id} onLayoutApplied={closeSheet} />
+      <BottomSheet open={openSheet === 'style'} onClose={closeSheet} title="Style">
+        <MobileSlideStyle key={canvas.id} canvas={canvas} project={proj} onOpen={openTool} onClose={closeSheet} />
+      </BottomSheet>
+      <BottomSheet open={openSheet === 'cover' || openSheet === 'cta'} onClose={closeSheet}
+        title={openSheet === 'cover' ? 'Cover templates' : 'CTA templates'}
+        height="calc(var(--studio-viewport-height, 100dvh) * .76)" backdropClass="sheet-back--layouts"
+        actionRight={<button type="button" className="mobile-design-back" onClick={()=>openTool('style')}>Back to Style</button>}>
+        {['cover','cta'].includes(openSheet) && <SlideLayoutsPanel key={canvas.id+openSheet} canvas={canvas}
+          mode={openSheet === 'cover' ? 'cover' : 'closing'} onApplied={closeSheet} />}
+      </BottomSheet>
+      <BottomSheet open={openSheet === 'bg'} onClose={closeSheet} title="Background">
+        <MobileSlideBackground key={canvas.id} canvas={canvas} project={proj} />
       </BottomSheet>
       <BottomSheet open={openSheet === 'brand'} onClose={closeSheet} title="Brand">
-        <BrandPanel key={canvas.id} showQuickPlacement={false} />
+        <BrandPanel key={canvas.id} showHeading={false} />
       </BottomSheet>
-
-      <BottomSheet open={openSheet === 'bg-image'} onClose={closeSheet} title="Background image"><MobileBackgroundImages onClose={closeSheet}/></BottomSheet>
-      <BottomSheet open={openSheet === 'bg'} onClose={closeSheet} title="Background">
-        <BackgroundPanel key={canvas.id} />
-      </BottomSheet>
-
 
       <BottomSheet open={openSheet === 'more'} onClose={closeSheet} title="Design actions" height="auto">
         <SheetAction icon="sparkle" label="AI" onClick={() => openTool('ai')} />
         <SheetAction icon="layer" label="Layers" onClick={() => openTool('layers')} />
-        <SheetAction icon="brand_kit" label="Brand" onClick={() => openTool('brand')} />
         {onSource && <SheetAction icon="text" label="Source text" onClick={() => { closeSheet(); onSource(); }} />}
         <SheetAction icon="text" label="Rename design" onClick={() => setOpenSheet('rename')} />
         <SheetAction icon="fit" label="Fit to screen" onClick={() => { setFitRequest(value => value + 1); closeSheet(); }} />
@@ -981,55 +972,135 @@ function MobileColourLibrary({el,onClose,onPick,field='color',title='Colour'}){
   return <><MobileLibraryStrip title={title} onExpand={()=>setOpen(true)} onClose={onClose}><button className="mobile-library-custom" aria-label={el.type==='text'?'Custom text colour':'Custom '+title.toLowerCase()+' colour'} onClick={()=>setOpen(true)}>+</button>{colors.map(color=><button key={color} className="mobile-library-swatch" style={{background:color}} aria-label={(el.type==='text'?'Text colour':title)+' '+color} aria-pressed={el[field]?.toLowerCase()===color.toLowerCase()} disabled={el.locked} onClick={()=>change(color)}/>)}</MobileLibraryStrip>{open&&<MobileLibraryDrawer title={title+' library'} onDismiss={onClose} onClose={()=>setOpen(false)}><ColorPicker value={el[field]||'#000000'} onChange={change}/></MobileLibraryDrawer>}</>;
 }
 
-function MobileBackgroundLibrary({mode,onClose}){
-  const {state,dispatch}=useStore(),canvas=activeCanvas(state),project=activeProject(state);
-  const [open,setOpen]=meS(false),[allSlides,setAllSlides]=meS(false),file=meR(null),uploadVersion=meR(0);
+function MobileSlideStyle({ canvas, project, onOpen, onClose }) {
+  const { dispatch } = useStore();
+  const [allSlides, setAllSlides] = meS(false);
+  const [section, setSection] = meS('slide');
+  const fontRequest = meR(0);
+  meE(()=>()=>{fontRequest.current++;},[]);
+  const targetSlides = allSlides ? project.canvases : [canvas];
+  const slideText = canvas.elements.filter(el => el.type === 'text' && !el.hidden && !el.fromBrand);
+  const heading = slideText.find(el => slideFontRole(el, canvas) === 'heading');
+  const body = slideText.find(el => slideFontRole(el, canvas) === 'body');
+  const sample = heading || body || slideText[0];
+  const applyStyle = async action => {
+    const request = ++fontRequest.current;
+    const samples = new Map();
+    for (const slide of targetSlides) {
+      for (const el of slide.elements) {
+        const family = action.fonts[slideFontRole(el, slide)];
+        if (!family || el.locked || el.fontFamily===family) continue;
+        const key = [family, nearestWeight(family, el.fontWeight), !!el.italic].join('|');
+        if (!samples.has(key)) samples.set(key, [el, family]);
+      }
+    }
+    await Promise.all([...samples.values()].map(([el, family])=>fontChangePatch(el,family)));
+    if (request===fontRequest.current) dispatch({ ...action, canvasId:canvas.id, allSlides });
+  };
+
+  return <div className="mobile-design-panel">
+    <SlideScopeChip allSlides={allSlides} onToggle={()=>setAllSlides(value=>!value)} disabled={project.canvases.length<2} />
+    <div className="mobile-design-actions" role="group" aria-label="Style tools">
+      <button type="button" aria-pressed={section === 'slide'} onClick={()=>setSection('slide')}>Slide style</button>
+      <button type="button" aria-pressed={section === 'text'} onClick={()=>setSection('text')}>Text style</button>
+      <button type="button" onClick={()=>{
+        onClose();
+        dispatch({type:'open-copy-slide-style',id:canvas.id});
+      }}>Copy style</button>
+    </div>
+    <div className="mobile-design-actions" role="group" aria-label="Templates">
+      <button type="button" onClick={()=>onOpen('cover')}><Icon name="templates" size={16}/>Cover</button>
+      <button type="button" onClick={()=>onOpen('cta')}><Icon name="bookmark" size={16}/>CTA</button>
+    </div>
+    {section === 'slide' ? <div className="studio-colour-grid" aria-label="Slide styles">
+      {CONTENT_LOOKS.filter(look=>look.id!=='blank').map(look=>{
+        const fonts = {
+          heading: look.family === 'Bold' ? 'DM Serif Display' : look.family === 'Editorial' ? 'Instrument Serif' : 'Cormorant Garamond',
+          body: look.family === 'Editorial' ? 'Instrument Sans' : 'Montserrat',
+        };
+        const bg = look.background ? {type:'image',value:look.background} : {type:'color',value:look.bg};
+        return <button type="button" key={look.id} className="mobile-slide-style" aria-label={look.name}
+          aria-pressed={canvas.colourLookId===look.id && (!heading || heading.fontFamily===fonts.heading) && (!body || body.fontFamily===fonts.body)}
+          style={{background:look.bg, color:look.ink, backgroundImage:look.background ? 'url("'+look.background+'")' : undefined}}
+          onClick={()=>applyStyle({type:'set-slide-background',bg,ink:look.ink,lookId:look.id,fonts})}>
+          <span>{look.name}</span>
+          <strong style={{fontFamily:sample===body ? fonts.body : fonts.heading}}>{sample?.text?.trim() || 'Your heading'}</strong>
+          {body!==sample && body?.text?.trim() && <small style={{fontFamily:fonts.body}}>{body.text}</small>}
+        </button>;
+      })}
+    </div> : <div className="mobile-text-style-fields">
+      {[['heading','Heading font'],['body','Body font']].map(([role,label])=>{
+        const targets = targetSlides.flatMap(slide=>slide.elements
+          .filter(el=>!el.locked && slideFontRole(el,slide)===role));
+        const family = targets[0]?.fontFamily;
+        const selected = family && targets.every(el=>el.fontFamily===family) ? family : '';
+        return <label key={role}>{label}
+          <select className="pk-select" value={selected} disabled={!targets.length} onChange={event=>applyStyle({type:'set-slide-text-font',fonts:{[role]:event.target.value}})}>
+            {!selected && <option value="" disabled>{targets.length ? 'Mixed fonts' : 'No editable '+role+' text'}</option>}
+            {selected && !ALL_FONT_OPTIONS.some(font=>font.family===selected) && <option value={selected}>{selected}</option>}
+            {ALL_FONT_OPTIONS.map(font=><option key={font.family} value={font.family}>{font.family}</option>)}
+          </select>
+        </label>;
+      })}
+    </div>}
+  </div>;
+}
+
+function MobileSlideBackground({ canvas, project }) {
+  const { state, dispatch } = useStore();
+  const [mode,setMode] = meS(canvas.bg?.type==='image' ? 'images' : 'fill');
+  const [allSlides,setAllSlides] = meS(false);
+  const file = meR(null), uploadVersion = meR(0);
   meE(()=>()=>{uploadVersion.current++;},[]);
-  const apply=(bg,replace=false)=>dispatch({type:'set-slide-background',canvasId:canvas.id,allSlides,bg,replace});
-  const choose=(type,value)=>apply({type,value});
-  const colors=[...new Set([...(state.brand.colors||BRAND_PALETTE),...BRAND_PALETTE])];
-  const swatch=(type,value,label)=><button key={type+value} className="mobile-library-swatch" style={{background:type==='image'?'url("'+value+'") center/cover':value}} aria-label={label} aria-pressed={canvas.bg.type===type&&canvas.bg.value===value} onClick={()=>choose(type,value)}/>;
-  const imageChoices=(state.uploads||[]).map((src,i)=>swatch('image',src,'Use background image '+(i+1)));
-  const scope=<SlideScopeChip allSlides={allSlides} onToggle={()=>setAllSlides(value=>!value)} disabled={project.canvases.length<2}/>;
+  const apply = (bg,replace=false) => dispatch({type:'set-slide-background',canvasId:canvas.id,allSlides,bg,replace});
+  const choose = (type,value) => apply({type,value});
+  const colors = [...new Set([...(state.brand.colors||BRAND_PALETTE),...BRAND_PALETTE,...NEUTRAL_PALETTE,...COMPLEMENT_PALETTE])];
+  const swatch = (type,value,label) => <button type="button" key={type+value} aria-label={label}
+    className={'mobile-bg-swatch' + (type==='image' ? ' mobile-bg-image' : '')}
+    style={{background:type==='image'?'url("'+value+'") center/cover':value}}
+    aria-pressed={canvas.bg?.type===type&&canvas.bg?.value===value} onClick={()=>choose(type,value)} />;
 
   function upload(event) {
-    const image=event.target.files?.[0];
-    event.target.value='';
-    if(!image)return;
-    const request=++uploadVersion.current;
-    const reader=new FileReader();
-    reader.onload=()=>{
-      if(request!==uploadVersion.current)return;
+    const image = event.target.files?.[0];
+    event.target.value = '';
+    if (!image) return;
+    const request = ++uploadVersion.current;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (request!==uploadVersion.current) return;
       dispatch({type:'add-upload',src:reader.result});
       choose('image',reader.result);
     };
     reader.readAsDataURL(image);
   }
 
-  return <>
-    <MobileLibraryStrip title={mode==='images'?'Background image':'Background fill'} onExpand={()=>setOpen(true)} onClose={onClose}>
-      {scope}
-      <button className="mobile-library-custom" aria-label="Custom background" onClick={()=>setOpen(true)}>+</button>
-      {mode==='images'?imageChoices:<>{colors.map(c=>swatch('color',c,'Background colour '+c))}{GRADIENTS.map((g,i)=>swatch('gradient',g,'Background gradient '+(i+1)))}</>}
-    </MobileLibraryStrip>
-    {open&&<MobileLibraryDrawer title="Background library" onDismiss={onClose} onClose={()=>setOpen(false)}>
-      {scope}
-      <h3>Colours</h3><ColorPicker value={canvas.bg.type==='color'?canvas.bg.value:'#FDFBFC'} onChange={v=>choose('color',v)}/>
-      <h3>Gradients</h3><div className="mobile-library-grid">{GRADIENTS.map((g,i)=>swatch('gradient',g,'Background gradient '+(i+1)))}</div>
-      <h3>Images</h3><button className="btn btn-tonal" onClick={()=>file.current.click()}>Upload background image</button>
-      <input ref={file} hidden type="file" accept="image/*" onChange={upload}/>
-      <div className="mobile-library-grid">{imageChoices}</div>
+  const saved = (state.savedBackgrounds||[]).filter(bg=>bg.kind==='bg-only' && (bg.bg.type==='image')===(mode==='images'));
+  return <div className="mobile-design-panel">
+    <SlideScopeChip allSlides={allSlides} onToggle={()=>setAllSlides(value=>!value)} disabled={project.canvases.length<2} />
+    <div className="mobile-design-actions" role="group" aria-label="Background tools">
+      <button type="button" aria-pressed={mode==='fill'} onClick={()=>setMode('fill')}>Fill</button>
+      <button type="button" aria-pressed={mode==='images'} onClick={()=>setMode('images')}>Image background</button>
+    </div>
+    {mode==='images' ? <>
+      <button type="button" className="btn btn-tonal" onClick={()=>file.current.click()}>Upload background image</button>
+      <input ref={file} hidden type="file" accept="image/*" aria-label="Background image file" onChange={upload}/>
+      <div className="mobile-bg-image-grid">{(state.uploads||[]).map((src,i)=>swatch('image',src,'Use background image '+(i+1)))}</div>
+    </> : <>
+      <div className="mobile-bg-swatches" role="group" aria-label="Background fills">
+        {colors.map(c=>swatch('color',c,'Background colour '+c))}
+        {GRADIENTS.map((g,i)=>swatch('gradient',g,'Background gradient '+(i+1)))}
+      </div>
+      <label className="mobile-custom-fill">Custom colour<input type="color"
+        value={/^#[0-9a-f]{6}$/i.test(canvas.bg?.value) ? canvas.bg.value : '#fdfbfc'}
+        onChange={event=>choose('color',event.target.value)}/></label>
+    </>}
+    {!!saved.length && <section>
       <h3>Saved backgrounds</h3>
-      <div className="mobile-library-grid">{(state.savedBackgrounds||[]).filter(b=>b.kind==='bg-only').map(b=><button key={b.id} className="mobile-library-swatch" style={{background:renderBg(b.bg)}} aria-label={'Saved background '+b.name} onClick={()=>apply(b.bg,true)}/>)}</div>
-    </MobileLibraryDrawer>}
-  </>;
-}
-
-function MobileBackgroundImages({onClose}){
-  const {state,dispatch}=useStore(),canvas=activeCanvas(state),file=meR(null),alive=meR(true);
-  meE(()=>()=>{alive.current=false;},[]);
-  const apply=src=>{if(!alive.current)return;dispatch({type:'update-canvas',id:canvas.id,patch:{bg:{type:'image',value:src}}});onClose();};
-  return <div><button className="btn btn-tonal" onClick={()=>file.current.click()}>Upload image</button><input ref={file} type="file" accept="image/*" hidden onChange={e=>{const f=e.target.files?.[0];if(!f)return;const reader=new FileReader();reader.onload=()=>{if(alive.current){dispatch({type:'add-upload',src:reader.result});apply(reader.result);}};reader.readAsDataURL(f);}}/><div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:6,marginTop:10}}>{state.uploads.map((src,i)=><button key={i} aria-label={'Use background image '+(i+1)} onClick={()=>apply(src)} style={{height:80,padding:0,overflow:'hidden',borderRadius:8}}><img src={src} alt="" style={{width:'100%',height:'100%',objectFit:'cover'}}/></button>)}</div></div>;
+      <div className="mobile-bg-swatches">{saved.map(bg=><button type="button" key={bg.id}
+        className="mobile-bg-swatch" style={{background:renderBg(bg.bg)}} aria-label={'Saved background '+bg.name}
+        onClick={()=>apply(bg.bg,true)}/>)}</div>
+    </section>}
+  </div>;
 }
 
 function MobileTextPresets(){
@@ -1055,18 +1126,18 @@ function MobileAiTools({canvas,selected,onClose}){
 function MobilePageTools({ activeTool, onOpen }) {
   const tools = [
     ['text','text','Text'],['images','images','Images'],['icons','flower','Illustrations'],
-    ['elements','shapes','Elements'],
+    ['elements','shapes','Elements'],['style','sliders','Style'],['bg','bg','BG'],['brand','brand_kit','Brand'],
   ];
   return (
     <>
-      <CanvasPasteButton mobile/>
       {tools.map(([id, icon, label]) => (
         <button key={id} className="mobile-ribbon-tool mobile-ribbon-page-tool"
-          aria-label={label} title={label} aria-expanded={activeTool === id||(id==='elements'&&['shapes','frames'].includes(activeTool))} onClick={() => onOpen(id)}>
+          aria-label={label} title={label} aria-expanded={activeTool === id||(id==='elements'&&['shapes','frames'].includes(activeTool))||(id==='style'&&['cover','cta'].includes(activeTool))} onClick={() => onOpen(id)}>
           <Icon name={icon} size={21} stroke={1.7} />
-          <span>{id==='icons'?'Illustr.':label}</span>
+          <span>{id==='icons'?'Illus.':label}</span>
         </button>
       ))}
+      <CanvasPasteButton mobile/>
     </>
   );
 }
@@ -1486,3 +1557,4 @@ Object.assign(window, {
   MobileEditor, MobileEditorTopBar, MobilePagesStrip,
   MobileCanvasArea, MobileSelectionOverlay, MobilePagesOverview, MobileDownloadOptions, MobileRenameSheet,
 });
+

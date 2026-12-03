@@ -352,6 +352,24 @@ function slideTextRole(el,canvas) {
   if(role==='handle'||role==='website'||role==='instagram') return 'handle';
   return 'body';
 }
+function slideFontRole(el, canvas) {
+  if (el.type !== 'text' || el.fromBrand || el.hidden) return null;
+  const role = slideTextRole(el, canvas);
+  if (['h1', 'h2'].includes(role) || ['heading', 'sub'].includes(el.__role)) return 'heading';
+  return role === 'body' ? 'body' : null;
+}
+function applySlideFonts(canvas, fonts) {
+  let changed = false;
+  const elements = canvas.elements.map(el => {
+    const family = !el.locked && fonts[slideFontRole(el, canvas)];
+    if (!family || family === el.fontFamily) return el;
+    changed = true;
+    const next = { ...el, fontFamily: family, fontWeight: nearestWeight(family, el.fontWeight) };
+    delete next.brandFontBase;
+    return { ...next, h: textLayout(next).height };
+  });
+  return changed ? { ...canvas, elements } : canvas;
+}
 function styleSlideText(canvas) {
   const scale=Math.min(canvas.w,canvas.h)/1080;
   let elements=canvas.elements.map(el=>{
@@ -625,8 +643,12 @@ function reducer(state, action) {
         return patchCanvas(proj, action.id, patch);
       });
 
+    case 'set-slide-text-font':
+      return mutateScopedSlides(canvas => applySlideFonts(canvas, action.fonts));
+
     case 'set-slide-background':
-      return mutateScopedSlides(canvas => {
+      return mutateScopedSlides(source => {
+        const canvas = action.fonts ? applySlideFonts(source, action.fonts) : source;
         const previous = canvas.bg || { type: 'color', value: '#FDFBFC' };
         const bg = action.replace ? action.bg : { ...previous, ...action.bg };
         const artwork = (action.artwork || []).map(({ id, ...element }) =>
@@ -1102,6 +1124,7 @@ const StoreCtx = createContext(null);
 const useStore = () => useContext(StoreCtx);
 
 const STORAGE_KEY = 'wpr-simple-preview-v1';
+const OPEN_DESIGN_KEY = 'wpr-open-design';
 const LEGACY_KEY = 'wpr-simple-preview-legacy';
 const UPLOADS_KEY = 'simple-preview-uploads';
 
@@ -1288,9 +1311,14 @@ function StoreProvider({ children }) {
         if (!saved.savedBackgrounds) saved.savedBackgrounds = [];
         if(typeof refreshWonderBrandCopy==='function')refreshWonderBrandCopy(saved);
         refreshStockHookLogos(saved);
-        // Always land on home when reloading
+        // A tab that reloads while editing resumes its saved design.
+        let openDesign;
+        try { openDesign = sessionStorage.getItem(OPEN_DESIGN_KEY); } catch {}
+        const project = saved.projects?.find(project => project.id === openDesign &&
+          project.canvases?.some(canvas => canvas.id === project.activeCanvasId));
         dispatch({ type: 'load-state', state: {
-          ...saved, view: 'home', activeProjectId: null, past: [], future: [], selection: [],
+          ...saved, view: project ? saved.view || 'home' : 'home',
+          activeProjectId: project?.id || null, past: [], future: [], selection: [],
           saveStatus: record ? 'saved' : 'idle',
         } });
       }
@@ -1328,6 +1356,14 @@ function StoreProvider({ children }) {
       writing.current = false;
     }
   }, []);
+
+  React.useLayoutEffect(() => {
+    if (!ready) return;
+    try {
+      if (state.activeProjectId) sessionStorage.setItem(OPEN_DESIGN_KEY, state.activeProjectId);
+      else sessionStorage.removeItem(OPEN_DESIGN_KEY);
+    } catch {}
+  }, [ready, state.activeProjectId]);
 
   // Queue the latest committed edit before the next paint, including text input.
   React.useLayoutEffect(() => {
@@ -1469,4 +1505,5 @@ function parseEditableProjectFile(text) {
 }
 
 Object.assign(window, { uid, clamp, now, SIZE_PRESETS, defaultCanvas, newElement, framePhotoContext, photoCutoutContext, photoCutoutPatch, isSquareFrame, photoCropContext, photoCropRect, photoImageStyle, photoFilterStyle, photoSizePatch, newProject, newBlankProject, defaultBrand, defaultCarousel, reducer, initialState, computeSnapGuides, brandBackgroundElements, reflowBrandBackground, SLIDE_TEXT_STYLES, slideTextRole, styleSlideText, cleanSlideSwipe, starterBackgroundElements, StoreCtx, useStore, StoreProvider, activeProject, activeCanvas, useMediaQuery, useIsMobile, alignElementsToPage, exportEditableProjectFile, parseEditableProjectFile, STORAGE_KEY });
+
 
