@@ -150,7 +150,8 @@ function elementToSVG(el, embedImages) {
   const stroke = el.stroke && el.stroke !== 'transparent' ? ` stroke="${el.stroke}" stroke-width="${el.strokeWidth || 0}"` : '';
 
   if (el.type === 'rect') {
-    return `<g transform="${t}"${op}><rect width="${el.w}" height="${el.h}" fill="${el.fill}" rx="${el.radius || 0}" ry="${el.radius || 0}"${stroke}/></g>`;
+    const dash = el.dashedStroke && el.strokeWidth ? ` stroke-dasharray="${el.strokeWidth * 2.5} ${el.strokeWidth * 2}"` : '';
+    return `<g transform="${t}"${op}><rect width="${el.w}" height="${el.h}" fill="${el.fill}" rx="${el.radius || 0}" ry="${el.radius || 0}"${stroke}${dash}/></g>`;
   }
   if (el.type === 'circle') {
     return `<g transform="${t}"${op}><ellipse cx="${el.w / 2}" cy="${el.h / 2}" rx="${el.w / 2}" ry="${el.h / 2}" fill="${el.fill}"${stroke}/></g>`;
@@ -239,8 +240,8 @@ function elementToSVG(el, embedImages) {
     const paths = iconMarkup(el.name,el.iconAccent);
     const size = Math.min(el.w, el.h);
     const s = `translate(${(el.w - size) / 2} ${(el.h - size) / 2}) scale(${size / 24})`;
-    // Icons are stroke-based currentColor
-    return `<g transform="${t}"${op}><g transform="${s}" fill="none" stroke="${el.color}" stroke-width="${el.strokeWidth || 1.5}" stroke-linecap="round" stroke-linejoin="round">${paths}</g></g>`;
+    const color = el.name.startsWith('closing_') ? ` color="${el.color}"` : '';
+    return `<g transform="${t}"${op}><g transform="${s}"${color} fill="none" stroke="${el.color}" stroke-width="${el.strokeWidth || 1.5}" stroke-linecap="round" stroke-linejoin="round">${paths}</g></g>`;
   }
   if (el.type === 'frame') {
     const rx = el.shape === 'circle' ? el.w / 2 : el.shape === 'rounded' ? 16 : 0;

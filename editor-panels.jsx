@@ -92,7 +92,7 @@ const GRADIENTS = [
 ];
 
 const ICON_LIBRARY = [
-  'sparkle', 'flower', 'leaf', 'moon', 'sun', 'cloud', 'music', 'bolt', 'gift', 'drop',
+  'bookmark', 'chat', 'send', 'sparkle', 'flower', 'leaf', 'moon', 'sun', 'cloud', 'music', 'bolt', 'gift', 'drop',
   'heart', 'star',
 ];
 
@@ -119,7 +119,7 @@ function LeftRail() {
       padding: '12px 0', gap: 4,
     }}>
       <CanvasPasteButton/>
-      {RAIL_TOOLS.filter(t=>more||['text','images','brand','bg'].includes(t.id)).map(t => (
+      {RAIL_TOOLS.filter(t=>more||['templates','text','images','brand','bg'].includes(t.id)).map(t => (
         <button key={t.id}
           onClick={() => dispatch({ type: 'set-tool', tool: state.tool === t.id ? null : t.id })}
           style={{
@@ -150,13 +150,13 @@ function LeftPanel() {
 
   return (
     <div style={{
-      width: 220, background: 'white',
+      width: state.tool === 'templates' ? 290 : 220, background: 'white',
       borderRight: '1px solid var(--line)',
       display: 'flex', flexDirection: 'column',
       minHeight: 0,
     }}>
       <div className="scroll" style={{ flex: 1, overflowY: 'auto', padding: 14 }}>
-        {state.tool === 'templates' && <TemplatesPanel />}
+        {state.tool === 'templates' && <TemplatesPanel key={activeCanvas(state)?.id} />}
         {state.tool === 'brand' && <BrandPanel />}
         {state.tool === 'text' && <TextPanel />}
         {state.tool === 'shapes' && <ShapesPanel />}
@@ -241,13 +241,19 @@ function fitTemplateToCanvas(tpl, canvas) {
   });
 }
 
-function TemplatesPanel() {
+function TemplatesPanel({ initialTab, onClosingApplied }) {
   const { state, dispatch } = useStore();
   // Use the Wonder Pads shop-specific starters from the home page (not the old generic 4).
   const list = window.STARTER_TEMPLATES || TEMPLATES;
   const proj = activeProject(state);
   const appliedName = proj?.appliedStarter;
-  const [tab, setTab] = pS('templates'); // 'templates' | 'blank'
+  const canvas = activeCanvas(state);
+  const closingFirst = proj?.canvases.length > 1 && proj.canvases.at(-1)?.id === canvas?.id;
+  const [tab, setTab] = pS(initialTab || (closingFirst ? 'closing' : 'templates'));
+  const standardTabs = [{ id: 'templates', label: 'Templates' }, { id: 'blank', label: 'Blank pages' }];
+  const closingTab = { id: 'closing', label: 'Closing layouts' };
+  const tabs = closingFirst ? [closingTab, ...standardTabs] : [...standardTabs, closingTab];
+  if (!canvas) return null;
 
   const applyTemplate = (tpl) => {
     const canvas = activeCanvas(state);
@@ -274,18 +280,15 @@ function TemplatesPanel() {
   };
   return (
     <>
-      <PanelHeader title="Branded backgrounds" subtitle="Blank space for your words · adapts to your slide size" />
+      {tab === 'templates' && <PanelHeader title="Branded backgrounds" subtitle="Blank space for your words · adapts to your slide size" />}
 
       {/* Tabs — Templates | Blank pages */}
       <div style={{
         display: 'flex', gap: 2, padding: 3, background: 'var(--pink-50)',
         borderRadius: 10, marginBottom: 12,
       }}>
-        {[
-          { id: 'templates', label: 'Templates' },
-          { id: 'blank',     label: 'Blank pages' },
-        ].map(t => (
-          <button key={t.id} onClick={() => setTab(t.id)}
+        {tabs.map(t => (
+          <button key={t.id} aria-pressed={tab === t.id} onClick={() => setTab(t.id)}
             style={{
               flex: 1, padding: '6px 8px', fontSize: 12, fontWeight: 500,
               background: tab === t.id ? 'white' : 'transparent',
@@ -310,6 +313,8 @@ function TemplatesPanel() {
           ))}
         </div>
       )}
+
+      {tab === 'closing' && <ClosingLayoutsPanel canvas={canvas} onApplied={onClosingApplied} />}
 
       {tab === 'blank' && (
         <BlankPagesGrid dispatch={dispatch} />
@@ -651,6 +656,9 @@ function ShapesPanel() {
     { type: 'heart', icon: 'heart', label: 'Heart' },
     { type: 'line', icon: 'line', label: 'Line', extra: { w: 300, h: 20 } },
     { type: 'arrow', icon: 'arrow', label: 'Arrow', extra: { w: 300, h: 40 } },
+    ...CLOSING_SOCIAL_ICONS.map(({ name, label }) => ({
+      type: 'icon', icon: name, label: label + ' icon', extra: { name },
+    })),
   ];
 
   return (

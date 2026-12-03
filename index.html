@@ -59,6 +59,16 @@
   input, textarea { font-family: inherit; }
   ::selection { background: var(--pink-400); color: white; }
 
+  .closing-layout-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+  .closing-layout-choice { min-width: 0; display: grid; align-content: start; gap: 6px; padding: 6px; border: 1px solid var(--line); border-radius: 10px; text-align: left; font-size: 12px; font-weight: 600; }
+  .closing-layout-choice[aria-current], .closing-layout-choice:hover { border-color: var(--pink-500); background: var(--pink-50); }
+  .closing-layout-art { min-width: 0; overflow: hidden; border-radius: 6px; background: var(--pink-50); }
+  .closing-layout-art svg { display: block; width: 100%; height: 100%; }
+  .closing-layout-preview { display: grid; gap: 10px; justify-items: center; }
+  .closing-layout-preview .closing-layout-art { width: min(100%, 212px); }
+  .closing-layout-preview .btn { min-height: 40px; }
+  .closing-layout-preview small { text-align: center; color: var(--ink-2); }
+
   /* scrollbars */
   .scroll::-webkit-scrollbar { width: 8px; height: 8px; }
   .scroll::-webkit-scrollbar-track { background: transparent; }
@@ -623,7 +633,7 @@
     // ONE version number for every app file. Change it each time you upload new files,
     // so phones and browsers fetch the fresh copies instead of reusing old ones.
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
-      const APP_VERSION = '2026-12-03-compact-ribbon-spec';
+      const APP_VERSION = '2026-12-03-closing-layouts-logo-colours';
     document.write('<link rel="stylesheet" href="content-workspace.css?v=' + APP_VERSION + '">');
     document.write('<link rel="stylesheet" href="mobile-ribbon.css?v=' + APP_VERSION + '">');
     // Files load in this order. The data file is plain JavaScript; the rest are React (.jsx).
@@ -641,6 +651,7 @@
       'text-appearance.js',
       'text-appearance-ui.jsx',
       'editor-canvas.jsx',
+      'closing-layouts.jsx',
       'editor-panels.jsx',
       'editor-brand.jsx',
       'editor-carousel.jsx',

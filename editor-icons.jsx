@@ -12,6 +12,10 @@ const Icon = ({ name, size = 20, stroke = 1.5, accent = 'none', style, className
 };
 
 const ICONS = {
+  closing_blob: '<path d="M0 0h24c-.4 9-8.7 8.5-11.7 14.2-3.1 6-5.9 8-12.3 8.5z" fill="currentColor" stroke="none"/>',
+  closing_arch: '<path d="M1.2 23V11.7C1.2 4.7 5.4.6 12 .6s10.8 4.1 10.8 11.1V23c-5.5 1.2-16.1 1.2-21.6 0z" fill="currentColor" stroke="none"/>',
+  closing_arch_stitch: '<path d="M2.15 22.3V11.8C2.15 5.4 5.9 1.55 12 1.55s9.85 3.85 9.85 10.25v10.5" stroke-dasharray=".19 .27"/>',
+  closing_sprig: '<path d="M4 21Q15 12 20 3m-12 14q0-6 2-9m3 4q5 0 9-4m-6 1q0-4 2-6"/>',
   multi_select: '<rect x="3" y="3" width="12" height="12" rx="2"/><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M12 15l2 2 4-5"/>',
   drag_handle: '<path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" stroke-width="3"/>',
   opacity: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 010 18z" fill="currentColor"/>',
