@@ -153,15 +153,6 @@ function contentSplitSlide(slide) {
   const left=blocks.slice(0,target).concat({...b,text:b.text.slice(0,cut)}),right=[{...b,id:uid(),text:b.text.slice(cut)}].concat(blocks.slice(target+1));
   return [{...slide,originalCanvas:null,blocks:left},{id:uid(),kind:slide.kind==='cta'?'cta':'content',look:slide.look,blocks:right,fit:slide.fit}].map((s,i)=>({...s,kind:slide.kind==='cta'&&i===0?'content':s.kind}));
 }
-function contentWithLook(draft,look) {
-  if(look==='blank')return {...draft,settings:{...draft.settings,blank:true},slides:draft.slides.map(s=>({...s,look,originalCanvas:null,
-    blankBackground:s.originalCanvas?.bg?.type==='image'?s.originalCanvas.bg:s.blankBackground}))};
-  if(draft.settings.blank)draft={...draft,settings:{...draft.settings,blank:false},slides:draft.slides.map(s=>s.look==='blank'?{...s,look:'informative',originalCanvas:null}:s)};
-  if(draft.settings.format==='post')return {...draft,slides:draft.slides.map((s,i)=>i===draft.index?{...s,look,originalCanvas:null}:s)};
-  const pages=contentCarouselSlides(draft.slides,draft.settings,look);
-  const coverIndex=Math.max(0,pages.findIndex(s=>s.kind==='hook'));
-  return {...draft,index:coverIndex,slides:pages.map((s,i)=>i===coverIndex||s.standardCta?{...s,look,originalCanvas:null}:s)};
-}
 function prepareSourceUpdate(draft) {
   const previous=draft.slides.filter(s=>!s.standardCta),coverLook=draft.slides.find(s=>s.kind==='hook')?.look||draft.slides[0]?.look||'gentle';
   if(draft.settings.blank)return [...prepareContentSlides(draft.source,draft.settings).map((slide,i)=>({...slide,look:'blank',fit:true,assets:previous[i]?.assets||[],blankBackground:previous[i]?.blankBackground})),
@@ -189,17 +180,10 @@ function ContentWorkspace({startWithWords=false}) {
   const {state,dispatch}=useStore(),mobile=useIsMobile();
   const draft=state.contentDraft;
   const [showEntry,setShowEntry]=React.useState(startWithWords);
-  const [tab,setTab]=React.useState(draft?.slides?.length?'design':'text'),[family,setFamily]=React.useState('All'),[fonts,setFonts]=React.useState(false),[error,setError]=React.useState(''),[review,setReview]=React.useState(draft?.sourceReview||null),[busy,setBusy]=React.useState(false);
-  const undo=React.useRef([]),redo=React.useRef([]),touch=React.useRef(null),stageRef=React.useRef(null),styleStrip=React.useRef(null);
+  const [tab,setTab]=React.useState(draft?.slides?.length?'design':'text'),[fonts,setFonts]=React.useState(false),[error,setError]=React.useState(''),[review,setReview]=React.useState(draft?.sourceReview||null),[busy,setBusy]=React.useState(false);
+  const undo=React.useRef([]),redo=React.useRef([]),touch=React.useRef(null),stageRef=React.useRef(null);
   const [zoom,setZoom]=React.useState('fit'),[stageSize,setStageSize]=React.useState({w:600,h:500});
   const [typingSource,setTypingSource]=React.useState(false);
-  React.useLayoutEffect(()=>{
-    const strip=styleStrip.current,selected=strip?.querySelector('[aria-pressed="true"]');
-    if(!selected||!strip.clientWidth)return;
-    const box=strip.getBoundingClientRect(),card=selected.getBoundingClientRect();
-    if(card.left<box.left+3)strip.scrollLeft+=card.left-box.left-3;
-    else if(card.right>box.right-3)strip.scrollLeft+=card.right-box.right+3;
-  },[family,draft?.slides,draft?.index,tab]);
   React.useLayoutEffect(()=>{
     const stage=stageRef.current;if(!stage)return;
     const measure=()=>{const w=stage.clientWidth,h=stage.clientHeight;if(w&&h)setStageSize(previous=>previous.w===w&&previous.h===h?previous:{w,h});};
@@ -218,11 +202,17 @@ function ContentWorkspace({startWithWords=false}) {
   const previewScale=zoom==='fit'?Math.max(.05,fitScale):zoom;
   const changeZoom=direction=>setZoom(Math.max(.1,Math.min(2,Math.round((previewScale+direction*.1)*100)/100)));
   const single=canvases.length===1;
-  const coverSlide=draft.slides.find(s=>s.kind==='hook')||draft.slides[0];
   const settings=draft.settings;
   const sourceSettings=draft.sourceSettings||settings;
   const sourceChanged=draft.source!==(draft.appliedSource??contentSlidesSource(draft.slides,settings))||JSON.stringify(sourceSettings)!==JSON.stringify(settings);
-  const prepare=()=>{try{const slides=prepareSourceUpdate({...draft,settings:sourceSettings});if(draft.slides.length)setReview({slides,source:draft.source,original:contentSlidesSource(draft.slides,settings),settings:sourceSettings,label:'Review updated slides'});else{patch({slides,index:0,appliedSource:draft.source},true);setShowEntry(false);setTab('design');}}catch(e){setError(e.message);}};
+  const prepare = () => {
+    try {
+      const input = readWritingSource(draft.source, draft.sourceEncoding, sourceSettings);
+      const slides = input.slides || prepareSourceUpdate({ ...draft, source: input.source, settings: input.settings });
+      setReview({ ...input, slides, original: draft.slides.length ? contentSlidesSource(draft.slides, settings) : draft.source,
+        label: draft.slides.length ? 'Review updated slides' : 'Review your slides', initial: !draft.slides.length });
+    } catch(e) { setError(e.message); }
+  };
   const previewSplit=()=>{try{const next=contentSplitSlide(slide),slides=[...draft.slides.slice(0,index),...next,...draft.slides.slice(index+1)],splitSettings={...settings,split:'markers'};setReview({slides,source:contentSlidesSource(slides,splitSettings),settings:splitSettings,original:draft.source,label:'Review split into two slides'});}catch(e){setError(e.message);}};
   const back=()=>{if(draft.projectId)dispatch({type:'open-project',id:draft.projectId});else if(draft.returnView==='ready-content')studioOpen(dispatch,'ready-content','words');else{setShowEntry(true);setTab('text');}};
   const backLabel=draft.projectId?'Back to saved design':draft.returnView==='ready-content'?'Back to selected post':'Back to your words';
@@ -236,19 +226,19 @@ function ContentWorkspace({startWithWords=false}) {
       setReview({source:text,settings:sourceSettings,slides:prepareContentSlides(text,sourceSettings).map(s=>({...s,look:'gentle'})),label:'Review AI wording'});
     }catch(e){setError(e.message);}finally{setBusy(false);}
   };
-  const contentReview=review&&<ContentReview review={review} original={review.original??draft.source} onCancel={()=>{patch({sourceReview:null});setReview(null);}} onApply={()=>{patch({slides:review.slides,index:Math.min(index,review.slides.length-1),sourceReview:null,sourceSettings:null,settings:review.settings||settings,appliedSource:review.source??draft.source,...(review.source?{source:review.source}:{})},true);setReview(null);setShowEntry(false);setTab('design');}}/>;
+  const contentReview=review&&<ContentReview review={review} original={review.original??draft.source} onCancel={()=>{patch({sourceReview:null});setReview(null);}} onApply={()=>{patch({slides:review.slides,index:Math.min(index,review.slides.length-1),sourceReview:null,sourceSettings:null,sourceEncoding:null,settings:review.settings||settings,appliedSource:review.source??draft.source,
+    ...(review.name ? { name: review.name } : {}), ...(review.caption !== undefined ? { caption: review.caption } : {}),...(review.source?{source:review.source}:{})},true);setReview(null);setShowEntry(false);setTab('design');}}/>;
   const changeSourceDraft=(changes,history=false)=>{const sourceChanges={...changes};if(sourceChanges.settings){sourceChanges.sourceSettings=sourceChanges.settings;delete sourceChanges.settings;}patch(sourceChanges,history);};
   if(showEntry||!slide)return <ContentEntryScreen key={draft.id} draft={{...draft,settings:sourceSettings}} hasSlides={!!slide} onContinue={()=>{setShowEntry(false);setTab('design');}} onChange={draft.slides.length?changeSourceDraft:patch} onBack={()=>draft.returnView==='ready-content'?studioShow(dispatch,'ready-content'):studioBack(dispatch,'words','home')} backLabel={draft.returnView==='ready-content'?'Back to selected post':undefined} onPrepare={prepare} onAi={previewAi} busy={busy} error={error}>{contentReview}</ContentEntryScreen>;
-  return <div className={'cw-shell cw-workspace'+(typingSource?' cw-workspace-typing':'')}><SimpleStudioStyles/><StudioSectionHeader className="cw-header" title="Find your look" subtitle="Wonder Pads · Content Studio" icon="brand_kit" onBack={back} backLabel={backLabel} actions={<SaveIndicator/>}/><nav className="cw-mobile-tabs" aria-label="Text workspace sections">{['text','design'].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t==='text'?'Text':'Design'}</button>)}</nav>
+  return <div className={'cw-shell cw-workspace'+(typingSource?' cw-workspace-typing':'')}><SimpleStudioStyles/><StudioSectionHeader className="cw-header" title="Review slides" subtitle="Wonder Pads · Content Studio" icon="brand_kit" onBack={back} backLabel={backLabel} actions={<SaveIndicator/>}/><nav className="cw-mobile-tabs" aria-label="Text workspace sections">{['text','design'].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t==='text'?'Text':'Design'}</button>)}</nav>
     <div className="cw-body"><div className="cw-columns"><div className="cw-source-column" hidden={mobile&&tab!=='text'}><ContentEntryScreen key={draft.id} embedded hasSlides draft={{...draft,settings:sourceSettings}} dirty={sourceChanged} onChange={changeSourceDraft} onPrepare={prepare} onTypingChange={setTypingSource} busy={busy}/></div><main className="cw-design" hidden={mobile&&tab!=='design'}>{canvas?<><div className="cw-preview-tools" aria-label="Preview controls"><div className="cw-history"><button aria-label="Undo" disabled={!undo.current.length} onClick={()=>travel(undo,redo)}><Icon name="undo" size={16}/><span className="cw-tool-label">Undo</span></button><button aria-label="Redo" disabled={!redo.current.length} onClick={()=>travel(redo,undo)}><Icon name="redo" size={16}/><span className="cw-tool-label">Redo</span></button></div>
       <div className="cw-zoom" role="group" aria-label="Preview zoom"><button aria-pressed={zoom==='fit'} onClick={()=>setZoom('fit')}>Fit</button><button aria-label="Preview at 100 percent" aria-pressed={zoom===1} onClick={()=>setZoom(1)}>100%</button><button aria-label="Zoom out" disabled={previewScale<=.1} onClick={()=>changeZoom(-1)}>−</button><output className="cw-zoom-value" aria-label="Preview zoom level">{Math.round(previewScale*100)}%</output><button aria-label="Zoom in" disabled={previewScale>=2} onClick={()=>changeZoom(1)}>+</button></div></div>
       <div className="cw-preview-heading"><span>{single?'Single post':`Slide ${index+1} of ${canvases.length} · ${slide.kind==='hook'?'Cover':slide.kind==='cta'?'Closing':'Content'}`}</span></div>
       {overflow.includes(index)&&<div className="cw-warning" role="status">Text needs more room. All words are kept.<div><button onClick={()=>patch({slides:draft.slides.map((s,i)=>i===index?{...s,originalCanvas:null,fit:true}:s)},true)}>Fit text</button><button onClick={()=>patch({slides:draft.slides.map((s,i)=>i===index?{...s,originalCanvas:null,look:'informative',fit:true}:s)},true)}>Roomier layout</button><button onClick={previewSplit}>Preview split</button></div></div>}
       <div className="cw-preview-stage" ref={stageRef} data-zoomed={zoom!=='fit'}><div className="cw-preview-surface"><div className="cw-large-preview" style={{width:canvas.w*previewScale,height:canvas.h*previewScale,touchAction:zoom==='fit'?'pan-y':'pan-x pan-y'}} onTouchStart={e=>{touch.current=zoom==='fit'?{x:e.touches[0].clientX,y:e.touches[0].clientY}:null;}} onTouchEnd={e=>{if(touch.current===null)return;const dx=e.changedTouches[0].clientX-touch.current.x,dy=e.changedTouches[0].clientY-touch.current.y;touch.current=null;if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.4)patch({index:Math.max(0,Math.min(canvases.length-1,index+(dx<0?1:-1)))});}} onTouchCancel={()=>{touch.current=null;}}><MiniPreview canvas={canvas} fluid/></div></div></div>
-      <section className="cw-template-browser" aria-label="Choose a design">{!single&&<nav className="cw-thumbnails" aria-label="Carousel slides"><button className="cw-slide-arrow" aria-label="Previous slide" disabled={!index} onClick={()=>patch({index:index-1})}>‹</button>{canvases.map((c,i)=><button key={c.id} aria-label={`Slide ${i+1}${overflow.includes(i)?' needs fitting':''}`} aria-pressed={i===index} onClick={()=>patch({index:i})}><MiniPreview canvas={c} maxW={34} maxH={38}/><span>{i+1}{overflow.includes(i)?' ⚠':''}</span></button>)}<button className="cw-slide-arrow" aria-label="Next slide" disabled={index===canvases.length-1} onClick={()=>patch({index:index+1})}>›</button></nav>}
-      <div className="cw-style-heading"><span>{single?'Post style':draft.settings.blank?'Slide style':'Cover style'}</span><label className="cw-style-filter"><span className="cw-entry-sr">Style family</span><select value={family} onChange={e=>setFamily(e.target.value)}>{['All','Floral','Editorial','Bold'].map(f=><option key={f} value={f}>{f==='All'?'All styles':f}</option>)}</select></label><details className="cw-style-info"><summary aria-label="About cover styles">ⓘ</summary><p>{single?'Select a style, or choose Blank / No template to keep only your words.':'Cover styles change the cover and closing slide. Blank / No template removes preset design from every slide and keeps your words.'}</p></details></div>
-      <div ref={styleStrip} className="cw-template-strip cw-color-styles" aria-label="Cover styles">{CONTENT_LOOKS.filter(l=>l.id==='blank'||family==='All'||l.family===family).map(l=><button key={l.id} className={'cw-look'+(l.id==='blank'?' cw-look-blank':'')} style={{background:l.bg,color:l.ink}} aria-pressed={(single?slide:coverSlide).look===l.id} onClick={()=>patch(contentWithLook(draft,l.id),true)}><span>{l.name}</span>{(single?slide:coverSlide).look===l.id&&<span aria-hidden="true">✓</span>}</button>)}</div></section>
-    </>:<div className="cw-empty"><h2>Your words, your look.</h2><p>Prepare your slides once. Then tap the template strip to compare designs using your own text.</p>{mobile&&<button onClick={()=>setTab('text')}>Enter your text</button>}</div>}</main></div></div>
+      <section className="cw-template-browser" aria-label="Slide previews">{!single&&<nav className="cw-thumbnails" aria-label="Carousel slides"><button className="cw-slide-arrow" aria-label="Previous slide" disabled={!index} onClick={()=>patch({index:index-1})}>‹</button>{canvases.map((c,i)=><button key={c.id} aria-label={`Slide ${i+1}${overflow.includes(i)?' needs fitting':''}`} aria-pressed={i===index} onClick={()=>patch({index:i})}><MiniPreview canvas={c} maxW={34} maxH={38}/><span>{i+1}{overflow.includes(i)?' ⚠':''}</span></button>)}<button className="cw-slide-arrow" aria-label="Next slide" disabled={index===canvases.length-1} onClick={()=>patch({index:index+1})}>›</button></nav>}
+      </section>
+    </>:<div className="cw-empty"><h2>Your words, your look.</h2><p>Prepare your slides to review the wording and slide breaks.</p>{mobile&&<button onClick={()=>setTab('text')}>Enter your text</button>}</div>}</main></div></div>
     {error&&<p className="cw-error" role="alert">{error}</p>}<SaveErrorBanner/><footer className={"cw-footer"+(sourceChanged?" cw-footer-pending":"")}><span>{canvases.length?`${single?'Single post':canvases.length+' slides'}${overflow.length?` · check ${overflow.length} for overflow`:''}`:'Start with your words'}</span>{sourceChanged?<div className="cw-update-choice"><p role="status">Text changes saved. Update slides to apply.</p><div className="cw-choice-actions" role="group" aria-label="Apply source changes"><button disabled={busy||!canvas} onClick={proceed} title="Continue with the current slides. Your text draft stays saved.">Keep current</button><button className="cw-primary" disabled={busy||!draft.source.trim()} onClick={()=>{document.activeElement?.blur();prepare();}}>Update slides</button></div></div>:<button className="cw-primary" disabled={busy||!canvas} onClick={proceed}>{busy?'Preparing…':'Continue editing'}</button>}</footer>
     {contentReview}
   </div>;
@@ -258,7 +248,28 @@ function ContentEntryScreen({backLabel,draft,hasSlides=false,embedded=false,dirt
   const field=React.useRef(null),selection=React.useRef({start:0,end:0}),pendingSelection=React.useRef(null),shell=React.useRef(null);
   const [focused,setFocused]=React.useState(false),[options,setOptions]=React.useState(false),[cleared,setCleared]=React.useState(null),[help,setHelp]=React.useState(false);
   const [shortViewport,setShortViewport]=React.useState(false);
+  const [blank, setBlank] = React.useState(false), [uploadError, setUploadError] = React.useState('');
+  const uploadVersion = React.useRef(0);
+  React.useEffect(() => () => { uploadVersion.current++; }, []);
+  async function uploadFile(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    const request = ++uploadVersion.current;
+    try {
+      if (!/\.(txt|json)$/i.test(file.name)) throw Error('Choose a .txt or .json file.');
+      if (file.size > 2 * 1024 * 1024) throw Error('Choose a file smaller than 2 MB.');
+      const content = (await file.text()).replace(/^\uFEFF/, '');
+      if (request !== uploadVersion.current) return;
+      setUploadError('');
+      setCleared(null);
+      onChange({ source: content, sourceEncoding: /\.json$/i.test(file.name) ? 'json' : 'text' });
+    } catch (err) {
+      if (request === uploadVersion.current) setUploadError(err.message);
+    }
+  }
   const source=draft.source,settings=draft.settings;
+  const jsonInput = isWritingJson(source,draft.sourceEncoding);
   React.useLayoutEffect(()=>{
     const node=shell.current;if(!node)return;
     const measure=()=>setShortViewport((window.innerWidth<640||window.matchMedia('(pointer:coarse)').matches)&&(window.visualViewport?.height||window.innerHeight)<560);
@@ -274,7 +285,7 @@ function ContentEntryScreen({backLabel,draft,hasSlides=false,embedded=false,dirt
   });
   const words=source.trim()?source.trim().split(/\s+/).length:0;
   const splitLabel=hasSlideMarks(source)?'My breaks':settings.split==='balanced'?`${settings.count} + closing`:settings.split==='paragraphs'?'Paragraphs':'My breaks';
-  const changeSource=text=>{setCleared(null);onChange({source:text});};
+  const changeSource=text=>{uploadVersion.current++;setCleared(null);setUploadError('');onChange({source:text,sourceEncoding:null});};
   const rememberSelection=()=>{if(field.current)selection.current={start:field.current.selectionStart,end:field.current.selectionEnd};};
   const focusSource=(range=selection.current)=>{
     if(!field.current)return;
@@ -284,19 +295,25 @@ function ContentEntryScreen({backLabel,draft,hasSlides=false,embedded=false,dirt
     const next=contentMarkedLine(source,selection.current.start,selection.current.end,marker);
     selection.current={start:next.start,end:next.end};pendingSelection.current=selection.current;changeSource(next.text);
   };
-  const clear=()=>{setCleared({source,...selection.current,scrollTop:field.current?.scrollTop||0});onChange({source:''});selection.current={start:0,end:0};};
-  const restore=()=>{const saved=cleared;selection.current={start:saved.start,end:saved.end};pendingSelection.current={...selection.current,scrollTop:saved.scrollTop};onChange({source:saved.source});setCleared(null);};
+  const clear=()=>{uploadVersion.current++;setCleared({source,sourceEncoding:draft.sourceEncoding,...selection.current,scrollTop:field.current?.scrollTop||0});onChange({source:'',sourceEncoding:null});selection.current={start:0,end:0};};
+  const restore=()=>{const saved=cleared;selection.current={start:saved.start,end:saved.end};pendingSelection.current={...selection.current,scrollTop:saved.scrollTop};onChange({source:saved.source,sourceEncoding:saved.sourceEncoding});setCleared(null);};
   return <div ref={shell} className={(embedded?'cw-source-panel':'cw-shell')+' cw-entry-shell'+(focused&&shortViewport?' cw-entry-typing':'')}>{!embedded&&<SimpleStudioStyles/>}
     {!embedded&&<StudioSectionHeader className="cw-header" title="Your words" subtitle="Wonder Pads · Content Studio" icon="text" onBack={onBack} backLabel={backLabel||studioBackLabel('words','home')} disabled={busy} actions={<SaveIndicator/>}/>}
     <main className="cw-entry-main"><div className="cw-entry-paper">
-      {embedded?<h2 className="cw-source-title">Your words</h2>:<nav className="cw-entry-tabs" aria-label="Writing sources"><button aria-pressed="true" disabled={busy}>Write / Paste</button><button aria-pressed="false" disabled={busy} onClick={()=>studioOpen(dispatch,'ready-content','words')}>Ready-made posts</button><button aria-pressed="false" disabled={busy} onClick={()=>studioOpen(dispatch,'repurpose','words')}>Reuse my words</button></nav>}
-      {!embedded&&<button className="cw-entry-start-blank" disabled={busy} onClick={()=>dispatch({type:'create-project',project:newBlankProject(settings.size)})}>Start with a blank canvas</button>}
+      {embedded?<h2 className="cw-source-title">Your words</h2>:<StudioSourceTabs current="words" disabled={busy}/>}
+      {!embedded&&<div className="studio-write-actions">
+        <label className="studio-upload-source">Upload file<input type="file" accept=".txt,.json,text/plain,application/json"
+          aria-label="Upload text or JSON file" disabled={busy} onChange={uploadFile}/></label>
+        <button className="cw-entry-start-blank" disabled={busy} onClick={()=>setBlank(true)}>Start blank</button>
+      </div>}
+      {uploadError && <p className="cw-error" role="alert">{uploadError}</p>}
+      {blank && <StartBlankDialog onClose={()=>setBlank(false)} />}
       {!embedded&&hasSlides&&<button className="cw-entry-resume" onClick={onContinue} disabled={busy}>Continue with prepared slides</button>}
       <div className="cw-entry-writing">
-        <div className="cw-entry-markers" role="toolbar" aria-label="Mark slides"><button onMouseDown={e=>e.preventDefault()} onClick={()=>mark('# ')} disabled={busy}>+ Slide</button><button onMouseDown={e=>e.preventDefault()} onClick={()=>mark('## ')} disabled={busy}>+ Subheading</button><button className="cw-entry-help" aria-label="Help with slide markers" aria-expanded={help} onClick={()=>setHelp(!help)}>?</button><button className="cw-entry-keyboard-done" onClick={()=>field.current?.blur()}>Done</button></div>
-        {help&&<p className="cw-entry-marker-help">Tap a line, then + Slide to add # or + Subheading to add ##. Blank lines stay inside the slide.</p>}
-        <div className="cw-entry-field"><label className="cw-entry-sr" htmlFor="cw-source">Your source text</label><textarea ref={field} id="cw-source" className="cw-source" value={source} readOnly={busy} onSelect={rememberSelection} onChange={e=>{selection.current={start:e.target.selectionStart,end:e.target.selectionEnd};changeSource(e.target.value);}} onFocus={()=>setFocused(true)} onBlur={()=>{rememberSelection();setFocused(false);}} placeholder={focused?'Paste your story, article or notes here…':''}/>
-          {!source&&!focused&&!embedded&&<div className="cw-entry-empty"><span className="cw-entry-empty-icon"><Icon name="text" size={24}/></span><h2>Every post starts with your words.</h2><p>Paste your text or start typing.<br/>We’ll help you turn it into slides.</p><button className="cw-primary" onClick={()=>focusSource()}>Start writing</button><button className="cw-entry-link" onClick={()=>studioOpen(dispatch,'ready-content','words')} disabled={busy}>Browse ready-made posts</button></div>}
+        {!jsonInput && <div className="cw-entry-markers" role="toolbar" aria-label="Mark slides"><button onMouseDown={e=>e.preventDefault()} onClick={()=>mark('# ')} disabled={busy}>+ Slide</button><button onMouseDown={e=>e.preventDefault()} onClick={()=>mark('## ')} disabled={busy}>+ Subheading</button><button className="cw-entry-help" aria-label="Help with slide markers" aria-expanded={help} onClick={()=>setHelp(!help)}>?</button><button className="cw-entry-keyboard-done" onClick={()=>field.current?.blur()}>Done</button></div>}
+        {help&&!jsonInput&&<p className="cw-entry-marker-help">Tap a line, then + Slide to add # or + Subheading to add ##. Blank lines stay inside the slide.</p>}
+        <div className="cw-entry-field"><label className="cw-entry-sr" htmlFor="cw-source">Your source text</label><textarea ref={field} id="cw-source" className="cw-source" value={source} readOnly={busy} onSelect={rememberSelection} onChange={e=>{selection.current={start:e.target.selectionStart,end:e.target.selectionEnd};changeSource(e.target.value);}} onFocus={()=>setFocused(true)} onBlur={()=>{rememberSelection();setFocused(false);}} placeholder={focused?'Paste text or JSON here…':''}/>
+          {!source&&!focused&&!embedded&&<div className="cw-entry-empty"><span className="cw-entry-empty-icon"><Icon name="text" size={24}/></span><h2>Every post starts with your words.</h2><p>Type, paste text or JSON, or upload a .txt or .json file.</p><button className="cw-primary" onClick={()=>focusSource()}>Start writing</button></div>}
         </div>
       </div>
       <div className="cw-entry-wordbar"><span>{words} words · {source.length} characters</span><div>{cleared&&<button className="cw-entry-link" onClick={restore}>Undo clear</button>}<button className="cw-entry-link" disabled={!source||busy} onClick={clear}>Clear</button></div></div>
@@ -304,7 +321,7 @@ function ContentEntryScreen({backLabel,draft,hasSlides=false,embedded=false,dirt
     </div></main>
     {!embedded&&<>{error&&<p className="cw-error" role="alert">{error}</p>}<SaveErrorBanner/></>}
     {embedded?<footer className="cw-entry-footer cw-source-footer"><div className="cw-source-controls">{settings.format!=='post'&&settings.split!=='markers'&&!hasSlideMarks(source)&&<button className="cw-entry-link" onClick={()=>setOptions('split')}>Slide breaks: {settings.split==='balanced'?'Balanced':'Paragraphs'} · Change</button>}<button className="cw-entry-link" onClick={()=>setOptions('caption')}>Caption & hashtags</button></div></footer>:<footer className="cw-entry-footer"><div className="cw-entry-footer-inner"><button className="cw-entry-options" aria-haspopup="dialog" aria-expanded={!!options} onClick={()=>setOptions('post')} disabled={busy}><Icon name="menu" size={16}/><span>{settings.format==='post'?'Single post':'Carousel'} · {settings.size==='post'?'1:1':'4:5'}{settings.format!=='post'&&` · ${splitLabel}`}</span><span aria-hidden="true">⌄</span></button>
-      <div className="cw-entry-actions"><button disabled={busy||!source.trim()} onClick={onPrepare}>{settings.format==='post'?'Prepare post':'Prepare slides'} <span aria-hidden="true">→</span></button><button className="cw-primary" disabled={busy||!source.trim()} onClick={onAi}><Icon name="sparkles" size={16}/>{busy?'Preparing…':'Improve with AI'}</button></div><p>Your words stay as written when you prepare {settings.format==='post'?'a post':'slides'}.</p>
+      <div className="cw-entry-actions"><button disabled={busy||!source.trim()} onClick={onPrepare}>{settings.format==='post'?'Prepare post':'Prepare slides'} <span aria-hidden="true">→</span></button><button className="cw-primary" disabled={busy||!source.trim()||jsonInput} onClick={onAi}><Icon name="sparkles" size={16}/>{busy?'Preparing…':'Improve with AI'}</button></div><p>Your words stay as written when you prepare {settings.format==='post'?'a post':'slides'}.</p>
     </div></footer>}
     {options&&(embedded?<ContentSourceOptions mode={options} settings={settings} caption={draft.caption} onClose={()=>setOptions(false)} onApply={changes=>{onChange(changes,true);setOptions(false);}}/>:<ContentEntryOptions settings={settings} caption={draft.caption} source={source} onClose={()=>setOptions(false)} onApply={(next,caption)=>{onChange({settings:next,caption},true);setOptions(false);}}/>)}{children}
   </div>;
@@ -314,6 +331,24 @@ function ContentSourceOptions({mode,settings,caption,onClose,onApply}) {
   React.useEffect(()=>{ref.current.showModal();},[]);
   return <dialog ref={ref} className="cw-entry-dialog" aria-labelledby="cw-source-options-title" onCancel={e=>{e.preventDefault();onClose();}}><form onSubmit={e=>{e.preventDefault();onApply(mode==='caption'?{caption:text}:{settings:{...settings,split,count}});}}><header><h2 id="cw-source-options-title">{mode==='caption'?'Caption & hashtags':'Slide breaks'}</h2><button type="button" aria-label="Cancel changes" onClick={onClose}>×</button></header><div className="cw-entry-dialog-content">{mode==='caption'?<><label htmlFor="cw-source-caption">Caption & hashtags</label><textarea id="cw-source-caption" value={text} onChange={e=>setText(e.target.value)}/></>:<><label htmlFor="cw-source-split">Split by</label><select id="cw-source-split" value={split} onChange={e=>setSplit(e.target.value)}><option value="markers">My slide markers (#)</option><option value="paragraphs">Paragraphs</option><option value="balanced">Balanced length</option></select>{split==='balanced'&&<><label htmlFor="cw-source-count">Source slides</label><input id="cw-source-count" type="number" min="2" max="30" value={count} onChange={e=>setCount(Math.min(30,Math.max(2,Number(e.target.value)||2)))}/></>}<p>Your current slides stay unchanged until you update, review and apply.</p></>}</div><footer><button type="button" onClick={onClose}>Cancel</button><button className="cw-primary" type="submit">Save changes</button></footer></form></dialog>;
 }
+function StartBlankDialog({ onClose }) {
+  const { dispatch } = useStore();
+  const dialog = React.useRef(null);
+  React.useEffect(() => { dialog.current.showModal(); }, []);
+  return <dialog className="cw-entry-dialog" ref={dialog} aria-labelledby="studio-blank-title"
+    onCancel={event => { event.preventDefault(); onClose(); }}>
+    <header><h2 id="studio-blank-title">Start blank</h2><button type="button" aria-label="Close" onClick={onClose}>×</button></header>
+    <div className="cw-entry-dialog-content studio-blank-choices">
+      {SIZE_PRESETS.filter(size => ['ig-post','ig-portrait','ig-reel-cover'].includes(size.id)).map(size =>
+        <button type="button" className="btn btn-tonal" key={size.id} onClick={() => {
+          const project = newProject('Blank design', size);
+          dispatch({ type: 'create-project', project });
+          onClose();
+        }}>{size.name} · {size.w} × {size.h}</button>)}
+    </div>
+  </dialog>;
+}
+
 function ContentEntryOptions({settings,caption,source,onClose,onApply}) {
   const ref=React.useRef(null),[next,setNext]=React.useState({...settings}),[nextCaption,setNextCaption]=React.useState(caption);
   React.useEffect(()=>{ref.current.showModal();},[]);
@@ -352,7 +387,7 @@ function ContentReview({review,original,onCancel,onApply}) {
   return <dialog className="cw-review" ref={ref} onCancel={onCancel} aria-labelledby="cw-review-title">
     <header className="cw-review-header"><h2 id="cw-review-title" tabIndex={-1}>{review.label}</h2><p>{review.slides.length} slides. Check the wording and breaks before applying.</p></header>
     <div className="cw-review-body">{review.source&&<details><summary>Original wording</summary><pre>{original}</pre></details>}{review.slides.map((s,i)=><section key={s.id}><strong>Slide {i+1}{s.standardCta?' · Closing':''}</strong>{s.blocks.map(b=><p key={b.id} style={{whiteSpace:'pre-wrap'}}>{b.text}</p>)}</section>)}</div>
-    <footer className="cw-review-footer cw-choice-actions"><button onClick={onCancel}>Keep current</button><button className="cw-primary" onClick={onApply}>Apply update</button></footer>
+    <footer className="cw-review-footer cw-choice-actions"><button onClick={onCancel}>{review.initial?'Back to writing':'Keep current'}</button><button className="cw-primary" onClick={onApply}>{review.initial?'Use these slides':'Apply update'}</button></footer>
   </dialog>;
 }
 
@@ -381,4 +416,4 @@ function SavedWritingGallery() {
   const writing=entries.flatMap(entry=>{const preferred=entry.outputs?.['instagram-carousel']||entry.outputs?.carousel||entry.sourceText;const text=Array.isArray(preferred)?preferred.join('\n\n'):preferred;return text?[{id:entry.id,text,title:text.split('\n')[0].replace(/^#+\s*/,''),ts:entry.ts}]:[];}).filter(e=>(e.title+' '+e.text).toLowerCase().includes(search.toLowerCase()));
   return <><label className="studio-work-search">Find writing<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label><div className="simple-grid">{writing.map(e=><div className="simple-card" key={e.id}><h3>{e.title.slice(0,90)}</h3><p className="cw-writing-excerpt">{e.text}</p><button className="simple-action" onClick={()=>openContentWords(state,dispatch,e.text)}>Use these words</button></div>)}</div>{!writing.length&&<p>No saved writing matches here.</p>}<button className="simple-action simple-secondary" onClick={()=>studioOpen(dispatch,'history','work')}>Open all saved writing and versions</button></>;
 }
-Object.assign(window,{CONTENT_LOOKS,contentLook,contentDraftNew,contentDraftFromPost,contentDraftFromProject,renderContentSlide,contentOverflow,prepareContentSlides,prepareSourceUpdate,contentDraftForSource,contentWithLook,contentSplitSlide,ContentWorkspace,ProjectSourceEditor,SavedWritingGallery});
+Object.assign(window,{CONTENT_LOOKS,contentLook,contentDraftNew,contentDraftFromPost,contentDraftFromProject,renderContentSlide,contentOverflow,prepareContentSlides,prepareSourceUpdate,contentDraftForSource,contentSplitSlide,ContentWorkspace,ProjectSourceEditor,SavedWritingGallery});

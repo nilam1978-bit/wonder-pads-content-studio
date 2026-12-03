@@ -387,6 +387,7 @@ function RepurposeScreen() {
 
       <StudioSectionHeader title="Reuse my words" subtitle="One idea, everywhere" icon="sparkles" onBack={()=>studioBack(dispatch,'repurpose','words')} backLabel={studioBackLabel('repurpose','words')} actions={<button className="btn btn-tonal" aria-label="History" title="History" onClick={()=>studioOpen(dispatch,'history','repurpose')}><Icon name="history" size={16}/><span className="desktop-only">History</span></button>}/>
 
+      <StudioSourceTabs current="repurpose" disabled={loading}/>
       {/* Body */}
       <div className="scroll" style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
         <div style={{ maxWidth: 860, margin: '0 auto', padding: '32px 24px 80px', width: '100%', boxSizing: 'border-box' }}>

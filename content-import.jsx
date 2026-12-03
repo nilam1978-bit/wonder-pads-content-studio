@@ -61,6 +61,27 @@ function parseContentJson(input){
     }catch(e){errors.push(title+': '+e.message);entries.push({title,error:e.message,index});}
   });return {posts,errors,entries};
 }
+function isWritingJson(source, encoding) {
+  return encoding === 'json' || (encoding !== 'text' && /^\s*(?:\{|\[\s*[\]{])/.test(source));
+}
+
+function readWritingSource(source, encoding, settings) {
+  if (!isWritingJson(source, encoding)) return { source, settings };
+  const result = parseContentJson(source);
+  if (result.errors.length) throw Error(result.errors[0]);
+  if (result.posts.length !== 1) throw Error('Write opens one design at a time. Use Library → Add content for a batch.');
+  const post = result.posts[0];
+  const details = { name: post.title, caption: [post.caption, post.hashtags].filter(Boolean).join('\n\n') };
+  if (post.kind === 'draft') return { ...details, source: post.text, settings };
+  const single = post.kind !== 'carousel';
+  const nextSettings = { ...settings, format: single ? 'post' : 'carousel', cover: !single, autoClosing: false };
+  const slides = (single ? [{ title: post.headline, body: post.body }] : post.slides).map((page, index) => ({
+    ...contentSlideFromChunk([page.title, page.body].filter(Boolean).join('\n'), single ? 'post' : index ? 'content' : 'hook'),
+    look: index ? 'informative' : 'gentle', sourceIndex: index, fit: true,
+  }));
+  return { ...details, source: contentSlidesSource(slides, nextSettings), settings: nextSettings, slides };
+}
+
 function contentUploadKey(post){
   if(post.kind==='draft')return JSON.stringify(['draft',post.title,post.text,post.caption||'',post.hashtags||'']);
   if(post.kind==='carousel')return JSON.stringify(['carousel',post.title,post.slides,post.caption||'',post.hashtags||'']);

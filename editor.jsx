@@ -238,7 +238,6 @@ function TopBar({ onResize, onBulkCreate }) {
           <MenuItem icon="save" label="Save as template" shortcut="⌘⇧T" onClick={saveAsTemplate} />
           <MenuDivider />
           <MenuLabel>Pages</MenuLabel>
-          <MenuItem icon="plus" label="New page" onClick={() => dispatch({ type: 'add-canvas' })} />
           <MenuItem icon="duplicate" label="Duplicate page" onClick={() => dispatch({ type: 'duplicate-canvas', id: canvas.id })} />
           <MenuItem icon="duplicate" label="Copy slide style" onClick={() => dispatch({type:'open-copy-slide-style',id:canvas.id})} />
           <MenuDivider />
