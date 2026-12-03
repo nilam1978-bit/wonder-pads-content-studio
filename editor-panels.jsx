@@ -157,13 +157,13 @@ function LeftPanel() {
     }}>
       <div className="scroll" style={{ flex: 1, overflowY: 'auto', padding: 14 }}>
         {state.tool === 'templates' && <TemplatesPanel key={activeCanvas(state)?.id} />}
-        {state.tool === 'brand' && <BrandPanel />}
+        {state.tool === 'brand' && <BrandPanel key={activeCanvas(state)?.id} />}
         {state.tool === 'text' && <TextPanel />}
         {state.tool === 'shapes' && <ShapesPanel />}
         {state.tool === 'images' && <ImagesPanel />}
         {state.tool === 'icons' && <IconsPanel />}
         {state.tool === 'frames' && <FramesPanel />}
-        {state.tool === 'bg' && <BackgroundPanel />}
+        {state.tool === 'bg' && <BackgroundPanel key={activeCanvas(state)?.id} />}
       </div>
     </div>
   );
@@ -928,18 +928,26 @@ function FramesPanel() {
 }
 
 // ------- Background panel -------
+function SlideScopeChip({ allSlides, onToggle, disabled }) {
+  const label = allSlides ? 'All slides' : 'This slide';
+  return <button type="button" className="slide-scope-chip" aria-label={'Scope: ' + label}
+    aria-pressed={allSlides} onClick={onToggle} disabled={disabled}>
+    <Icon name="layer" size={14}/><span>{label}</span>
+  </button>;
+}
+
 function BackgroundPanel() {
   const { state, dispatch } = useStore();
   const canvas = activeCanvas(state);
   const proj = activeProject(state);
-  const setBg = (bg) => dispatch({ type: 'update-canvas', id: canvas.id, patch: { bg } });
-  // Merge patch onto existing bg to keep opacity when only value changes and vice versa.
-  const patchBg = (patch) => setBg({ type: 'color', value: '#FDFBFC', ...(canvas.bg || {}), ...patch });
-  const applyCurrentBgToAll = () => {
-    if (!proj || !canvas) return;
-    const bg = JSON.parse(JSON.stringify(canvas.bg || { type: 'color', value: '#FDFBFC' }));
-    for (const target of proj.canvases) dispatch({ type: 'update-canvas', id: target.id, patch: { bg } });
-  };
+  const [allSlides, setAllSlides] = pS(false);
+  const uploadVersion = pR(0);
+  pE(() => () => { uploadVersion.current++; }, []);
+  const setBg = bg => dispatch({ type: 'set-slide-background', canvasId: canvas.id, allSlides, bg });
+  const applyCurrentBgToAll = () => dispatch({
+    type: 'set-slide-background', canvasId: canvas.id, allSlides: true, replace: true,
+    bg: canvas.bg || { type: 'color', value: '#FDFBFC' },
+  });
 
   const currentOpacity = canvas.bg?.opacity ?? 1;
 
@@ -986,37 +994,24 @@ function BackgroundPanel() {
   // Apply the previewed saved background to the current canvas or every canvas in the project.
   // For 'complete' snapshots the frozen elements are re-created with fresh IDs and locked=false
   // (still independently editable, per the same guarantee as brand arrangements).
-  const applyPreviewTo = (scope) => {
+  const applyPreviewTo = scope => {
     if (!previewBg || !proj) return;
-    const applyTo = (targetCanvas) => {
-      const bgCopy = JSON.parse(JSON.stringify(previewBg.bg));
-      const patch = { bg: bgCopy };
-      if (previewBg.kind === 'complete' && Array.isArray(previewBg.elements)) {
-        // Freeze semantics: layer the frozen composition BELOW existing elements as background art.
-        // Each element gets a fresh ID + isBackground:true tag so later selection tools can distinguish
-        // them. Later edits to the source canvas will not affect these (they were deep-cloned at save).
-        const bakedEls = previewBg.elements.map(src => {
-          const cloned = JSON.parse(JSON.stringify(src));
-          return newElement(cloned.type, { ...cloned, isBackground: true });
-        });
-        // Preserve the target canvas's own elements above the frozen bake.
-        patch.elements = [...bakedEls, ...(targetCanvas.elements || [])];
-      }
-      dispatch({ type: 'update-canvas', id: targetCanvas.id, patch });
-    };
-    if (scope === 'current') {
-      applyTo(canvas);
-    } else if (scope === 'all') {
-      for (const c of proj.canvases) applyTo(c);
-    }
+    dispatch({
+      type: 'set-slide-background', canvasId: canvas.id, allSlides: scope === 'all',
+      bg: previewBg.bg, replace: true,
+      artwork: previewBg.kind === 'complete' ? previewBg.elements : undefined,
+    });
     setPreviewBg(null);
   };
 
   const handleUploadImage = (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
+    const request = ++uploadVersion.current;
     const r = new FileReader();
-    r.onload = (ev) => setBg({ type: 'image', value: ev.target.result, opacity: currentOpacity });
+    r.onload = ev => {
+      if (request === uploadVersion.current) setBg({ type: 'image', value: ev.target.result });
+    };
     r.readAsDataURL(f);
     e.target.value = '';
   };
@@ -1027,11 +1022,12 @@ function BackgroundPanel() {
   return (
     <>
       <PanelHeader title="Background" subtitle="Solid, gradient, or image" />
+      <SlideScopeChip allSlides={allSlides} onToggle={() => setAllSlides(value => !value)} disabled={proj.canvases.length < 2} />
 
       <SectionLabel>Brand palette</SectionLabel>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
         {BRAND_PALETTE.map(c => (
-          <button key={c} onClick={() => setBg({ type: 'color', value: c, opacity: currentOpacity })}
+          <button key={c} onClick={() => setBg({ type: 'color', value: c })}
             style={{
               aspectRatio: '1', background: c, borderRadius: 10,
               border: canvas.bg?.value === c ? '2px solid var(--pink-500)' : '1px solid var(--line)',
@@ -1046,7 +1042,7 @@ function BackgroundPanel() {
       <SectionLabel>Gradients</SectionLabel>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
         {GRADIENTS.map((g, i) => (
-          <button key={i} onClick={() => setBg({ type: 'gradient', value: g, opacity: currentOpacity })}
+          <button key={i} onClick={() => setBg({ type: 'gradient', value: g })}
             style={{
               aspectRatio: '1', background: g, borderRadius: 10,
               border: canvas.bg?.value === g ? '2px solid var(--pink-500)' : '1px solid var(--line)',
@@ -1061,10 +1057,10 @@ function BackgroundPanel() {
       <SectionLabel>Custom color</SectionLabel>
       <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
         <input type="color" value={canvas.bg?.type === 'color' ? canvas.bg.value : '#FDFBFC'}
-          onChange={(e) => setBg({ type: 'color', value: e.target.value, opacity: currentOpacity })} />
+          onChange={(e) => setBg({ type: 'color', value: e.target.value })} />
         <input type="text" className="text-input"
           value={canvas.bg?.type === 'color' ? canvas.bg.value : ''}
-          onChange={(e) => setBg({ type: 'color', value: e.target.value, opacity: currentOpacity })}
+          onChange={(e) => setBg({ type: 'color', value: e.target.value })}
           placeholder="#FDFBFC" />
       </div>
 
@@ -1085,7 +1081,7 @@ function BackgroundPanel() {
       <SectionLabel>Background opacity</SectionLabel>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <input type="range" min="0" max="1" step="0.05" value={currentOpacity}
-          onChange={(e) => patchBg({ opacity: +e.target.value })}
+          onChange={e => setBg({ opacity: +e.target.value })}
           style={{ flex: 1 }} />
         <span style={{
           fontSize: 11, color: 'var(--ink-2)', minWidth: 36, textAlign: 'right',

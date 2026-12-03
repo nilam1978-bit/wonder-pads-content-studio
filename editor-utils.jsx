@@ -463,6 +463,16 @@ function reducer(state, action) {
     canvases: proj.canvases.map(c => c.id === canvasId ? { ...c, ...patch } : c),
   });
 
+  const mutateScopedSlides = update => activeProjectMutate(project => {
+    if (project.activeCanvasId !== action.canvasId ||
+        !project.canvases.some(canvas => canvas.id === action.canvasId)) return project;
+    const canvases = project.canvases.map(canvas =>
+      action.allSlides || canvas.id === action.canvasId ? update(canvas) : canvas);
+    return canvases.some((canvas, index) => canvas !== project.canvases[index])
+      ? { ...project, canvases }
+      : project;
+  });
+
   switch (action.type) {
     case 'import-ready-posts': {
       const existing=new Set((state.calendar||[]).map(p=>p.id));
@@ -613,6 +623,32 @@ function reducer(state, action) {
         }
         return patchCanvas(proj, action.id, patch);
       });
+
+    case 'set-slide-background':
+      return mutateScopedSlides(canvas => {
+        const previous = canvas.bg || { type: 'color', value: '#FDFBFC' };
+        const bg = action.replace ? action.bg : { ...previous, ...action.bg };
+        const artwork = (action.artwork || []).map(({ id, ...element }) =>
+          newElement(element.type, { ...element, isBackground: true }));
+        if (!artwork.length && Object.keys(bg).length === Object.keys(previous).length &&
+            Object.entries(bg).every(([key, value]) => previous[key] === value)) return canvas;
+        return { ...canvas, bg, elements: artwork.length ? [...artwork, ...canvas.elements] : canvas.elements };
+      });
+
+    case 'apply-quick-brand': {
+      const next = mutateScopedSlides(canvas => {
+        const placed = canvas.elements.filter(element => element.quickBrandPlacement);
+        const unplaced = canvas.elements.filter(element => !element.quickBrandPlacement);
+        if (!action.placement) return placed.length ? { ...canvas, elements: unplaced } : canvas;
+        const elements = placementElements(action.placement, canvas, state.brand)
+          .filter(element => element.type !== 'image' || element.src)
+          .map(element => ({ ...element, quickBrandPlacement: true }));
+        return elements.length ? { ...canvas, elements: [...unplaced, ...elements] } : canvas;
+      });
+      if (next === state) return state;
+      const remaining = activeCanvas(next)?.elements || [];
+      return { ...next, selection: state.selection.filter(id => remaining.some(element => element.id === id)) };
+    }
 
     case 'open-copy-slide-style':
       return {...state,copyStyleSource:{projectId:state.activeProjectId,canvasId:action.id}};

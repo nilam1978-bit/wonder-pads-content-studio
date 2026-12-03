@@ -206,17 +206,39 @@ function PlacementPreview({ id }) {
   return null;
 }
 
+function QuickBrandPlacement({ compact = false }) {
+  const { state, dispatch } = useStore();
+  const project = activeProject(state);
+  const canvas = activeCanvas(state);
+  const [allSlides, setAllSlides] = bS(false);
+  const applyPlacement = placement => dispatch({
+    type: 'apply-quick-brand', canvasId: canvas.id, allSlides, placement,
+  });
+  const canClear = project.canvases.some(slide => (allSlides || slide.id === canvas.id) &&
+    slide.elements.some(element => element.quickBrandPlacement));
+
+  return <section className={'quick-brand-placement' + (compact ? ' is-compact' : '')} aria-label="Brand placement">
+    <SlideScopeChip allSlides={allSlides} onToggle={() => setAllSlides(value => !value)}
+      disabled={project.canvases.length < 2} />
+    <div className="quick-brand-grid">
+      {PLACEMENTS.map(placement => <button type="button" key={placement.id} onClick={() => applyPlacement(placement.id)}>
+        <div className="quick-brand-preview" style={{ aspectRatio: canvas.w + ' / ' + canvas.h }} aria-hidden="true">
+          <PlacementPreview id={placement.preview} />
+        </div>
+        <span>{placement.label}</span>
+      </button>)}
+      <button type="button" className="quick-brand-clear" onClick={() => applyPlacement(null)} disabled={!canClear}>
+        Clear placement
+      </button>
+    </div>
+  </section>;
+}
+
 // -------------- EDITOR: BrandPanel --------------
 function BrandPanel() {
   const { state, dispatch } = useStore();
   const canvas = activeCanvas(state);
   const brand = state.brand;
-
-  const applyPlacement = (id) => {
-    if (!canvas) return;
-    const els = placementElements(id, canvas, brand);
-    els.forEach(el => dispatch({ type: 'add-element', element: el }));
-  };
 
   // "Add as element" buttons — every element created here is tagged fromBrand + role
   // so BrandArrangements can identify them (and only them) when saving an arrangement.
@@ -299,29 +321,8 @@ function BrandPanel() {
         </div>
       </div>
 
-      <SectionLabel>Logo placement</SectionLabel>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
-        {PLACEMENTS.map(p => (
-          <button key={p.id} onClick={() => applyPlacement(p.id)}
-            style={{
-              padding: 6, borderRadius: 10, background: 'var(--pink-50)',
-              display: 'flex', flexDirection: 'column', gap: 6,
-              transition: 'background .12s, transform .12s',
-            }}
-            onMouseEnter={e => { e.currentTarget.style.background = 'var(--pink-100)'; e.currentTarget.style.transform = 'translateY(-1px)'; }}
-            onMouseLeave={e => { e.currentTarget.style.background = 'var(--pink-50)'; e.currentTarget.style.transform = 'none'; }}
-          >
-            <div style={{
-              aspectRatio: canvas ? `${canvas.w}/${canvas.h}` : '1',
-              background: 'white', borderRadius: 6, border: '1px solid var(--line)',
-              position: 'relative', overflow: 'hidden',
-            }}>
-              <PlacementPreview id={p.preview} />
-            </div>
-            <div style={{ fontSize: 10, color: 'var(--ink-2)', textAlign: 'left', padding: '0 2px' }}>{p.label}</div>
-          </button>
-        ))}
-      </div>
+      <SectionLabel>1-Tap Brand</SectionLabel>
+      <QuickBrandPlacement />
 
       <SectionLabel>Add individually</SectionLabel>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
