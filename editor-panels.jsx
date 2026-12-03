@@ -98,7 +98,7 @@ const ICON_LIBRARY = [
 
 // ---------- LEFT RAIL ----------
 const RAIL_TOOLS = [
-  { id: 'templates', label: 'Templates', icon: 'templates' },
+  { id: 'templates', label: 'Layouts',   icon: 'templates' },
   { id: 'brand',     label: 'Brand',     icon: 'brand_kit' },
   { id: 'text',      label: 'Text',      icon: 'text' },
   { id: 'shapes',    label: 'Shapes',    icon: 'shapes' },
@@ -241,154 +241,60 @@ function fitTemplateToCanvas(tpl, canvas) {
   });
 }
 
-function TemplatesPanel({ initialTab, onLayoutApplied }) {
-  const { state, dispatch } = useStore();
-  // Use the Wonder Pads shop-specific starters from the home page (not the old generic 4).
-  const list = window.STARTER_TEMPLATES || TEMPLATES;
-  const proj = activeProject(state);
-  const appliedName = proj?.appliedStarter;
-  const canvas = activeCanvas(state);
-  const closingFirst = proj?.canvases.length > 1 && proj.canvases.at(-1)?.id === canvas?.id;
-  const coverFirst = proj?.canvases[0]?.id === canvas?.id;
-  const [tab, setTab] = pS(initialTab || (closingFirst ? 'closing' : coverFirst ? 'cover' : 'templates'));
-  const standardTabs = [{ id: 'templates', label: 'Templates' }, { id: 'blank', label: 'Blank pages' }];
-  const closingTab = { id: 'closing', label: 'Closing layouts' };
-  const coverTab = { id: 'cover', label: 'Cover layouts' };
-  const tabs = closingFirst ? [closingTab, coverTab, ...standardTabs] : [coverTab, closingTab, ...standardTabs];
+function TemplatesPanel({ onLayoutApplied }) {
+  const { state } = useStore();
+  const project = activeProject(state), canvas = activeCanvas(state);
+  const first = project?.canvases[0]?.id === canvas?.id;
+  const last = project?.canvases.at(-1)?.id === canvas?.id;
+  const [tab, setTab] = pS(first ? 'cover' : last ? 'closing' : 'colours');
   if (!canvas) return null;
-
-  const applyTemplate = (tpl) => {
-    const canvas = activeCanvas(state);
-    const isHook=tpl.slideKind==='hook'||(!tpl.slideKind&&(canvas.slideKind==='hook'||canvas.name==='Cover'));
-    const isCta=tpl.slideKind==='cta'||(!tpl.slideKind&&(canvas.slideKind==='cta'||canvas.name==='Closing slide'));
-    const branding = tpl.brandLayout ? brandBackgroundElements(isHook?'hook':isCta?'signature':tpl.brandLayout, canvas, state.brand) : [];
-    const elements = tpl.brandLayout ? [
-      ...branding.filter(e=>e.type==='rect'),
-      ...canvas.elements.filter(e=>!e.fromBrand),
-      ...branding.filter(e=>e.type!=='rect'),
-    ] : fitTemplateToCanvas(tpl, canvas);
-    if(tpl.slideKind&&!elements.some(e=>e.type==='text'&&!e.fromBrand)) elements.push(...starterBackgroundElements(tpl,canvas,state.brand).filter(e=>!e.fromBrand));
-    dispatch({ type: 'update-canvas', id: canvas.id, patch: { elements:cleanSlideSwipe(elements,canvas), ...(tpl.slideKind?{slideKind:tpl.slideKind}:{}), bg: { type: 'color', value: tpl.bg } } });
-    if(tpl.brandLayout&&(isHook||isCta)&&proj){
-      for(const other of proj.canvases){
-        if(other.id!==canvas.id&&(other.slideKind==='hook'||other.slideKind==='cta'||other.name==='Cover'||other.name==='Closing slide'))
-          dispatch({type:'update-canvas',id:other.id,patch:{bg:{type:'color',value:tpl.bg}}});
-      }
-    }
-    // Track which starter is now applied so the chip in the top bar updates.
-    if (proj) {
-      dispatch({ type: 'update-project', id: proj.id, patch: { appliedStarter: tpl.name } });
-    }
-  };
-  return (
-    <>
-      {tab === 'templates' && <PanelHeader title="Branded backgrounds" subtitle="Blank space for your words · adapts to your slide size" />}
-
-      <div style={{
-        display: 'flex', gap: 2, padding: 3, background: 'var(--pink-50)',
-        borderRadius: 10, marginBottom: 12,
-      }}>
-        {tabs.map(t => (
-          <button key={t.id} aria-pressed={tab === t.id} onClick={() => setTab(t.id)}
-            style={{
-              flex: 1, padding: '6px 8px', fontSize: 12, fontWeight: 500,
-              background: tab === t.id ? 'white' : 'transparent',
-              color: tab === t.id ? 'var(--ink)' : 'var(--ink-3)',
-              border: 'none', borderRadius: 8, cursor: 'pointer',
-              fontFamily: 'inherit',
-              boxShadow: tab === t.id ? 'var(--shadow-sm)' : 'none',
-              transition: 'all .12s',
-            }}>
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      {tab === 'templates' && (
-        <div style={{ display: 'grid', gap: 6 }}>
-          {list.map(t => (
-            <TemplateRow key={t.name}
-              template={t}
-              active={t.name === appliedName}
-              onApply={() => applyTemplate(t)} />
-          ))}
-        </div>
-      )}
-
-      {(tab === 'closing' || tab === 'cover') &&
-        <SlideLayoutsPanel key={tab} canvas={canvas} mode={tab} onApplied={onLayoutApplied} />}
-
-      {tab === 'blank' && (
-        <BlankPagesGrid dispatch={dispatch} />
-      )}
-    </>
-  );
+  return <>
+    <nav className="studio-layout-tabs" aria-label="Layout categories">
+      {[['cover','Covers'],['closing','Endings'],['colours','Colours']].map(([id,label]) =>
+        <button type="button" key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>)}
+    </nav>
+    {tab === 'colours' ? <SlideColours canvas={canvas} project={project}/> :
+      <SlideLayoutsPanel key={tab} canvas={canvas} mode={tab} onApplied={onLayoutApplied}/>}
+  </>;
 }
 
-// ------- Single template thumbnail card -------
-// Colored card with the name inside + palette dots at the bottom.
-// Kept as its own component so hooks stay stable across tab switches.
-function TemplateRow({ template, active, onApply }) {
-  const {state} = useStore();
-  const preset = template.preset || SIZE_PRESETS[0];
-  const preview = {w:preset.w,h:preset.h,bg:{type:'color',value:template.bg},elements:template.brandLayout ? starterBackgroundElements(template,preset,state.brand) : template.els.map(e=>newElement(e.type,e.patch))};
-  const isPortrait = template.preset && template.preset.h > template.preset.w;
-  return (
-    <button onClick={onApply}
-      style={{
-        width: '100%',
-        background: template.bg,
-        borderRadius: 8, padding: 0, border: 'none',
-        boxShadow: active
-          ? '0 0 0 2px var(--pink-500), var(--shadow-sm)'
-          : 'var(--shadow-sm)',
-        position: 'relative', overflow: 'hidden',
-        transition: 'transform .12s, box-shadow .12s',
-        cursor: 'pointer', fontFamily: 'inherit',
-        aspectRatio: isPortrait ? '4/5' : '1',
-      }}
-      onMouseEnter={e => e.currentTarget.style.transform = 'translateY(-1px)'}
-      onMouseLeave={e => e.currentTarget.style.transform = 'translateY(0)'}
-    >
-      <div style={{position:'absolute',inset:0,display:'flex',alignItems:'center',justifyContent:'center',pointerEvents:'none'}}><MiniPreview canvas={preview} maxW={160} maxH={180}/></div>
-      {active && (
-        <div style={{
-          position: 'absolute', top: 5, right: 5, zIndex: 2,
-          background: 'var(--pink-500)', color: 'white',
-          width: 14, height: 14, borderRadius: '50%',
-          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-          boxShadow: 'var(--shadow-sm)',
-        }} title="Active template">
-          <Icon name="check" size={9} />
-        </div>
-      )}
-      <div style={{
-        padding: 8, textAlign: 'left', height: '100%',
-        display: 'flex', flexDirection: 'column', justifyContent: 'space-between',
-        boxSizing: 'border-box',
-      }}>
-        <div style={{
-          position:'relative',background:'rgba(253,251,252,.94)',borderRadius:4,padding:4,
-          fontFamily: 'DM Serif Display', fontSize: 12, color: 'var(--ink)',
-          lineHeight: 1.15,
-          overflow: 'hidden', display: '-webkit-box',
-          WebkitBoxOrient: 'vertical', WebkitLineClamp: 3,
-          wordBreak: 'break-word',
-          maxWidth: active ? 'calc(100% - 18px)' : '100%',
-        }}>{template.name}</div>
-        <div style={{ display: 'flex', gap: 3 }}>
-          <div style={{ width: 7, height: 7, borderRadius: '50%', background: template.accent }} />
-          <div style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--pink-300)' }} />
-        </div>
-      </div>
-    </button>
-  );
+function SlideColours({ canvas, project }) {
+  const { dispatch } = useStore();
+  const [allSlides, setAllSlides] = pS(false);
+  return <section aria-label="Slide colours">
+    <SlideScopeChip allSlides={allSlides} onToggle={() => setAllSlides(!allSlides)} disabled={project.canvases.length < 2}/>
+    <p className="studio-colour-note">Applies the background and text colours to {allSlides ? 'all slides' : 'this slide'}.</p>
+    <div className="studio-colour-grid">
+      {CONTENT_LOOKS.filter(look => look.id !== 'blank').map(look =>
+        <button type="button" key={look.id} style={{ background: look.bg, color: look.ink }}
+          aria-pressed={canvas.colourLookId === look.id}
+          onClick={() => dispatch({ type: 'set-slide-background', canvasId: canvas.id, allSlides,
+            bg: look.background ? { type: 'image', value: look.background } : { type: 'color', value: look.bg }, ink: look.ink, lookId: look.id })}>{look.name}</button>)}
+    </div>
+  </section>;
 }
 
-// ------- Blank pages grid -------
-// Shows every preset as a scaled thumbnail so aspect ratio is instantly obvious
-// (square = IG post, tall = portrait/story/reel, wide = FB/YouTube).
-function BlankPagesGrid({ dispatch }) {
+function AddSlideMenu() {
+  const { dispatch } = useStore();
+  const [open, setOpen] = pS(false);
+  return <>
+    <button type="button" className="btn btn-tonal" onClick={() => setOpen(true)}>Add slide</button>
+    {open && <AddSlideDialog dispatch={dispatch} onClose={() => setOpen(false)} />}
+  </>;
+}
+function AddSlideDialog({ dispatch, onClose }) {
+  const ref = pR(null);
+  pE(() => { ref.current.showModal(); }, []);
+  return <dialog ref={ref} className="cw-entry-dialog" aria-labelledby="add-slide-title" onCancel={event => { event.preventDefault(); onClose(); }}>
+    <header><h2 id="add-slide-title">Add slide</h2><button type="button" aria-label="Close" onClick={onClose}>×</button></header>
+    <div className="cw-entry-dialog-content studio-add-slide-options">
+      <button type="button" className="btn btn-primary" onClick={()=>{dispatch({type:'add-canvas'});onClose();}}>Match design size</button>
+      <BlankPagesGrid dispatch={dispatch} onAdded={onClose}/>
+    </div>
+  </dialog>;
+}
+
+function BlankPagesGrid({ dispatch, onAdded }) {
   // Category → subset of SIZE_PRESETS. Keep ordering intentional.
   const grouped = [
     {
@@ -445,7 +351,7 @@ function BlankPagesGrid({ dispatch }) {
               const th = Math.max(20, Math.round(p.h * scale));
               return (
                 <button key={p.id}
-                  onClick={() => dispatch({ type: 'add-canvas', preset: p })}
+                  onClick={() => { dispatch({ type: 'add-canvas', preset: p }); onAdded?.(); }}
                   style={{
                     padding: '10px 6px', borderRadius: 10, textAlign: 'center',
                     background: 'var(--pink-50)', border: 'none', cursor: 'pointer',

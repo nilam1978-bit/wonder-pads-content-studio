@@ -25,6 +25,15 @@ function studioBackLabel(view,fallback) {
   return 'Back to '+(labels[studioParent(view,fallback)]||'studio home');
 }
 
+function StudioSourceTabs({ current, disabled = false }) {
+  const { dispatch } = useStore();
+  return <nav className="cw-entry-tabs studio-source-tabs" aria-label="Starting point">
+    {[['ready-content','Library'],['repurpose','Repurpose'],['words','Write']].map(([view,label]) =>
+      <button type="button" key={view} aria-pressed={current === view} disabled={disabled}
+        onClick={() => { if (current !== view) studioShow(dispatch, view); }}>{label}</button>)}
+  </nav>;
+}
+
 function StudioSectionHeader({title,subtitle,icon='text',onBack,backLabel='Back',actions,disabled=false,className=''}) {
   return <><SimpleStudioStyles/><header className={'studio-section-header '+className}>
     <button className="studio-section-back" type="button" onClick={onBack} disabled={disabled} aria-label={backLabel} title={backLabel}><Icon name="arrow_left" size={20}/><span>Back</span></button>
@@ -224,7 +233,7 @@ function SimpleSlideStrip() {
     <button aria-label="Previous slide" disabled={index<=0} onClick={()=>select(index-1)} style={{...arrow,opacity:index<=0?.3:1}}>‹</button>
     <div style={{display:'flex',overflowX:'auto',gap:8,flex:1,minWidth:0}}>{p.canvases.map((c,i)=><button key={c.id} aria-label={`Slide ${i+1}`} aria-current={i===index} onClick={()=>select(i)} style={{flexShrink:0,width:74,padding:2,border:i===index?'2px solid #b65c9f':'2px solid transparent',borderRadius:0,background:'transparent'}}><MiniPreview canvas={c} maxW={60} maxH={55}/><span>{i+1}</span></button>)}</div>
     <button aria-label="Next slide" disabled={index>=p.canvases.length-1} onClick={()=>select(index+1)} style={{...arrow,opacity:index>=p.canvases.length-1?.3:1}}>›</button>
-    <button aria-label="Add page" onClick={()=>dispatch({type:'add-canvas'})} style={arrow}>+</button>
+    <AddSlideMenu />
   </nav>;
 }
 

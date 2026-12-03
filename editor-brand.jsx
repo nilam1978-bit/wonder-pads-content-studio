@@ -235,7 +235,7 @@ function QuickBrandPlacement({ compact = false }) {
 }
 
 // -------------- EDITOR: BrandPanel --------------
-function BrandPanel() {
+function BrandPanel({ showQuickPlacement = true } = {}) {
   const { state, dispatch } = useStore();
   const canvas = activeCanvas(state);
   const brand = state.brand;
@@ -321,8 +321,7 @@ function BrandPanel() {
         </div>
       </div>
 
-      <SectionLabel>1-Tap Brand</SectionLabel>
-      <QuickBrandPlacement />
+      {showQuickPlacement && <><SectionLabel>1-Tap Brand</SectionLabel><QuickBrandPlacement /></>}
 
       <SectionLabel>Add individually</SectionLabel>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>

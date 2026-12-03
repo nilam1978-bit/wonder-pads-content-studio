@@ -631,9 +631,16 @@ function reducer(state, action) {
         const bg = action.replace ? action.bg : { ...previous, ...action.bg };
         const artwork = (action.artwork || []).map(({ id, ...element }) =>
           newElement(element.type, { ...element, isBackground: true }));
-        if (!artwork.length && Object.keys(bg).length === Object.keys(previous).length &&
-            Object.entries(bg).every(([key, value]) => previous[key] === value)) return canvas;
-        return { ...canvas, bg, elements: artwork.length ? [...artwork, ...canvas.elements] : canvas.elements };
+        const bgEqual = Object.keys(bg).length === Object.keys(previous).length &&
+          Object.entries(bg).every(([key, value]) => previous[key] === value);
+        const recoloured = action.ink && canvas.elements.some(el => el.type === 'text' && !el.locked && el.color !== action.ink);
+        const colourLookId = action.lookId ?? (bgEqual ? canvas.colourLookId : null);
+        const isOldPoster = el => el.type === 'image' && el.fromBrand && el.contentDecoration;
+        const removeOldPoster = action.lookId && canvas.elements.some(isOldPoster);
+        if (!artwork.length && bgEqual && !recoloured && !removeOldPoster && colourLookId === canvas.colourLookId) return canvas;
+        let elements = removeOldPoster ? canvas.elements.filter(el => !isOldPoster(el)) : canvas.elements;
+        if (recoloured) elements = elements.map(el => el.type === 'text' && !el.locked ? { ...el, color: action.ink } : el);
+        return { ...canvas, bg, colourLookId, elements: artwork.length ? [...artwork, ...elements] : elements };
       });
 
     case 'apply-quick-brand': {

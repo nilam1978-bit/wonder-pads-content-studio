@@ -210,6 +210,22 @@ function closingLayoutCanvas(canvas, brand, layout) {
     elements: [...backgroundPhoto, ...assets, ...fitted.elements] };
 }
 
+function starterSlideLayoutCanvas(canvas, brand, layout) {
+  const starter = layout.starter;
+  const fitted = starter.brandLayout ? brandBackgroundElements(starter.brandLayout, canvas, brand) : fitTemplateToCanvas(starter, canvas);
+  const editable = canvas.elements.filter(el => !el.fromBrand && !el.contentDecoration && !el.ctaGroup &&
+    !el.endpointDecoration && !el.engagementAction && !['swipe', 'counter', 'number'].includes(el.__role) &&
+    (!el.closingPart || el.closingPart === 'photo' && el.src ||
+      el.type === 'text' && el.closingPart === 'words' && el.text !== el.closingSample));
+  const artwork = fitted.filter(el => el.type !== 'text' || el.fromBrand);
+  const sample = starter.slideKind ? starterBackgroundElements(starter, canvas, brand).filter(el => !el.fromBrand) :
+    fitted.filter(el => el.type === 'text' && !el.fromBrand);
+  const elements = editable.some(el => el.type === 'text') ? editable : [...editable, ...sample];
+  return { ...canvas, closingLayoutId: null, occasionLayoutId: layout.id,
+    bg: { type: 'color', value: starter.bg },
+    elements: cleanSlideSwipe([...artwork.filter(el => el.type === 'rect'), ...elements, ...artwork.filter(el => el.type !== 'rect')], canvas) };
+}
+
 function SlideLayoutsPanel({ canvas, mode, onApplied }) {
   const { state, dispatch } = useStore();
   const [selected, setSelected] = React.useState(null);
@@ -217,8 +233,11 @@ function SlideLayoutsPanel({ canvas, mode, onApplied }) {
   const [grid, setGrid] = React.useState(false);
   const isCover = mode === 'cover';
   const name = isCover ? 'Cover layouts' : 'Closing layouts';
-  const layouts = isCover ? OCCASION_COVERS : [...CLOSING_LAYOUTS, ...OCCASION_CLOSINGS];
-  const render = (slide, layout) => (layout.kind ? occasionLayoutCanvas : closingLayoutCanvas)(slide, state.brand, layout);
+  const starters = (window.STARTER_TEMPLATES || TEMPLATES).filter(item => (item.slideKind === 'cta') !== isCover)
+    .map(item => ({ id: 'starter-' + item.name, name: item.name, starter: item }));
+  const layouts = [...(isCover ? OCCASION_COVERS : [...CLOSING_LAYOUTS, ...OCCASION_CLOSINGS]), ...starters];
+  const render = (slide, layout) => (layout.starter ? starterSlideLayoutCanvas :
+    layout.kind ? occasionLayoutCanvas : closingLayoutCanvas)(slide, state.brand, layout);
   const reelSize = SIZE_PRESETS.find(size => size.id === 'ig-reel-cover');
   const matchesReel = canvas.w * 16 === canvas.h * 9;
   const preview = selected && render(reel ? resizeSlideToFit(canvas, reelSize) : canvas, selected);
@@ -233,7 +252,7 @@ function SlideLayoutsPanel({ canvas, mode, onApplied }) {
     } else {
       dispatch({ type: 'update-canvas', id: canvas.id, patch: {
         closingLayoutId: preview.closingLayoutId, occasionLayoutId: preview.occasionLayoutId,
-        bg: preview.bg, elements: preview.elements,
+        bg: preview.bg, elements: preview.elements, colourLookId: null,
       } });
       dispatch({ type: 'set-selection', ids: [] });
     }
@@ -260,11 +279,12 @@ function SlideLayoutsPanel({ canvas, mode, onApplied }) {
     <div className="closing-layout-grid" aria-label={name}>
       {layouts.map(layout => {
         const thumbnail = render({ w: canvas.w, h: canvas.h, bg: canvas.bg, elements: [] }, layout);
-        return <button type="button" key={layout.id} className="closing-layout-choice"
+        return <button type="button" key={layout.id} className="closing-layout-choice" aria-label={layout.shortName || layout.name}
           aria-current={(canvas.occasionLayoutId || canvas.closingLayoutId) === layout.id ? 'true' : undefined}
           onClick={() => setSelected(layout)}>
           <div className="closing-layout-art" aria-hidden="true"><MiniPreview canvas={thumbnail} fluid /></div>
-          <span>{layout.name}</span>
+          <span>{layout.shortName || layout.name}{(canvas.occasionLayoutId || canvas.closingLayoutId) === layout.id &&
+            <span className="studio-layout-check" aria-label="Current layout"> ✓</span>}</span>
         </button>;
       })}
     </div>
