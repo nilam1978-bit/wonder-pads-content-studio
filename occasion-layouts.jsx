@@ -1,9 +1,9 @@
 // Cover and closing layouts for Wonder Pads announcements and order updates.
 const OCCASION_COVERS = [
-  { id: 'custom-thanks', name: 'Custom Order Thank You', shortName: 'Custom Thank You', heading: 'Thank you for trusting me\nwith your custom order', body: 'I loved making these pads for you.', bg: '#A34E8C', sticker: 'customer-love-stitched-felt', kind: 'note' },
-  { id: 'parcel-out', name: 'Sending Out Orders', shortName: 'Order Sent', heading: 'Sent these pads\nto their new home', body: '', bg: '#FCF9FA', sticker: 'delivery-scooter', kind: 'parcel' },
-  { id: 'market-day', name: 'Pop-up Announcement', shortName: 'Pop-up', heading: 'Save the date', body: 'Come say hello and see the pads in person.', bg: '#526650', sticker: 'watercolor-pop-up-booth', kind: 'market' },
-  { id: 'new-fabrics', name: 'New Fabrics', heading: 'New prints\non my sewing table', body: 'Pick a print for your next custom pad.', bg: '#F1EAF3', sticker: 'floral-cotton-print-fabric-swatch-fan', kind: 'photo' },
+  { id: 'custom-thanks', matchingCtaId: 'made-for-you', name: 'Custom Order Thank You', shortName: 'Custom Thank You', heading: 'Thank you for trusting me\nwith your custom order', body: 'I loved making these pads for you.', bg: '#A34E8C', sticker: 'customer-love-stitched-felt', kind: 'note' },
+  { id: 'parcel-out', matchingCtaId: 'made-for-you', name: 'Sending Out Orders', shortName: 'Order Sent', heading: 'Sent these pads\nto their new home', body: '', bg: '#FCF9FA', sticker: 'delivery-scooter', kind: 'parcel' },
+  { id: 'market-day', matchingCtaId: 'see-you-at-market', name: 'Pop-up Announcement', shortName: 'Pop-up', heading: 'Save the date', body: 'Come say hello and see the pads in person.', bg: '#526650', sticker: 'watercolor-pop-up-booth', kind: 'market' },
+  { id: 'new-fabrics', matchingCtaId: 'find-your-print', name: 'New Fabrics', heading: 'New prints\non my sewing table', body: 'Pick a print for your next custom pad.', bg: '#F1EAF3', sticker: 'floral-cotton-print-fabric-swatch-fan', kind: 'photo' },
   { id: 'rts-drop', name: 'Ready Stock Pads', shortName: 'Ready Stock', heading: 'These pads are\nready to go', body: 'Handmade in Singapore and ready to ship.', bg: '#F8E6ED', sticker: 'watercolor-ready-stock', kind: 'photo' },
 ];
 
@@ -173,3 +173,4 @@ function occasionLayoutCanvas(canvas, brand, layout) {
   return { ...canvas, occasionLayoutId: layout.id, closingLayoutId: null,
     bg: { type: 'color', value: layout.bg }, elements: [...fitted.elements, ...existing] };
 }
+

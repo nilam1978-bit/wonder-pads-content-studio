@@ -261,11 +261,16 @@ function SlideLayoutThumbnail({ canvas, brand, layout }) {
   </div>;
 }
 
-function SlideLayoutsPanel({ canvas, mode, onApplied }) {
+function SlideLayoutsPanel({ canvas, mode, onApplied, allowPairs = false }) {
   const { state, dispatch } = useStore();
   const [selected, setSelected] = React.useState(null);
   const [reel, setReel] = React.useState(false);
   const [grid, setGrid] = React.useState(false);
+  const [pairError,setPairError] = React.useState(false);
+  const project = activeProject(state);
+  const last = project?.canvases.at(-1);
+  const appendCta = last?.id === canvas.id;
+  const matchingCta = allowPairs && selected?.matchingCtaId && OCCASION_CLOSINGS.find(layout=>layout.id===selected.matchingCtaId);
   const isCover = mode === 'cover';
   const name = isCover ? 'Cover layouts' : 'Closing layouts';
   const starters = (window.STARTER_TEMPLATES || TEMPLATES).filter(item => (item.slideKind === 'cta') !== isCover)
@@ -276,6 +281,16 @@ function SlideLayoutsPanel({ canvas, mode, onApplied }) {
   const preview = React.useMemo(() => selected &&
     renderLayoutPreview(reel ? resizeSlideToFit(canvas, reelSize) : canvas, state.brand, selected),
   [canvas, reel, reelSize, selected, state.brand]);
+
+  function applyPair() {
+    if (!preview || !matchingCta || !last) return;
+    const destination = appendCta ? defaultCanvas('CTA',canvas) : last;
+    const cta = renderLayoutPreview(destination,state.brand,matchingCta);
+    if (!cta) { setPairError(true); return; }
+    dispatch({type:'apply-cover-cta-pair',projectId:project.id, cover:preview, cta, appendCta});
+    setSelected(null);
+    onApplied?.();
+  }
 
   function apply() {
     if (!preview) return;
@@ -298,7 +313,7 @@ function SlideLayoutsPanel({ canvas, mode, onApplied }) {
 
   return selected ? (
     <section className="closing-layout-preview" aria-label={selected.name + ' preview'}>
-      <button type="button" className="btn btn-tonal" onClick={() => { setSelected(null); setReel(false); setGrid(false); }}>
+      <button type="button" className="btn btn-tonal" onClick={() => { setSelected(null); setReel(false); setGrid(false); setPairError(false); }}>
         ← {name}
       </button>
       {isCover && !matchesReel && <button type="button" className="btn btn-tonal" aria-pressed={reel}
@@ -310,17 +325,25 @@ function SlideLayoutsPanel({ canvas, mode, onApplied }) {
         <p role="status">This layout could not be previewed. Choose another layout.</p>}
       {preview?.elements.some(element => element.type === 'frame' && element.closingPart === 'photo' && !element.src) &&
         <small>After applying, select the frame to add your photo.</small>}
-      <button type="button" className="btn btn-primary" disabled={!preview} onClick={apply}>{reel ? 'Create Reel cover' : 'Apply to this slide'}</button>
+      <div className="closing-layout-actions">
+        <button type="button" className="btn btn-primary" disabled={!preview} onClick={apply}>
+          {reel ? 'Create Reel cover' : matchingCta ? 'Apply cover' : 'Apply to this slide'}
+        </button>
+        {matchingCta && !reel && <button type="button" className="btn btn-tonal" disabled={!preview} onClick={applyPair}>Apply cover + CTA</button>}
+      </div>
+      {matchingCta && !reel && <small>{matchingCta.name} {appendCta ? 'will be added as a new last slide.' : 'will go on the last slide.'}</small>}
+      {pairError && <p role="alert">The matching CTA could not be prepared.</p>}
     </section>
   ) : (
     <div className="closing-layout-grid" aria-label={name}>
       {layouts.map(layout => {
-        return <button type="button" key={layout.id} className="closing-layout-choice" aria-label={layout.shortName || layout.name}
+        return <button type="button" key={layout.id} className="closing-layout-choice" aria-label={(layout.shortName || layout.name) + (allowPairs && layout.matchingCtaId ? ', matching CTA available' : '')}
           aria-current={(canvas.occasionLayoutId || canvas.closingLayoutId) === layout.id ? 'true' : undefined}
           onClick={() => setSelected(layout)}>
           <SlideLayoutThumbnail canvas={canvas} brand={state.brand} layout={layout}/>
           <span>{layout.shortName || layout.name}{(canvas.occasionLayoutId || canvas.closingLayoutId) === layout.id &&
-            <span className="studio-layout-check" aria-label="Current layout"> ✓</span>}</span>
+            <span className="studio-layout-check" aria-label="Current layout"> · Applied</span>}</span>
+          {allowPairs && layout.matchingCtaId && <span className="mobile-matching-cta" aria-hidden="true"><Icon name="check" size={14}/>Matching CTA</span>}
         </button>;
       })}
     </div>

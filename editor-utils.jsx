@@ -643,12 +643,29 @@ function reducer(state, action) {
         return patchCanvas(proj, action.id, patch);
       });
 
+    case 'apply-cover-cta-pair': {
+      const {cover,cta,appendCta} = action;
+      const next = activeProjectMutate(proj => {
+        const last = proj.canvases.at(-1);
+        if (proj.id!==action.projectId || proj.activeCanvasId!==cover.id ||
+            (appendCta ? last?.id!==cover.id : last?.id!==cta.id || cover.id===cta.id)) return proj;
+        const canvases = proj.canvases.map(canvas=>{
+          const layout = canvas.id===cover.id ? cover : canvas.id===cta.id ? cta : null;
+          return layout ? {...canvas,bg:layout.bg,elements:layout.elements,
+            occasionLayoutId:layout.occasionLayoutId,closingLayoutId:layout.closingLayoutId,colourLookId:null} : canvas;
+        });
+        if (appendCta) canvases.push(cta);
+        return appendCta ? {...proj,canvases,projectType:'carousel',
+          contentWorkspaceSettings:{...proj.contentWorkspaceSettings,format:'carousel'}} : {...proj,canvases};
+      });
+      return next===state ? state : {...next,selection:[]};
+    }
+
     case 'set-slide-text-font':
       return mutateScopedSlides(canvas => applySlideFonts(canvas, action.fonts));
 
     case 'set-slide-background':
-      return mutateScopedSlides(source => {
-        const canvas = action.fonts ? applySlideFonts(source, action.fonts) : source;
+      return mutateScopedSlides(canvas => {
         const previous = canvas.bg || { type: 'color', value: '#FDFBFC' };
         const bg = action.replace ? action.bg : { ...previous, ...action.bg };
         const artwork = (action.artwork || []).map(({ id, ...element }) =>
