@@ -270,9 +270,14 @@ function MobileEditor({ onExit, progressNav, onPreview, onSource, onResize, onBu
             </>}
           </div>
         )}
-        {backgroundSelected&&!primaryEl&&!openSheet&&<div className="mobile-ribbon-context">{(tray==='bg-fill'||tray==='bg-images')&&<MobileBackgroundLibrary key={canvas.id+tray} mode={tray==='bg-images'?'images':'fill'} onClose={()=>setTray(null)}/>}<MobileRibbon label="Slide tools" end={<button className="mobile-ribbon-pin mobile-ribbon-done" aria-label="Done selecting background" onClick={()=>{setTray(null);setBackgroundSelected(false);}}><Icon name="check" size={22}/></button>}>
+        {backgroundSelected&&!primaryEl&&!openSheet&&<div className="mobile-ribbon-context">{(tray==='bg-fill'||tray==='bg-images')&&<MobileBackgroundLibrary key={canvas.id+tray} mode={tray==='bg-images'?'images':'fill'} onClose={()=>setTray(null)}/>}
+          {tray==='quick-brand'&&<MobileLibraryDrawer title="1-Tap Brand" onClose={()=>setTray(null)}>
+            <QuickBrandPlacement key={canvas.id} compact />
+          </MobileLibraryDrawer>}
+          <MobileRibbon label="Slide tools" end={<button className="mobile-ribbon-pin mobile-ribbon-done" aria-label="Done selecting background" onClick={()=>{setTray(null);setBackgroundSelected(false);}}><Icon name="check" size={22}/></button>}>
           <button className="mobile-ribbon-tool" aria-label="Background fill" title="Background fill" aria-expanded={tray==='bg-fill'} onClick={()=>setTray(tray==='bg-fill'?null:'bg-fill')}><Icon name="bg" size={19}/></button>
           <button className="mobile-ribbon-tool" aria-label="Background image" title="Background image" aria-expanded={tray==='bg-images'} onClick={()=>setTray(tray==='bg-images'?null:'bg-images')}><Icon name="images" size={19}/></button>
+          <button type="button" className="mobile-ribbon-tool" aria-label="1-Tap Brand" title="1-Tap Brand" aria-expanded={tray==='quick-brand'} onClick={()=>setTray(tray==='quick-brand'?null:'quick-brand')}><Icon name="brand_kit" size={19}/></button>
           <button className="mobile-ribbon-tool" aria-label="Copy slide style" title="Copy slide style" onClick={()=>{setTray(null);dispatch({type:'open-copy-slide-style',id:canvas.id});}}><Icon name="style_copy" size={19}/></button>
           <button className="mobile-ribbon-tool" aria-label="Duplicate slide" title="Duplicate slide" onClick={()=>dispatch({type:'duplicate-canvas',id:canvas.id})}><Icon name="duplicate" size={19}/></button>
           <button className="mobile-ribbon-tool mobile-slide-delete" aria-label="Delete slide" title="Delete slide" disabled={proj.canvases.length===1} onClick={()=>{if(confirm('Delete this slide? You can restore it with Undo.'))dispatch({type:'delete-canvas',id:canvas.id});}}><Icon name="trash" size={19}/></button>
@@ -285,12 +290,12 @@ function MobileEditor({ onExit, progressNav, onPreview, onSource, onResize, onBu
         <TemplatesPanel key={canvas.id + openSheet} initialTab={openSheet === 'closing-layouts' ? 'closing' : undefined} onClosingApplied={closeSheet} />
       </BottomSheet>
       <BottomSheet open={openSheet === 'brand'} onClose={closeSheet} title="Brand">
-        <BrandPanel />
+        <BrandPanel key={canvas.id} />
       </BottomSheet>
 
       <BottomSheet open={openSheet === 'bg-image'} onClose={closeSheet} title="Background image"><MobileBackgroundImages onClose={closeSheet}/></BottomSheet>
       <BottomSheet open={openSheet === 'bg'} onClose={closeSheet} title="Background">
-        <BackgroundPanel />
+        <BackgroundPanel key={canvas.id} />
       </BottomSheet>
 
 
@@ -1032,13 +1037,47 @@ function MobileColourLibrary({el,onClose,onPick,field='color',title='Colour'}){
 }
 
 function MobileBackgroundLibrary({mode,onClose}){
-  const {state,dispatch}=useStore(),canvas=activeCanvas(state),[open,setOpen]=meS(false),file=meR(null),latest=meR(canvas.id);meE(()=>()=>{latest.current=null;},[]);
-  const choose=(type,value)=>{if(latest.current!==canvas.id)return;dispatch({type:'update-canvas',id:canvas.id,patch:{bg:{...canvas.bg,type,value}}});};
+  const {state,dispatch}=useStore(),canvas=activeCanvas(state),project=activeProject(state);
+  const [open,setOpen]=meS(false),[allSlides,setAllSlides]=meS(false),file=meR(null),uploadVersion=meR(0);
+  meE(()=>()=>{uploadVersion.current++;},[]);
+  const apply=(bg,replace=false)=>dispatch({type:'set-slide-background',canvasId:canvas.id,allSlides,bg,replace});
+  const choose=(type,value)=>apply({type,value});
   const colors=[...new Set([...(state.brand.colors||BRAND_PALETTE),...BRAND_PALETTE])];
   const swatch=(type,value,label)=><button key={type+value} className="mobile-library-swatch" style={{background:type==='image'?'url("'+value+'") center/cover':value}} aria-label={label} aria-pressed={canvas.bg.type===type&&canvas.bg.value===value} onClick={()=>choose(type,value)}/>;
-  const images=state.uploads||[];
-  const imageChoices=images.map((src,i)=>swatch('image',src,'Use background image '+(i+1)));
-  return <><MobileLibraryStrip title={mode==='images'?'Background image':'Background fill'} onExpand={()=>setOpen(true)} onClose={onClose}><button className="mobile-library-custom" aria-label="Custom background" onClick={()=>setOpen(true)}>+</button>{mode==='images'?imageChoices:<>{colors.map(c=>swatch('color',c,'Background colour '+c))}{GRADIENTS.map((g,i)=>swatch('gradient',g,'Background gradient '+(i+1)))}</>}</MobileLibraryStrip>{open&&<MobileLibraryDrawer title="Background library" onDismiss={onClose} onClose={()=>setOpen(false)}><h3>Colours</h3><ColorPicker value={canvas.bg.type==='color'?canvas.bg.value:'#FDFBFC'} onChange={v=>choose('color',v)}/><h3>Gradients</h3><div className="mobile-library-grid">{GRADIENTS.map((g,i)=>swatch('gradient',g,'Background gradient '+(i+1)))}</div><h3>Images</h3><button className="btn btn-tonal" onClick={()=>file.current.click()}>Upload background image</button><input ref={file} hidden type="file" accept="image/*" onChange={e=>{const f=e.target.files?.[0];if(!f)return;const reader=new FileReader();reader.onload=()=>{if(latest.current===canvas.id){dispatch({type:'add-upload',src:reader.result});choose('image',reader.result);}};reader.readAsDataURL(f);e.target.value='';}}/><div className="mobile-library-grid">{imageChoices}</div><h3>Saved backgrounds</h3><div className="mobile-library-grid">{(state.savedBackgrounds||[]).filter(b=>b.kind==='bg-only').map(b=><button key={b.id} className="mobile-library-swatch" style={{background:renderBg(b.bg)}} aria-label={'Saved background '+b.name} onClick={()=>{if(latest.current===canvas.id)dispatch({type:'update-canvas',id:canvas.id,patch:{bg:JSON.parse(JSON.stringify(b.bg))}});}}/>)}</div></MobileLibraryDrawer>}</>;
+  const imageChoices=(state.uploads||[]).map((src,i)=>swatch('image',src,'Use background image '+(i+1)));
+  const scope=<SlideScopeChip allSlides={allSlides} onToggle={()=>setAllSlides(value=>!value)} disabled={project.canvases.length<2}/>;
+
+  function upload(event) {
+    const image=event.target.files?.[0];
+    event.target.value='';
+    if(!image)return;
+    const request=++uploadVersion.current;
+    const reader=new FileReader();
+    reader.onload=()=>{
+      if(request!==uploadVersion.current)return;
+      dispatch({type:'add-upload',src:reader.result});
+      choose('image',reader.result);
+    };
+    reader.readAsDataURL(image);
+  }
+
+  return <>
+    <MobileLibraryStrip title={mode==='images'?'Background image':'Background fill'} onExpand={()=>setOpen(true)} onClose={onClose}>
+      {scope}
+      <button className="mobile-library-custom" aria-label="Custom background" onClick={()=>setOpen(true)}>+</button>
+      {mode==='images'?imageChoices:<>{colors.map(c=>swatch('color',c,'Background colour '+c))}{GRADIENTS.map((g,i)=>swatch('gradient',g,'Background gradient '+(i+1)))}</>}
+    </MobileLibraryStrip>
+    {open&&<MobileLibraryDrawer title="Background library" onDismiss={onClose} onClose={()=>setOpen(false)}>
+      {scope}
+      <h3>Colours</h3><ColorPicker value={canvas.bg.type==='color'?canvas.bg.value:'#FDFBFC'} onChange={v=>choose('color',v)}/>
+      <h3>Gradients</h3><div className="mobile-library-grid">{GRADIENTS.map((g,i)=>swatch('gradient',g,'Background gradient '+(i+1)))}</div>
+      <h3>Images</h3><button className="btn btn-tonal" onClick={()=>file.current.click()}>Upload background image</button>
+      <input ref={file} hidden type="file" accept="image/*" onChange={upload}/>
+      <div className="mobile-library-grid">{imageChoices}</div>
+      <h3>Saved backgrounds</h3>
+      <div className="mobile-library-grid">{(state.savedBackgrounds||[]).filter(b=>b.kind==='bg-only').map(b=><button key={b.id} className="mobile-library-swatch" style={{background:renderBg(b.bg)}} aria-label={'Saved background '+b.name} onClick={()=>apply(b.bg,true)}/>)}</div>
+    </MobileLibraryDrawer>}
+  </>;
 }
 
 function MobileBackgroundImages({onClose}){
