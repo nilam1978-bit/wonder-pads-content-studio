@@ -18,7 +18,7 @@ function ContentLibrary() {
   const back=()=>post?select(''):studioBack(dispatch,'ready-content','words');
   const viewAdded=()=>{setSelected('');sessionStorage.removeItem('wpr-ready-selected');setAddedOnly(true);setSection('uploads');setSearch('');setFormat('');sessionStorage.setItem('wpr-library-scroll-list','0');main.current?.scrollTo(0,0);};
   const undoImport=()=>{dispatch({type:'undo-content-batch',batchId:batch});setBatch('');setReceipt(null);setAddedOnly(false);setNotice('Removed the last addition from your library.');};
-  const importBatch=items=>{const keys=new Set(posts.map(p=>p.uploadKey).filter(Boolean)),unique=items.filter(p=>{const key=p.uploadKey||contentUploadKey(p);if(keys.has(key))return false;keys.add(key);return true;});if(!unique.length){setNotice('These items are already in your library.');return;}const id=uid(),entries=contentLibraryEntries(unique,id);dispatch({type:'add-content-batch',entries});setReceipt({ids:entries.map(p=>p.id),drafts:entries.filter(p=>p.layout==='source-draft').length});setBatch(id);setUpload(false);setSection('uploads');setSearch('');setFormat('');setAddedOnly(false);setNotice('');sessionStorage.setItem('wpr-library-scroll-list','0');main.current?.scrollTo(0,0);};
+  const importBatch=items=>{const keys=new Set(posts.map(p=>p.uploadKey).filter(Boolean)),unique=items.filter(p=>{const key=p.uploadKey||contentUploadKey(p);if(keys.has(key))return false;keys.add(key);return true;});if(!unique.length){setNotice('These items are already in your library.');return;}const id=uid(),entries=contentLibraryEntries(unique,id);dispatch({type:'add-content-batch',entries});setReceipt({ids:entries.map(p=>p.id),drafts:entries.filter(p=>p.layout==='source-draft').length});setBatch(id);setUpload(false);setSection(entries.every(isWebsiteQaUpload)?WEBSITE_QA_SECTION:'uploads');setSearch('');setFormat('');setAddedOnly(false);setNotice('');sessionStorage.setItem('wpr-library-scroll-list','0');main.current?.scrollTo(0,0);};
   const startWriting=format=>{const draft=contentDraftNew(post.sourceText);dispatch({type:'start-content-draft',draft:{...draft,name:post.title,contentEntryId:post.id,caption:[post.caption,post.hashtags].filter(Boolean).join('\n\n'),returnView:'ready-content',settings:{...draft.settings,format}}});};
   const reuseWriting=()=>{sessionStorage.setItem('simple-preview-repurpose-seed',JSON.stringify({input:post.sourceText}));studioOpen(dispatch,'repurpose','ready-content');};
   const start=()=>{
@@ -30,7 +30,8 @@ function ContentLibrary() {
   };
   const saved=post&&state.projects.filter(p=>p.contentEntryId===post.id).sort((a,b)=>b.updatedAt-a.updatedAt)[0];
   const slides=post&&!isDraft&&post.format!=='Reel'?contentDraftFromPost(post).slides:[];
-  const topicIds=['all','brand','start','fit','care','small',...READY_CONTENT_SECTIONS.map(s=>s.id).filter(id=>!['all','brand','start','fit','care','small'].includes(id))];
+  const featuredTopics=['all',WEBSITE_QA_SECTION,'brand','start','fit','care','small'];
+  const topicIds=[...featuredTopics,...READY_CONTENT_SECTIONS.map(s=>s.id).filter(id=>!featuredTopics.includes(id))];
   return <div className="simple-shell ready-library-shell"><SimpleStudioStyles/><StudioSectionHeader title="Content library" subtitle="Save ideas or choose ready-made words" icon="templates" onBack={back} backLabel={post?'Back to all posts':studioBackLabel('ready-content','words')}/>{!post && !upload && <StudioSourceTabs current="ready-content"/>}<main ref={main} className="simple-content" onScroll={e=>sessionStorage.setItem(scrollKey,String(e.currentTarget.scrollTop))}><div className="simple-inner">
     {!post?<>{!upload&&<>{receipt&&<LibraryImportNotice receipt={receipt} onOpen={()=>select(receipt.ids[0])} onView={viewAdded} onUndo={undoImport}/>}{addedOnly&&<div className="content-added-filter"><span>Showing your last addition</span><button className="simple-action simple-secondary" onClick={()=>setAddedOnly(false)}>Show all uploads</button></div>}<div className="ready-library-tools"><button className="simple-action simple-secondary" onClick={()=>setUpload(true)}>+ Add content</button>{batch&&!receipt&&<button className="simple-action simple-secondary" onClick={undoImport}>Undo last import</button>}</div>
       {!addedOnly&&<><p className="simple-muted">Choose a topic. Read the slides. Make it yours.</p>
@@ -57,3 +58,4 @@ function ContentLibrary() {
 `}</style></div>;
 }
 Object.assign(window,{ContentLibrary});
+
