@@ -165,7 +165,22 @@ function MobileEditor({ onExit, onPreview, onSource, onResize, onBulkCreate }) {
     return () => clearTimeout(t);
   }, [thumbSig, proj?.id]);
 
-  meE(()=>{const outside=e=>{if(e.target.closest?.('.mobile-ribbon-dock,dialog,.sheet-back'))return;setTray(null);if(['text','images','icons','elements','shapes','frames','ai','style','bg'].includes(openSheet))setOpenSheet(null);};document.addEventListener('pointerdown',outside,true);return()=>document.removeEventListener('pointerdown',outside,true);},[openSheet]);
+  meE(()=>{
+    const outside=event=>{
+      if(event.touches?.length>1)return;
+      const target=event.target;
+      // Only actual controls are inside. Blank dock padding must also dismiss.
+      if(target.closest?.('.mobile-ribbon,.mobile-ribbon-panel,.mobile-elements-library,.compact-word-editor,dialog,.sheet-back,.mobile-ribbon-backdrop'))return;
+      setTray(null);setWordDraft(null);
+      if(['text','images','icons','elements','shapes','frames','ai','style','bg'].includes(openSheet))setOpenSheet(null);
+      if(!multiSelecting && (target.closest?.('.mobile-ribbon-dock') || (target.closest?.('[data-mobile-stage]')&&!target.closest?.('[data-el-id]')))){
+        dispatch({type:'set-selection',ids:[]});
+      }
+    };
+    document.addEventListener('pointerdown',outside,true);
+    document.addEventListener('touchstart',outside,true);
+    return()=>{document.removeEventListener('pointerdown',outside,true);document.removeEventListener('touchstart',outside,true);};
+  },[openSheet,multiSelecting]);
   if (!proj || !canvas) return null;
 
   const openTool = (tool) => {
@@ -183,6 +198,13 @@ function MobileEditor({ onExit, onPreview, onSource, onResize, onBulkCreate }) {
     setWordDraft(null);
     setTray(null);setMultiSelecting(false);
     dispatch({ type: 'set-selection', ids: [] });
+  };
+  const dismissRibbon=event=>{
+    // Suppress a compatibility click on whatever was behind the dismissed panel.
+    if(event.cancelable)event.preventDefault();
+    event.stopPropagation();
+    document.activeElement?.blur?.();
+    setOpenSheet(null);clearSelection();
   };
   const slideIndex = proj.canvases.findIndex(page => page.id === canvas.id);
   const swipeSlide = direction => {
@@ -220,7 +242,7 @@ function MobileEditor({ onExit, onPreview, onSource, onResize, onBulkCreate }) {
       </div>
 
       <div className="mobile-ribbon-dock" hidden={openSheet==='pages'}>
-        {(activeTray&&activeTray!=='adjust'&&!wordDraft)&&!openSheet&&<div className="mobile-ribbon-backdrop" aria-hidden="true" onPointerDown={event=>{event.stopPropagation();setTray(null);}}/>}
+        {(['text','images','icons','elements','shapes','frames','ai','style','bg'].includes(openSheet)||(!openSheet&&(wordDraft||(activeTray&&activeTray!=='adjust'))))&&<div className="mobile-ribbon-backdrop" aria-hidden="true" onPointerDown={dismissRibbon} onTouchStart={dismissRibbon}/>}
         {['text','images','icons','elements','shapes','frames','ai'].includes(openSheet)&&<div className="mobile-ribbon-context">
           {openSheet==='ai' ? <MobileAiTools key={canvas.id} canvas={canvas} selected={primaryEl} onClose={closeSheet}/> :
             ['elements','shapes','frames','icons'].includes(openSheet) ? <MobileElementsLibrary key={canvas.id} tool={openSheet} onChoose={openTool} onClose={closeSheet}/> :
@@ -1244,11 +1266,11 @@ function MobileSelectionTools({ el, activeTool, onTool, allSlides=false, onScope
   return <>
     {el.type!=='text'&&<MobileIconAction label="Duplicate element" icon="duplicate" onClick={()=>dispatch({type:'duplicate-elements',ids:[el.id]})}/>}
     {el.type==='text'?<>
-      {tool('Edit words','words','Edit')}
       <button type="button" className={chip} aria-label="Text style" aria-expanded={activeTool==='styles'} disabled={locked} onClick={()=>onTool('styles')}>Text style</button>
       {onScope&&<SlideScopeChip allSlides={allSlides} onToggle={onScope} disabled={locked||activeProject(state).canvases.length<2||!slideFontRole(el,activeCanvas(state))}/>}
-      <MobileIconAction label="Duplicate element" icon="duplicate" onClick={()=>dispatch({type:'duplicate-elements',ids:[el.id]})}/>
+      {tool('Edit words','words','Edit')}
       {tool('Font: '+el.fontFamily,'font',<span className="mobile-ribbon-font">{el.fontFamily}</span>)}
+      <MobileIconAction label="Duplicate element" icon="duplicate" onClick={()=>dispatch({type:'duplicate-elements',ids:[el.id]})}/>
       <button className={chip+' mobile-ribbon-icon'} aria-label="Font size" title="Font size" aria-expanded={activeTool==='size'} disabled={locked} onClick={()=>onTool('size')}><MobileTextSizeGlyph/></button>
       <button className={chip+' mobile-ribbon-icon mobile-text-colour-tool'} aria-label="Text colour" aria-expanded={activeTool==='colour'} disabled={locked} onClick={()=>onTool('colour')}><MobileTextColourGlyph color={el.color}/></button>
       <button className={chip+' mobile-ribbon-icon'} aria-label="Bold" aria-pressed={isBoldText(el)} disabled={locked||!boldWeightFor(el.fontFamily)} onClick={()=>change(toggleBoldPatch(el))}><b>B</b></button>
