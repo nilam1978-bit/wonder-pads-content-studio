@@ -38,10 +38,11 @@ function MobileImageAdjustments({el,onClose}){
 }
 Object.assign(window,{MobileImageAdjustments});
 
-function MobileToolTray({el,tool,onClose}){
+function MobileToolTray({el,tool,onClose,allSlides=false}){
   const {state,dispatch}=useStore(),canvas=activeCanvas(state),{live,done}=useLiveElementEdit(el.id),host=React.useRef(null);
   const update=patch=>dispatch({type:'update-element',id:el.id,patch});
   const [widthOpen,setWidthOpen]=React.useState(false);
+  if(tool==='styles')return <MobileSelectedTextStyle key={el.id+':'+allSlides} el={el} allSlides={allSlides} onClose={onClose}/>;
   const slider=(label,key,min,max,step=1,value=el[key],make=value=>({[key]:value}),unit='px')=><MobileControlSlider key={label} label={label} unit={unit} value={Number(value)||0} min={min} max={max} step={step} onLive={value=>live(make(value))} onDone={done} onSet={value=>update(make(value))}/>;
   if(['highlight','effects'].includes(tool))return <section className="mobile-ribbon-panel" aria-label={tool==='highlight'?'Highlight controls':'Effects controls'}><TextAppearanceControls key={el.id} el={el} mode={tool} update={update}/></section>;
   if(tool==='font')return <MobileFontLibrary el={el} onClose={onClose}/>;
@@ -51,7 +52,6 @@ function MobileToolTray({el,tool,onClose}){
   if(tool==='size'&&['image','frame'].includes(el.type))return <section className="mobile-ribbon-panel" aria-label="Size controls"><MobileImageSizeTool el={el}/></section>;
   const title=TRAY_LABELS[tool]||tool;
   let content;
-  if(tool==='styles')content=<div style={{overflow:'auto'}}><TextAppearanceControls el={el} mode="looks" update={update}/><p style={{margin:'4px 10px',fontSize:12}}>Font looks</p><MobileStyleChoices el={el} update={update}/></div>;
   if(tool==='format')content=<><div className="mobile-horizontal-weights"><WeightChips el={el} update={update}/></div>{slider('Letter spacing','letterSpacing',-2,30,.5,el.letterSpacing||0)}{slider('Line spacing','lineHeight',.8,2.4,.05,el.lineHeight||1.2,undefined,'×')}</>;
   if(tool==='opacity')content=slider('Opacity','opacity',0,100,1,(el.opacity??1)*100,value=>({opacity:value/100}),'%');
   if(tool==='shape')content=slider(el.type==='icon'?'Icon stroke width':'Stroke width','strokeWidth',el.type==='icon'?.5:0,el.type==='icon'?3:40,el.type==='icon'?.1:.5,el.strokeWidth??1);
@@ -64,6 +64,20 @@ function MobileToolTray({el,tool,onClose}){
   if(tool==='frame')content=<div ref={host} className="mobile-context-frame"><FrameProps el={el} update={update}/></div>;
   if(['replace-icon','replace-artwork'].includes(tool))content=<>{tool==='replace-artwork'&&<button className="mobile-insert-upload" aria-label="Upload replacement" onClick={()=>host.current?.querySelector('input[type=file]')?.click()}><Icon name="upload" size={20}/></button>}<div ref={host} className="mobile-insert-preview">{tool==='replace-icon'?<IconLibraryGrid selected={el.name} accent={el.iconAccent||'none'} onChoose={name=>update({name})}/>:isIllustration(el)||isBrandLogo(el)?<IconsPanel replacement={el} onReplaced={onClose}/>:<ImagesPanel replacement={el} onReplaced={onClose}/>}</div></>;
   return <MobileContextShelf el={el} tool={tool} title={title} onClose={onClose} expand={['styles','replace-icon','replace-artwork'].includes(tool)}>{content}</MobileContextShelf>;
+}
+
+function MobileSelectedTextStyle({el,allSlides,onClose}){
+  const {state,dispatch}=useStore(),canvas=activeCanvas(state),project=activeProject(state);
+  const role=slideFontRole(el,canvas);
+  const update=patch=>dispatch({type:'apply-selected-text-style',projectId:project.id,canvasId:canvas.id,elementId:el.id,allSlides,patch});
+  return <section className="mobile-ribbon-panel" aria-label="Text style controls">
+    <header><strong>Text style</strong><button type="button" className="mobile-ribbon-pin" onClick={onClose}>Done</button></header>
+    <div className="mobile-ribbon-panel-body mobile-selected-text-style">
+      <p role="status">{allSlides&&role?'Matching '+role+' text on all slides':'Selected text on this slide'}</p>
+      <TextAppearanceControls el={el} mode="looks" update={update}/>
+      <h3>Font looks</h3><MobileStyleChoices el={el} update={update}/>
+    </div>
+  </section>;
 }
 
 // Compact, legible glyphs match the size, colour, stroke and corner controls.

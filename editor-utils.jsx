@@ -661,6 +661,33 @@ function reducer(state, action) {
       return next===state ? state : {...next,selection:[]};
     }
 
+    case 'apply-selected-text-style':
+      return activeProjectMutate(project => {
+        if (project.id !== action.projectId || project.activeCanvasId !== action.canvasId) return project;
+        const sourceCanvas = project.canvases.find(canvas => canvas.id === action.canvasId);
+        const source = sourceCanvas?.elements.find(el => el.id === action.elementId);
+        if (!source || source.type !== 'text' || source.locked || source.hidden) return project;
+        const role = slideFontRole(source, sourceCanvas);
+        const allowed = ['fontFamily','fontWeight','italic','underline','lineHeight','letterSpacing','color','textEffect','textEffectColor','textOutlineThickness'];
+        const patch = Object.fromEntries(Object.entries(action.patch || {}).filter(([key]) => allowed.includes(key)));
+        if (!Object.keys(patch).length) return project;
+        const canvases = project.canvases.map(canvas => {
+          let changed = false;
+          const elements = canvas.elements.map(el => {
+            const target = canvas.id === sourceCanvas.id && el.id === source.id;
+            const matching = action.allSlides && role && slideFontRole(el, canvas) === role;
+            if ((!target && !matching) || el.type !== 'text' || el.locked || el.hidden) return el;
+            if (Object.entries(patch).every(([key,value]) => el[key] === value)) return el;
+            changed = true;
+            const next = {...el,...patch};
+            if (patch.fontFamily) { next.fontWeight = nearestWeight(next.fontFamily, next.fontWeight); delete next.brandFontBase; }
+            return {...next,h:textLayout(next).height};
+          });
+          return changed ? {...canvas,elements} : canvas;
+        });
+        return canvases.some((canvas,index) => canvas !== project.canvases[index]) ? {...project,canvases} : project;
+      });
+
     case 'set-slide-text-font':
       return mutateScopedSlides(canvas => applySlideFonts(canvas, action.fonts));
 
