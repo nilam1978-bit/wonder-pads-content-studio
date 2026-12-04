@@ -201,6 +201,8 @@ function MobileEditor({ onExit, onPreview, onSource, onResize, onBulkCreate }) {
         onPages={() => openSheet==='pages' ? closeSheet() : openTool('pages')}
         onBack={onExit}
         onDownload={() => onPreview ? onPreview() : openTool('download')}
+        layersOpen={openSheet==='layers'}
+        onLayers={() => openTool('layers')}
         onActions={() => openTool('more')}
         onUndo={() => dispatch({ type: 'undo' })}
         onRedo={() => dispatch({ type: 'redo' })}
@@ -254,7 +256,6 @@ function MobileEditor({ onExit, onPreview, onSource, onResize, onBulkCreate }) {
 
       <BottomSheet open={openSheet === 'more'} onClose={closeSheet} title="Design actions" height="auto">
         <SheetAction icon="sparkle" label="AI" onClick={() => openTool('ai')} />
-        <SheetAction icon="layer" label="Layers" onClick={() => openTool('layers')} />
         {onSource && <SheetAction icon="text" label="Source text" onClick={() => { closeSheet(); onSource(); }} />}
         <SheetAction icon="text" label="Rename design" onClick={() => setOpenSheet('rename')} />
         <SheetAction icon="fit" label="Fit to screen" onClick={() => { setFitRequest(value => value + 1); closeSheet(); }} />
@@ -295,7 +296,7 @@ function MobileEditor({ onExit, onPreview, onSource, onResize, onBulkCreate }) {
   );
 }
 
-function MobileEditorTopBar({ slideIndex, slideCount, pagesOpen, onPages, onBack, onDownload, onUndo, onRedo, canUndo, canRedo, onActions }) {
+function MobileEditorTopBar({ slideIndex, slideCount, pagesOpen, onPages, onBack, onDownload, layersOpen, onLayers, onUndo, onRedo, canUndo, canRedo, onActions }) {
   return <header className="safe-top studio-editor-header">
     <button type="button" className="icon-btn" aria-label="Back to studio" onClick={onBack}><Icon name="arrow_left" size={19}/></button>
     <button type="button" className="studio-page-count" aria-label={`Slides, ${slideIndex+1} of ${slideCount}`}
@@ -307,6 +308,8 @@ function MobileEditorTopBar({ slideIndex, slideCount, pagesOpen, onPages, onBack
       <button type="button" className="icon-btn" aria-label="Redo" disabled={!canRedo} onClick={onRedo}><Icon name="redo" size={17}/></button>
     </div>
     <button type="button" className="icon-btn studio-preview-action" aria-label="Preview and download" onClick={onDownload}><Icon name="eye" size={19}/></button>
+    <button type="button" className="icon-btn studio-layers-action" aria-label="Layers" title="Layers"
+      aria-expanded={layersOpen} onClick={onLayers}><Icon name="layer" size={19}/></button>
     <button type="button" className="icon-btn" aria-label="Design actions" onClick={onActions}><Icon name="more" size={19}/></button>
   </header>;
 }
