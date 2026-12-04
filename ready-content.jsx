@@ -148,7 +148,68 @@ function canvasSlideText(canvases){
     .filter(e=>e.type==='text'&&!e.hidden&&!e.fromBrand&&!e.brandSlot&&!e.engagementAction&&e.__role!=='swipe')
     .slice().sort((a,b)=>a.y-b.y||a.x-b.x).map(e=>e.text).filter(Boolean).join('\n\n')).join('\n\n---\n\n');
 }
+const WEBSITE_QA_SECTION = 'qa-website';
+// Match the original titles and opening headings from the Pad Guide import.
+// The upload key retains them even when the owner edits the post in the Library.
+const WEBSITE_QA_OPENINGS = new Map([
+  ["Which side of my Wonder Pad faces my body?"],
+  ["Do I need to wash my pads before using them?"],
+  ["How do I wear my cloth pad?"],
+  ["How often should I change my cloth pad?"],
+  ["How do I know when my pad is full?"],
+  ["Can I wear cloth pads outside the house?"],
+  ["Can I wear my Wonder Pads overnight?"],
+  ["How many cloth pads do I actually need?"],
+  ["Are cloth pads suitable for teenagers or someone experiencing their first period?", "Are cloth pads suitable for teenagers and first periods?"],
+  ["How do I wash my Wonder Pads?"],
+  ["Can I wash my cloth pads with my regular laundry?"],
+  ["What should I avoid when washing my pads?"],
+  ["Will my cloth pads stain?"],
+  ["How should I store my clean pads?"],
+  ["Why are my pads taking longer to dry?"],
+  ["What if my pads develop an unpleasant smell?"],
+  ["Do cloth pads need to be disinfected after every use?"],
+  ["Do I have to soak my pads immediately after use?"],
+  ["I forgot to wash my pads for a few days — are they still okay to use?", "I forgot to wash my pads for a few days. Still okay to use?"],
+  ["Why does my cloth pad keep shifting?"],
+  ["Why am I leaking even though my pad isn't full?"],
+  ["What's the difference between broad wings and tab wings?"],
+  ["What is asymmetric coverage, and when would I need it?"],
+  ["How do I choose between moderate and heavy absorbency?"],
+  ["Can I use the same pad with different underwear?"],
+  ["Can I use cloth pads for very heavy or unpredictable periods?"],
+  ["Printed cotton: what about the dyes?"],
+  ["Can the absorbency of my pads change over time?"],
+  ["When should I replace my cloth pads?"],
+  ["My pad has reached the end of its life — how do I dispose of it responsibly?", "My pad has reached the end of its life. How do I dispose of it?"],
+  ["What are the disadvantages of cloth pads?"],
+  ["Can I customise my next Wonder Pads order?"],
+  ["What makes Wonder Pads different from ready-made cloth pads?"],
+  ["What are cloth pads made of?"],
+  ["How does ordering work?"],
+  ["Do I need to create an account?"],
+  ["How long does it take to make my order?"],
+].map(([title, heading = title]) => [normalizeLongDashes(title), normalizeLongDashes(heading)]));
+
+function isWebsiteQaUpload(post) {
+  if (post.packId !== 'user-uploads' || post.layout !== 'uploaded-carousel') return false;
+  let {title, slides} = post;
+  if (post.uploadKey) {
+    try {
+      const [kind, originalTitle, originalSlides] = JSON.parse(post.uploadKey);
+      if (kind !== 'carousel') return false;
+      title = originalTitle;
+      slides = originalSlides;
+    } catch {
+      return false;
+    }
+  }
+  const heading = WEBSITE_QA_OPENINGS.get(normalizeLongDashes(title));
+  return heading !== undefined && heading === normalizeLongDashes(slides?.[0]?.title);
+}
+
 const READY_CONTENT_SECTIONS=[
+  {id:WEBSITE_QA_SECTION,name:'Q&A website'},
   {id:'quotes',name:'Ready-to-post quotes'},{id:'uploads',name:'My uploads'},{id:'priority',name:'New & priority'},{id:'all',name:'All content'},
   {id:'orders',name:'Custom orders & new homes'},{id:'posters',name:'Question posters'},{id:'events',name:'Events & pop-ups'},
   {id:'start',name:'Start here'},{id:'fit',name:'Find your fit'},
@@ -163,11 +224,14 @@ function readyContentStatus(post){
 function filterReadyLibrary(posts,{section='all',format='',status='',search=''}={}){
   const query=search.trim().toLowerCase();
   return posts.filter(p=>(section==='archive'?!!p.archived:!p.archived)&&
-    (['all','archive'].includes(section)||section==='priority'&&p.priority!=null||p.librarySection===section)&&
+    (['all','archive'].includes(section)||section==='priority'&&p.priority!=null||p.librarySection===section||section===WEBSITE_QA_SECTION&&isWebsiteQaUpload(p))&&
     (!format||p.format===format)&&(!status||readyContentStatus(p)===status)&&
-    (!query||[p.title,p.sourceText,p.caption,...(p.slides||[]).flatMap(s=>[s.title,s.body])].join(' ').toLowerCase().includes(query)));
+    (!query||[p.title,p.sourceText,p.caption,readySectionName(p),...(p.slides||[]).flatMap(s=>[s.title,s.body])].join(' ').toLowerCase().includes(query)));
 }
-function readySectionName(post){return READY_CONTENT_SECTIONS.find(s=>s.id===post.librarySection)?.name||'About Wonder Pads';}
+function readySectionName(post){
+  const section = isWebsiteQaUpload(post) ? WEBSITE_QA_SECTION : post.librarySection;
+  return READY_CONTENT_SECTIONS.find(s=>s.id===section)?.name||'About Wonder Pads';
+}
 function QuotePostPreview({post,size,pair,brand}){
   const [ready,setReady]=React.useState(false);
   React.useEffect(()=>{let live=true;loadCarouselFonts().then(()=>{if(live)setReady(true);});return()=>{live=false;};},[]);
@@ -268,3 +332,4 @@ function ReadyContentPlan(){
     </div></main>
   </div>;
 }
+
