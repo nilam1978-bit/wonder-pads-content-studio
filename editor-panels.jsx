@@ -397,6 +397,7 @@ function TextPanel() {
   const { state, dispatch } = useStore();
   const addText = (patch) => {
     const canvas = activeCanvas(state);
+    if(patch.textStyle==='eyebrow'){dispatch({type:'add-element',element:newEyebrowText(canvas)});return;}
     const el = newElement('text', {
       x: canvas.w / 2 - 300, y: canvas.h / 2 - 60,
       w: 600, h: 120,
@@ -406,6 +407,7 @@ function TextPanel() {
   };
 
   const presets = [
+    { ...SLIDE_TEXT_STYLES.eyebrow, label:'Add eyebrow text', textStyle:'eyebrow', text:'Eyebrow text' },
     { ...SLIDE_TEXT_STYLES.h1, label: 'Add a heading', textStyle:'h1', text: 'Heading' },
     { ...SLIDE_TEXT_STYLES.h2, label: 'Add a subheading', textStyle:'h2', text: 'Subheading' },
     { ...SLIDE_TEXT_STYLES.body, label: 'Add body text', textStyle:'body', text: 'A little body text goes here' },

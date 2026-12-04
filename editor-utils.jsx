@@ -277,12 +277,22 @@ function reflowBrandBackground(canvas, W, H, brand) {
 }
 
 const SLIDE_TEXT_STYLES = {
+  eyebrow:{label:'Eyebrow',fontFamily:'Montserrat',fontSize:28,fontWeight:600,lineHeight:1.2,letterSpacing:2,align:'left'},
   label:{label:'Label',fontFamily:'Montserrat',fontSize:30,fontWeight:500,lineHeight:1.3},
   h1:{label:'H1 · Cover title',fontFamily:'Cormorant Garamond',fontSize:96,fontWeight:600,lineHeight:1.1},
   h2:{label:'H2 · Slide heading',fontFamily:'Cormorant Garamond',fontSize:76,fontWeight:600,lineHeight:1.15},
   body:{label:'Body',fontFamily:'Montserrat',fontSize:46,fontWeight:400,lineHeight:1.4},
   handle:{label:'Contact details',fontFamily:'Montserrat',fontSize:32,fontWeight:500,lineHeight:1.3},
 };
+function newEyebrowText(canvas) {
+  const scale=Math.min(canvas.w,canvas.h)/1080;
+  const colour=canvas.elements.find(el=>el.type==='text'&&!el.fromBrand&&!el.hidden)?.color
+    || (canvas.bg?.type==='color'&&typeof textContrastColor==='function'?textContrastColor(canvas.bg.value):'#361929');
+  const el=newElement('text',{...SLIDE_TEXT_STYLES.eyebrow,text:'Eyebrow text',textStyle:'eyebrow',__role:'eyebrow',
+    x:86*scale,y:canvas.h*.06,w:canvas.w*.62,fontSize:28*scale,letterSpacing:2*scale,color:colour,locked:false});
+  delete el.label;el.h=textLayout(el).height;
+  return el;
+}
 function ctaEngagementElements(canvas,color='#2A1F2A') {
   const scale=Math.min(canvas.w,canvas.h)/1080;
   const ink=String(color).replace(/[^#a-zA-Z0-9(),.% -]/g,'');
@@ -355,6 +365,7 @@ function slideTextRole(el,canvas) {
 function slideFontRole(el, canvas) {
   if (el.type !== 'text' || el.fromBrand || el.hidden) return null;
   const role = slideTextRole(el, canvas);
+  if (role === 'eyebrow') return 'eyebrow';
   if (['h1', 'h2'].includes(role) || ['heading', 'sub'].includes(el.__role)) return 'heading';
   return role === 'body' ? 'body' : null;
 }
@@ -1548,6 +1559,6 @@ function parseEditableProjectFile(text) {
   return state;
 }
 
-Object.assign(window, { uid, clamp, now, SIZE_PRESETS, defaultCanvas, newElement, framePhotoContext, photoCutoutContext, photoCutoutPatch, isSquareFrame, photoCropContext, photoCropRect, photoImageStyle, photoFilterStyle, photoSizePatch, newProject, newBlankProject, defaultBrand, defaultCarousel, reducer, initialState, computeSnapGuides, brandBackgroundElements, reflowBrandBackground, SLIDE_TEXT_STYLES, slideTextRole, styleSlideText, cleanSlideSwipe, starterBackgroundElements, StoreCtx, useStore, StoreProvider, activeProject, activeCanvas, useMediaQuery, useIsMobile, alignElementsToPage, exportEditableProjectFile, parseEditableProjectFile, STORAGE_KEY });
+Object.assign(window, { uid, clamp, now, SIZE_PRESETS, defaultCanvas, newElement, framePhotoContext, photoCutoutContext, photoCutoutPatch, isSquareFrame, photoCropContext, photoCropRect, photoImageStyle, photoFilterStyle, photoSizePatch, newProject, newBlankProject, defaultBrand, defaultCarousel, reducer, initialState, computeSnapGuides, brandBackgroundElements, reflowBrandBackground, SLIDE_TEXT_STYLES, newEyebrowText, slideTextRole, styleSlideText, cleanSlideSwipe, starterBackgroundElements, StoreCtx, useStore, StoreProvider, activeProject, activeCanvas, useMediaQuery, useIsMobile, alignElementsToPage, exportEditableProjectFile, parseEditableProjectFile, STORAGE_KEY });
 
 

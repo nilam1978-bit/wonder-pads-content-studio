@@ -173,7 +173,7 @@ function MobileEditor({ onExit, onPreview, onSource, onResize, onBulkCreate }) {
       if(target.closest?.('.mobile-ribbon,.mobile-ribbon-panel,.mobile-elements-library,.compact-word-editor,dialog,.sheet-back,.mobile-ribbon-backdrop'))return;
       setTray(null);setWordDraft(null);
       if(['text','images','icons','elements','shapes','frames','ai','style','bg'].includes(openSheet))setOpenSheet(null);
-      if(!multiSelecting && (target.closest?.('.mobile-ribbon-dock') || (target.closest?.('[data-mobile-stage]')&&!target.closest?.('[data-el-id]')))){
+      if(!multiSelecting && (target.closest?.('.mobile-ribbon-dock') || (target.closest?.('[data-mobile-stage]')&&!target.closest?.('[data-el-id],[data-mobile-element-control]')))){
         dispatch({type:'set-selection',ids:[]});
       }
     };
@@ -776,7 +776,7 @@ function MobileCanvasArea({ fitRequest, onSwipe, onEditWords, editingId: editing
             overflow: 'hidden',
           }}>
           {canvas.elements.map(el => (
-            <div key={el.id}
+            <div key={el.id} data-mobile-element-control={el.id}
               onPointerDownCapture={e=>{if(multiSelecting){e.stopPropagation();e.preventDefault();multiTap.current={id:el.id,pointer:e.pointerId,x:e.clientX,y:e.clientY};}}}
               onPointerUpCapture={e=>{if(multiSelecting){e.stopPropagation();const tap=multiTap.current;multiTap.current=null;if(tap?.pointer===e.pointerId&&tap.id===el.id&&!gestureRef.current&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<8)onToggleSelection(el.id);}}}
               onPointerCancelCapture={()=>{multiTap.current=null;}}
@@ -832,7 +832,7 @@ function MobileCanvasArea({ fitRequest, onSwipe, onEditWords, editingId: editing
         )}
       </div>
 
-      {handlePosition && <div className="mobile-transform-handles" role="group" aria-label="Canvas transform handles" style={handlePosition}>
+      {handlePosition && <div data-mobile-element-control={primary.id} className="mobile-transform-handles" role="group" aria-label="Canvas transform handles" style={handlePosition}>
         <MobileTransformHandle icon="rotate_element" label="Drag to rotate" onDrag={e => startRotate(e, primary.id)} />
         <MobileTransformHandle icon="move_element" label="Drag to move" onDrag={e => startElementDrag(e, primary.id)} />
       </div>}
@@ -892,7 +892,7 @@ function MobileSelectionOverlay({ el, scale, onResize, onMove }) {
     ] : []),
   ];
   return (
-    <div style={style}>
+    <div data-mobile-element-control={el.id} style={style}>
       <div style={{ position: 'absolute', inset: 0, outline: '2px solid var(--pink-500)' }} />
       {onMove && (bw < 56 || bh < 56) && (
         <div aria-hidden="true" style={{
@@ -1172,7 +1172,7 @@ function MobileSlideBackground({ canvas, project, onClose }) {
 
 function MobileTextPresets(){
   const {state,dispatch}=useStore(),canvas=activeCanvas(state);
-  return <div style={{display:'grid',gap:6}}>{[['h1','heading','Heading'],['h2','sub','Subheading'],['body','body','Body text']].map(([style,role,label])=><button key={style} className="btn btn-tonal" style={{minHeight:44,padding:'10px 12px',textAlign:'left',justifyContent:'flex-start',fontSize:style==='h1'?23:style==='h2'?19:15}} onClick={()=>dispatch({type:'add-element',element:newElement('text',{...SLIDE_TEXT_STYLES[style],text:label,textStyle:style,__role:role,x:86,y:canvas.h*.35,w:canvas.w-172})})}>{label}</button>)}</div>;
+  return <div style={{display:'grid',gap:6}}>{[['eyebrow','eyebrow','Eyebrow'],['h1','heading','Heading'],['h2','sub','Subheading'],['body','body','Body text']].map(([style,role,label])=><button key={style} className="btn btn-tonal" style={{minHeight:44,padding:'10px 12px',textAlign:'left',justifyContent:'flex-start',fontSize:style==='h1'?23:style==='h2'?19:15}} onClick={()=>dispatch({type:'add-element',element:style==='eyebrow'?newEyebrowText(canvas):newElement('text',{...SLIDE_TEXT_STYLES[style],text:label,textStyle:style,__role:role,x:86,y:canvas.h*.35,w:canvas.w-172})})}>{label}</button>)}</div>;
 }
 
 function MobileAiTools({canvas,selected,onClose}){
