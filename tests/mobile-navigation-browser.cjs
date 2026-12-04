@@ -55,7 +55,7 @@ async function main(){
   await page.getByRole('button',{name:'Undo',exact:true}).click();await choose('qa-text');
   await page.getByRole('button',{name:'Highlight words',exact:true}).click();
   assert.equal((await page.getByRole('button',{name:/^Highlight colour /}).first().boundingBox()).width,18);
-  await page.getByRole('button',{name:'Text styles',exact:true}).click();
+  await page.getByRole('button',{name:'Text style',exact:true}).click();
   assert.equal((await page.getByRole('button',{name:'Cream box',exact:true}).boundingBox()).height,58);
   await page.screenshot({path:path.join(output,'compact-text-looks.png')});
   await page.getByRole('button',{name:'Done selecting',exact:true}).click();

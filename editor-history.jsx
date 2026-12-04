@@ -441,7 +441,7 @@ function LibraryPane({ entries, loaded, part, setPart, format, setFormat, search
               style={{
                 width: '100%', boxSizing: 'border-box', padding: '8px 12px 8px 30px',
                 background: 'var(--pink-50)', border: '1px solid transparent',
-                borderRadius: 10, fontSize: 12, color: 'var(--ink)', fontFamily: 'inherit', outline: 'none',
+                borderRadius: 10, fontSize: 16, color: 'var(--ink)', fontFamily: 'inherit', outline: 'none',
               }}
               onFocus={e => e.currentTarget.style.borderColor = 'var(--pink-300)'}
               onBlur={e => e.currentTarget.style.borderColor = 'transparent'} />

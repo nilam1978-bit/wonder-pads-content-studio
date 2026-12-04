@@ -117,6 +117,7 @@ function MobileEditor({ onExit, onPreview, onSource, onResize, onBulkCreate }) {
   const [multiSelecting,setMultiSelecting]=meS(false);
   // The active tool opens above the ribbon without changing the canvas layout.
   const [tray, setTray] = meS(null);
+  const [textStyleAllSlides,setTextStyleAllSlides]=meS(false);
   const [fitRequest,setFitRequest]=meS(0);
   // Edit words in the compact popover above the existing ribbon.
   const [wordDraft,setWordDraft]=meS(null);
@@ -139,7 +140,7 @@ function MobileEditor({ onExit, onPreview, onSource, onResize, onBulkCreate }) {
 
   // A tool belongs to the item it was opened for.
   meE(() => {
-    setTray(null);
+    setTray(null);setTextStyleAllSlides(false);
     if(['text','images','icons','elements','shapes','frames'].includes(openSheet))setOpenSheet(null);
   }, [canvas?.id, primaryEl?.id]);
   meE(()=>{setWordDraft(d=>d&&(d.canvasId!==canvas?.id||d.id!==primaryEl?.id||primaryEl?.locked||primaryEl?.hidden)?null:d);},[canvas?.id,primaryEl?.id,primaryEl?.locked,primaryEl?.hidden]);
@@ -233,7 +234,7 @@ function MobileEditor({ onExit, onPreview, onSource, onResize, onBulkCreate }) {
             {wordDraft?.id===primaryEl.id&&primaryEl.type==='text'&&!primaryEl.locked&&<CompactTextEditor key={canvas.id+primaryEl.id} el={primaryEl} onDone={closeWords}/>}
             {activeTray==='adjust'&&!openSheet&&!wordDraft?<MobileImageAdjustments key={canvas.id+primaryEl.id} el={primaryEl} onClose={()=>setTray(null)}/>:<>
             {activeTray && !openSheet && !wordDraft && (
-              <MobileToolTray key={primaryEl.id + activeTray} el={primaryEl} tool={activeTray} onClose={() => setTray(null)} />
+              <MobileToolTray key={primaryEl.id + activeTray} el={primaryEl} tool={activeTray} allSlides={textStyleAllSlides} onClose={() => setTray(null)} />
             )}
             <MobileRibbon key={primaryEl.type} label="Selected element tools"
               end={<div className="mobile-ribbon-fixed-actions" role="group" aria-label="Selected element actions">
@@ -241,7 +242,7 @@ function MobileEditor({ onExit, onPreview, onSource, onResize, onBulkCreate }) {
                 <MobileIconAction label="Delete element" icon="trash" onClick={()=>dispatch({type:'delete-elements',ids:[primaryEl.id]})}/>
                 <button className="mobile-ribbon-pin mobile-ribbon-done" aria-label="Done selecting" title="Done" onClick={clearSelection}><Icon name="check" size={22}/></button>
               </div>}>
-              <MobileSelectionTools el={primaryEl} activeTool={activeTray}
+              <MobileSelectionTools el={primaryEl} activeTool={activeTray} allSlides={textStyleAllSlides} onScope={()=>setTextStyleAllSlides(value=>!value)}
                 onTool={tool => tool === 'words' ? beginEdit(primaryEl.id) : pickTool(tool)} />
             </MobileRibbon>
             </>}
@@ -251,7 +252,7 @@ function MobileEditor({ onExit, onPreview, onSource, onResize, onBulkCreate }) {
       </div>
 
       <BottomSheet open={openSheet === 'brand'} onClose={closeSheet} title="Brand">
-        <BrandPanel key={canvas.id} showHeading={false} />
+        <BrandPanel key={canvas.id} showHeading={false} /><section className="mobile-brand-typography" aria-label="Typography"><h3>Typography</h3><MobileSlideTextFonts/></section>
       </BottomSheet>
 
       <BottomSheet open={openSheet === 'more'} onClose={closeSheet} title="Design actions" height="auto">
@@ -932,13 +933,6 @@ function MobileInsertLibrary({tool,onClose}){
   const title={text:'Text',images:'Images',icons:'Illustrations',shapes:'Shapes',frames:'Frames'}[tool];
   const content=tool==='text'?<MobileTextPresets/>:tool==='images'?<ImagesPanel/>:tool==='icons'?<IconsPanel/>:tool==='shapes'?<ShapesPanel/>:<FramesPanel/>;
   const items=<div ref={host} className={open&&tool!=='text'?'mobile-insert-full':'mobile-insert-preview'} data-tool={tool}>{content}</div>;
-  if(tool==='text')return <>
-    <MobileLibraryStrip title={title} onClose={onClose}>
-      <button type="button" className="mobile-ribbon-tool" aria-expanded={open} onClick={()=>setOpen(value=>!value)}>Text style</button>
-      {items}
-    </MobileLibraryStrip>
-    {open && <MobileLibraryDrawer title="Text style" onDismiss={onClose} onClose={()=>setOpen(false)}><MobileSlideTextFonts/></MobileLibraryDrawer>}
-  </>;
   return open?<MobileLibraryDrawer title={title+' library'} onDismiss={onClose} onClose={()=>setOpen(false)}>{items}</MobileLibraryDrawer>:<MobileLibraryStrip title={title} onExpand={['images','icons'].includes(tool)?()=>setOpen(true):undefined} onClose={onClose}>{['images','icons'].includes(tool)&&<button className="mobile-insert-upload" onClick={()=>host.current?.querySelector('input[type=file]')?.click()} aria-label={'Upload '+title.toLowerCase()}><Icon name="upload" size={22}/><span>Upload</span></button>}{items}</MobileLibraryStrip>;
 }
 
@@ -952,10 +946,29 @@ function MobileImageSizeTool({el}){
 }
 
 function MobileLibraryDrawer({title,onClose,onDismiss=onClose,children}){
-  const viewport=()=>{const height=window.visualViewport?.height||window.innerHeight,top=window.visualViewport?.offsetTop||0,width=window.visualViewport?.width||window.innerWidth,left=window.visualViewport?.offsetLeft||0;const anchor=(document.querySelector('.mobile-ribbon-context')||document.querySelector('.mobile-ribbon-dock'))?.getBoundingClientRect().top??top+height;return {height,top,width,left,anchor:Math.max(top+8,anchor-6),panelWidth:Math.min(576,width-(width<640?16:0))};};
-  const ref=meR(null),id=React.useId(),[view,setView]=meS(viewport);
-  meE(()=>{const resize=()=>setView(viewport());window.visualViewport?.addEventListener('resize',resize);window.visualViewport?.addEventListener('scroll',resize);window.addEventListener('resize',resize);const dialog=ref.current;dialog.showModal();return()=>{window.visualViewport?.removeEventListener('resize',resize);window.visualViewport?.removeEventListener('scroll',resize);window.removeEventListener('resize',resize);dialog.close();};},[]);
-  return <dialog ref={ref} aria-labelledby={id} className="mobile-library-drawer" onPointerDown={e=>{if(e.target!==e.currentTarget)return;const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onDismiss();}} style={{top:view.anchor,transform:'translateY(-100%)',bottom:'auto',left:view.left+(view.width-view.panelWidth)/2,right:'auto',width:view.panelWidth,height:'auto',maxHeight:Math.min(view.height*.56,view.anchor-view.top-8)}} onCancel={e=>{e.preventDefault();onClose();}}><header><h2 id={id}>{title}</h2><button className="mobile-ribbon-pin" aria-label={'Collapse '+title} onClick={onClose}><Icon name="chevron_dn" size={20}/></button></header><div className="mobile-library-drawer-body">{children}</div></dialog>;
+  const ref=meR(null),id=React.useId();
+  const viewport=()=>{
+    const vv=window.visualViewport,height=vv?.height||window.innerHeight,top=vv?.offsetTop||0,width=vv?.width||window.innerWidth,left=vv?.offsetLeft||0;
+    const field=document.activeElement;
+    const typing=!!field?.matches('textarea,input:not([type]),input[type="text"],input[type="search"],input[type="number"],[contenteditable="true"]');
+    const keyboard=typing&&!!ref.current?.contains(field)&&window.innerHeight-height>100;
+    const ribbon=(document.querySelector('.mobile-ribbon-context')||document.querySelector('.mobile-ribbon-dock'))?.getBoundingClientRect().top??top+height;
+    // Typing gets the space above the keyboard, independent of the moving canvas/ribbon.
+    const anchor=keyboard?top+height-8:Math.min(top+height-8,Math.max(top+Math.min(100,height-16),ribbon-6));
+    return {height,top,left,anchor,keyboard,panelWidth:Math.min(576,width-(width<640?16:0)),panelLeft:left+(width-Math.min(576,width-(width<640?16:0)))/2,maxHeight:keyboard?Math.max(0,height-16):Math.max(0,Math.min(height*.56,anchor-top-8))};
+  };
+  const [view,setView]=meS(viewport);
+  meE(()=>{
+    let frame;
+    const resize=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>setView(previous=>{const next=viewport();return Object.keys(next).every(key=>next[key]===previous[key])?previous:next;}));};
+    const dialog=ref.current;dialog.showModal();resize();
+    window.visualViewport?.addEventListener('resize',resize);window.visualViewport?.addEventListener('scroll',resize);window.addEventListener('resize',resize);
+    document.addEventListener('focusin',resize);document.addEventListener('focusout',resize);
+    const observer=typeof ResizeObserver==='function'?new ResizeObserver(resize):null;
+    for(const node of [document.getElementById('root'),document.querySelector('.mobile-ribbon-context')])if(node)observer?.observe(node);
+    return()=>{cancelAnimationFrame(frame);observer?.disconnect();window.visualViewport?.removeEventListener('resize',resize);window.visualViewport?.removeEventListener('scroll',resize);window.removeEventListener('resize',resize);document.removeEventListener('focusin',resize);document.removeEventListener('focusout',resize);dialog.close();};
+  },[]);
+  return <dialog ref={ref} aria-labelledby={id} className="mobile-library-drawer" data-keyboard-open={view.keyboard} onPointerDown={e=>{if(e.target!==e.currentTarget)return;const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onDismiss();}} style={{top:view.anchor,transform:'translateY(-100%)',bottom:'auto',left:view.panelLeft,right:'auto',width:view.panelWidth,height:view.keyboard?view.maxHeight:'auto',maxHeight:view.maxHeight}} onCancel={e=>{e.preventDefault();onClose();}}><header><h2 id={id}>{title}</h2><button className="mobile-ribbon-pin" aria-label={'Collapse '+title} onClick={onClose}><Icon name="chevron_dn" size={20}/></button></header><div className="mobile-library-drawer-body">{children}</div></dialog>;
 }
 
 function MobileLibraryStrip({title,onExpand,onClose,children,extra}){
@@ -968,7 +981,7 @@ function MobileFontLibrary({el,onClose,onPick}){
   const pick=async family=>{if(onPick){try{await onPick(family);}catch(e){if(latest.current)setError('Could not load this font. Try again.');}return;}const request=++seq.current;setError('');try{const patch=await fontChangePatch(el,family),current=latest.current;if(request!==seq.current||!current)return;const live=activeCanvas(current.state)?.elements.find(e=>e.id===el.id);if(!live||live.locked)return;dispatch({type:'update-element',id:el.id,patch:{...patch,fontWeight:nearestWeight(family,live.fontWeight)}});}catch(e){if(latest.current&&request===seq.current)setError('Could not load this font. Try again.');}};
   const choices=ALL_FONT_OPTIONS.filter(f=>(category==='all'||f.kind===category)&&(f.family+' '+f.label).toLowerCase().includes(search.toLowerCase()));
   const button=f=><button key={f.family} className="mobile-font-choice" aria-label={'Use font '+f.family} aria-pressed={el.fontFamily===f.family} disabled={el.locked} style={{fontFamily:'"'+f.family+'", sans-serif'}} onClick={()=>pick(f.family)}>{f.label}</button>;
-  return <><MobileLibraryStrip title="Font" onExpand={()=>setOpen(true)} onClose={onClose}>{ALL_FONT_OPTIONS.map(button)}</MobileLibraryStrip>{open&&<MobileLibraryDrawer title="Font library" onDismiss={onClose} onClose={()=>setOpen(false)}><div className="mobile-library-search"><input className="text-input" aria-label="Search fonts" placeholder="Search fonts" value={search} onChange={e=>setSearch(e.target.value)}/><select className="pk-select" aria-label="Font category" value={category} onChange={e=>setCategory(e.target.value)}><option value="all">All fonts</option>{FONT_GROUPS.map(g=><option key={g.kind} value={g.kind}>{g.label}</option>)}</select></div><div className="mobile-font-library-grid">{choices.map(button)}</div>{!choices.length&&<p>No matching fonts.</p>}{error&&<p role="alert">{error}</p>}</MobileLibraryDrawer>}</>;
+  return <><MobileLibraryStrip title="Font" onExpand={()=>setOpen(true)} onClose={onClose}>{ALL_FONT_OPTIONS.map(button)}</MobileLibraryStrip>{open&&<MobileLibraryDrawer title="Font library" onDismiss={onClose} onClose={()=>setOpen(false)}><div className="mobile-library-search"><input type="search" className="text-input" aria-label="Search fonts" placeholder="Search fonts" value={search} onChange={e=>setSearch(e.target.value)}/><select className="pk-select" aria-label="Font category" value={category} onChange={e=>setCategory(e.target.value)}><option value="all">All fonts</option>{FONT_GROUPS.map(g=><option key={g.kind} value={g.kind}>{g.label}</option>)}</select></div><div className="mobile-font-library-grid">{choices.map(button)}</div>{!choices.length&&<p>No matching fonts.</p>}{error&&<p role="alert">{error}</p>}</MobileLibraryDrawer>}</>;
 }
 
 function MobileColourLibrary({el,onClose,onPick,field='color',title='Colour'}){
@@ -1220,8 +1233,8 @@ function MobileIconAction({ label, icon, onClick, disabled, pressed, iconStyle }
   </button>;
 }
 
-function MobileSelectionTools({ el, activeTool, onTool }) {
-  const {dispatch}=useStore();
+function MobileSelectionTools({ el, activeTool, onTool, allSlides=false, onScope }) {
+  const {state,dispatch}=useStore();
   const locked = !!el.locked;
   const change=patch=>{if(!locked&&patch)dispatch({type:'update-element',id:el.id,patch});};
   const chip = 'mobile-ribbon-tool';
@@ -1229,9 +1242,12 @@ function MobileSelectionTools({ el, activeTool, onTool }) {
   const tool=(label,key,content=label)=><button className={chip} aria-label={label} aria-expanded={key === 'words' ? undefined : activeTool===key} disabled={locked&&key!=='position'} onClick={()=>onTool(key)}>{toolIcons[key]&&<Icon name={toolIcons[key]} size={17}/>}{(key==='font'||key==='size'||!toolIcons[key])&&<span>{content}</span>}{key==='font'&&<Icon name="chevron_d" size={13}/>}</button>;
   const update = patch => dispatch({ type: 'update-element', id: el.id, patch });
   return <>
-    <MobileIconAction label="Duplicate element" icon="duplicate" onClick={()=>dispatch({type:'duplicate-elements',ids:[el.id]})}/>
+    {el.type!=='text'&&<MobileIconAction label="Duplicate element" icon="duplicate" onClick={()=>dispatch({type:'duplicate-elements',ids:[el.id]})}/>}
     {el.type==='text'?<>
       {tool('Edit words','words','Edit')}
+      <button type="button" className={chip} aria-label="Text style" aria-expanded={activeTool==='styles'} disabled={locked} onClick={()=>onTool('styles')}>Text style</button>
+      {onScope&&<SlideScopeChip allSlides={allSlides} onToggle={onScope} disabled={locked||activeProject(state).canvases.length<2||!slideFontRole(el,activeCanvas(state))}/>}
+      <MobileIconAction label="Duplicate element" icon="duplicate" onClick={()=>dispatch({type:'duplicate-elements',ids:[el.id]})}/>
       {tool('Font: '+el.fontFamily,'font',<span className="mobile-ribbon-font">{el.fontFamily}</span>)}
       <button className={chip+' mobile-ribbon-icon'} aria-label="Font size" title="Font size" aria-expanded={activeTool==='size'} disabled={locked} onClick={()=>onTool('size')}><MobileTextSizeGlyph/></button>
       <button className={chip+' mobile-ribbon-icon mobile-text-colour-tool'} aria-label="Text colour" aria-expanded={activeTool==='colour'} disabled={locked} onClick={()=>onTool('colour')}><MobileTextColourGlyph color={el.color}/></button>
@@ -1241,7 +1257,6 @@ function MobileSelectionTools({ el, activeTool, onTool }) {
       <button className={chip+' mobile-ribbon-icon'} aria-label={'Alignment: '+el.align} disabled={locked} onClick={()=>change({align:el.align==='left'?'center':el.align==='center'?'right':'left'})}><Icon name={el.align==='center'?'align_c':el.align==='right'?'align_r':'align_l'} size={16}/></button>
       {tool('Highlight words','highlight','Highlight')}
       {tool('Text effects','effects','Effects')}
-      {tool('Text styles','styles','Looks')}
       {tool('Weight and spacing','format','Spacing')}
     </>:<>
       {['image','frame'].includes(el.type)&&<button type="button" className="mobile-ribbon-tool" aria-label="Crop photo" disabled={locked||!el.src} onClick={()=>dispatch({type:'open-photo-crop',id:el.id})}><Icon name="crop" size={18}/><span>Crop</span></button>}

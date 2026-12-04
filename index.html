@@ -649,7 +649,7 @@
     // ONE version number for every app file. Change it each time you upload new files,
     // so phones and browsers fetch the fresh copies instead of reusing old ones.
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
-      const APP_VERSION = '2026-12-04-mobile-header-layers';
+      const APP_VERSION = '2026-12-04-keyboard-search-text-style';
     document.write('<link rel="stylesheet" href="content-workspace.css?v=' + APP_VERSION + '">');
     document.write('<link rel="stylesheet" href="mobile-ribbon.css?v=' + APP_VERSION + '">');
     // Files load in this order. The data file is plain JavaScript; the rest are React (.jsx).
@@ -709,8 +709,7 @@
       const root = document.documentElement.style;
       const field = document.activeElement;
       const typing = !!field?.matches('textarea,input:not([type]),input[type="text"],input[type="search"],input[type="url"],input[type="email"],input[type="number"],[contenteditable="true"]');
-      const keyboard = vv && typing && Math.abs(vv.scale - 1) < .02
-        && window.innerHeight - vv.height > 100;
+      const keyboard = vv && typing && window.innerHeight - vv.height > 100;
       if (keyboard) {
         root.setProperty('--studio-viewport-height', `${vv.height}px`);
         root.setProperty('--studio-viewport-top', `${vv.offsetTop}px`);

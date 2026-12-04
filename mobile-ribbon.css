@@ -143,6 +143,39 @@
 
 .mobile-ribbon-context .mobile-ribbon-panel:has(> .text-appearance-controls) { overflow-y: auto; overscroll-behavior: contain; }
 
+/* Search stays available while results scroll, including above the phone keyboard. */
+.mobile-library-drawer input:not([type]),
+.mobile-library-drawer input[type=text],
+.mobile-library-drawer input[type=search] { font-size: 16px; min-width: 0; }
+.mobile-library-drawer-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.mobile-library-drawer .mobile-insert-full,
+.mobile-library-drawer .mobile-legacy-details,
+.mobile-library-drawer .mobile-legacy-details > .mobile-ribbon-panel,
+.mobile-library-drawer .mobile-legacy-details .mobile-ribbon-panel-body {
+  display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden;
+}
+.mobile-library-drawer .mobile-library-search,
+.mobile-library-drawer .mobile-artwork-search,
+.mobile-library-drawer .mobile-icon-search { flex: 0 0 auto; background: #fff; }
+.mobile-library-drawer .mobile-artwork-search { display: grid; gap: 6px; padding-bottom: 8px; }
+.mobile-library-drawer .mobile-artwork-search > input { order: -1; margin: 0 !important; width: 100%; }
+.mobile-library-drawer .mobile-artwork-search > label { margin: 0 !important; font-size: 11px; }
+.mobile-library-drawer .mobile-artwork-upload { grid-template-columns: auto minmax(0,1fr); align-items: center; }
+.mobile-library-drawer .mobile-artwork-upload input { width: 100%; min-width: 0; font-size: 12px; }
+.mobile-library-drawer .mobile-artwork-search select { margin: 0 !important; min-height: 32px !important; height: 32px; padding-block: 4px; }
+.mobile-library-drawer .mobile-icon-search > input { margin-bottom: 8px; width: 100%; }
+.mobile-library-drawer .mobile-icon-search > div { margin-bottom: 8px !important; flex-wrap: wrap; }
+.mobile-library-drawer .mobile-search-results { flex: 1 1 auto; min-height: 0; overflow-y: auto; align-content: start; overscroll-behavior: contain; }
+.mobile-library-drawer .mobile-legacy-details > .mobile-ribbon-panel { position: static; max-height: none; padding: 0; border: 0; box-shadow: none; }
+.mobile-library-drawer .mobile-font-library-grid { flex: 0 1 auto; min-height: 0; }
+.mobile-library-drawer[data-keyboard-open=true] .mobile-font-library-grid { max-height: none; }
+.mobile-library-drawer[data-keyboard-open=true] > header { padding-bottom: 6px; }
+.mobile-selected-text-style { display: grid; gap: 8px; }
+.mobile-selected-text-style > p, .mobile-selected-text-style > h3 { margin: 0; font: 600 11px/16px 'Plus Jakarta Sans',sans-serif; color: #6E495E; }
+.mobile-ribbon-context .slide-scope-chip { flex: 0 0 auto; height: 32px; min-height: 32px; padding: 0 8px; font: 700 11px/16px 'Plus Jakarta Sans',sans-serif; border-radius: 12px; }
+.mobile-brand-typography { padding: 16px; }
+.mobile-brand-typography > h3 { margin: 0 0 12px; }
+
 
 .mobile-design-panel { display: grid; gap: 12px; justify-items: start; }
 .mobile-design-panel > :not(.slide-scope-chip) { width: 100%; min-width: 0; }

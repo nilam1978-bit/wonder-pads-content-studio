@@ -670,9 +670,10 @@ function IconLibraryGrid({onChoose,accent='none',selected}){
   const [category,setCategory]=React.useState('care'),[query,setQuery]=React.useState('');
   const items=category==='care'?CARE_ICON_LIBRARY:ICON_LIBRARY.map(id=>({id,label:id.replaceAll('_',' '),keywords:''}));
   const matches=items.filter(item=>(item.label+' '+item.keywords).toLowerCase().includes(query.trim().toLowerCase()));
-  return <><div style={{display:'flex',gap:6,marginBottom:12}}>{[['care','Cloth pads & care'],['general','General']].map(([id,label])=><button key={id} className="btn btn-tonal" aria-pressed={category===id} onClick={()=>setCategory(id)}>{label}</button>)}</div>
-    <input className="text-input" aria-label="Search icons" placeholder="Search wash, pad, bucket…" value={query} onChange={e=>setQuery(e.target.value)} style={{marginBottom:12}}/>
-    <div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:8}}>{matches.map(item=><button key={item.id} aria-label={item.label} aria-pressed={selected===item.id} onClick={()=>onChoose(item.id)} style={{minHeight:88,padding:8,background:selected===item.id?'var(--pink-200)':'var(--pink-50)',borderRadius:10,color:'#78265F',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:7}}>
+  return <><div className="mobile-icon-search">
+    <input type="search" className="text-input" aria-label="Search icons" placeholder="Search wash, pad, bucket…" value={query} onChange={e=>setQuery(e.target.value)}/>
+    <div style={{display:'flex',gap:6,marginBottom:12}}>{[['care','Cloth pads & care'],['general','General']].map(([id,label])=><button key={id} className="btn btn-tonal" aria-pressed={category===id} onClick={()=>setCategory(id)}>{label}</button>)}</div></div>
+    <div className="mobile-search-results" style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:8}}>{matches.map(item=><button key={item.id} aria-label={item.label} aria-pressed={selected===item.id} onClick={()=>onChoose(item.id)} style={{minHeight:88,padding:8,background:selected===item.id?'var(--pink-200)':'var(--pink-50)',borderRadius:10,color:'#78265F',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:7}}>
       <Icon name={item.id} size={40} stroke={1.4} accent={accent}/><span style={{fontSize:11,lineHeight:1.25}}>{item.label}</span>{item.opaque&&<small style={{fontSize:10,color:'var(--ink-3)'}}>White background</small>}
     </button>)}</div>{!matches.length&&<p>No matching icons. Try “wash”, “pad” or “fabric”.</p>}
     {category==='care'&&<p style={{fontSize:11,color:'var(--ink-3)',lineHeight:1.5}}>Reuse and recycling have separate symbols. Flow icons are relative labels, not measured capacities.</p>}
@@ -768,17 +769,20 @@ function IconsPanel({ replacement = null, onReplaced } = {}) {
 
   return <>
     <PanelHeader title={replacement ? 'Replace artwork' : 'Wonder Pads illustrations'} />
-    <label style={{display:'grid',gap:5,marginBottom:12}}>Upload your artwork
+    <div className="mobile-artwork-search">
+    <input type="search" className="text-input" aria-label="Search illustrations" placeholder="Search pad, wash, flower"
+      value={query} onChange={e=>setQuery(e.target.value)} style={{marginBottom:12,minHeight:44}}/>
+    <label className="mobile-artwork-upload" style={{display:'grid',gap:5,marginBottom:12}}>Upload your artwork
       <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={upload} disabled={busy}/>
     </label>
     <label style={{display:'block',marginBottom:10}}>Collection
       <select className="pk-select" aria-label="Illustration collection" value={category} onChange={e=>setCategory(e.target.value)}
         style={{width:'100%',marginTop:6,minHeight:44}}>{groups.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select>
     </label>
-    <input className="text-input" aria-label="Search illustrations" placeholder="Search pad, wash, flower"
-      value={query} onChange={e=>setQuery(e.target.value)} style={{marginBottom:12,minHeight:44}}/>
+
     {error && <p role="alert">{error}</p>}
-    <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:10}}>
+    </div>
+    <div className="mobile-search-results" style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:10}}>
       {matches.map(item=><button key={item.id} aria-label={(replacement ? 'Replace with ' : 'Add ') + item.label}
         disabled={busy} onClick={()=>add(item)} style={{padding:8,background:'var(--pink-50)',borderRadius:12,minWidth:0}}>
         {item.crop
