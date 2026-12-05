@@ -165,12 +165,13 @@ function elementToSVG(el, embedImages) {
     return `<g transform="${t}"${op}><polygon points="${pts}" fill="${el.fill}"${stroke}/></g>`;
   }
   if (el.type === 'star') {
-    const cx = el.w / 2, cy = el.h / 2, oR = Math.min(cx, cy) * 0.9, iR = oR * 0.44;
+    const cx = el.w / 2, cy = el.h / 2, oR = Math.min(cx, cy) * 0.9, points = el.points || 5;
+    const rx = el.points ? cx * .9 : oR, ry = el.points ? cy * .9 : oR;
     const pts = [];
-    for (let i = 0; i < 10; i++) {
-      const r = i % 2 === 0 ? oR : iR;
-      const a = (Math.PI / 5) * i - Math.PI / 2;
-      pts.push(`${cx + Math.cos(a) * r},${cy + Math.sin(a) * r}`);
+    for (let i = 0; i < points * 2; i++) {
+      const r = i % 2 === 0 ? 1 : (el.innerRatio || .44);
+      const a = (Math.PI / points) * i - Math.PI / 2;
+      pts.push(`${cx + Math.cos(a) * rx * r},${cy + Math.sin(a) * ry * r}`);
     }
     return `<g transform="${t}"${op}><polygon points="${pts.join(' ')}" fill="${el.fill}"${stroke}/></g>`;
   }

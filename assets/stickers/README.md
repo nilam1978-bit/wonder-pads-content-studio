@@ -10,4 +10,4 @@ The manifest in `floral-stickers.js` provides names, categories and aspect ratio
 
 105 additional images from the owner-supplied `wonder-pads-icons.zip` (13 style groups). These WebP copies are lossless: decoded RGBA pixels, exact transparency and original cropped dimensions are preserved, with no upscaling or redrawing. Native sides range from 334 to 467 pixels; these are sheet extracts, not the separately generated high-resolution chat images. Bundled size: 20,970,134 bytes.
 
-Search **Plush** in Illustrations to find the complete collection. Selling badges are in **Orders & parcels**; the eight product-benefit badges are in **Pads & care**. Each name includes its style to distinguish variations. Existing artwork and the three unlisted legacy social assets remain unchanged.
+Search **Plush** in Illustrations to find the complete collection. Selling badges are in **Orders & Parcels**; the eight product-benefit badges are in **Wash & Care**. Each name includes its style to distinguish variations. Existing artwork and the three unlisted legacy social assets remain unchanged.

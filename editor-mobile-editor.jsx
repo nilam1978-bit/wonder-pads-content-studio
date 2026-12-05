@@ -955,7 +955,7 @@ function MobileInsertLibrary({tool,onClose}){
   const title={text:'Text',images:'Images',icons:'Illustrations',shapes:'Shapes',frames:'Frames'}[tool];
   const content=tool==='text'?<MobileTextPresets/>:tool==='images'?<ImagesPanel/>:tool==='icons'?<IconsPanel/>:tool==='shapes'?<ShapesPanel/>:<FramesPanel/>;
   const items=<div ref={host} className={open&&tool!=='text'?'mobile-insert-full':'mobile-insert-preview'} data-tool={tool}>{content}</div>;
-  return open?<MobileLibraryDrawer title={title+' library'} onDismiss={onClose} onClose={()=>setOpen(false)}>{items}</MobileLibraryDrawer>:<MobileLibraryStrip title={title} onExpand={['images','icons'].includes(tool)?()=>setOpen(true):undefined} onClose={onClose}>{['images','icons'].includes(tool)&&<button className="mobile-insert-upload" onClick={()=>host.current?.querySelector('input[type=file]')?.click()} aria-label={'Upload '+title.toLowerCase()}><Icon name="upload" size={22}/><span>Upload</span></button>}{items}</MobileLibraryStrip>;
+  return open?<MobileLibraryDrawer title={title+' library'} onDismiss={onClose} onClose={()=>setOpen(false)}>{items}</MobileLibraryDrawer>:<MobileLibraryStrip title={title} onExpand={['images','icons','shapes'].includes(tool)?()=>setOpen(true):undefined} onClose={onClose}>{['images','icons'].includes(tool)&&<button className="mobile-insert-upload" onClick={()=>host.current?.querySelector('input[type=file]')?.click()} aria-label={'Upload '+title.toLowerCase()}><Icon name="upload" size={22}/><span>Upload</span></button>}{items}</MobileLibraryStrip>;
 }
 
 function MobileImageSizeTool({el}){
@@ -1175,19 +1175,47 @@ function MobileTextPresets(){
   return <div style={{display:'grid',gap:6}}>{[['eyebrow','eyebrow','Eyebrow'],['h1','heading','Heading'],['h2','sub','Subheading'],['body','body','Body text']].map(([style,role,label])=><button key={style} className="btn btn-tonal" style={{minHeight:44,padding:'10px 12px',textAlign:'left',justifyContent:'flex-start',fontSize:style==='h1'?23:style==='h2'?19:15}} onClick={()=>dispatch({type:'add-element',element:style==='eyebrow'?newEyebrowText(canvas):newElement('text',{...SLIDE_TEXT_STYLES[style],text:label,textStyle:style,__role:role,x:86,y:canvas.h*.35,w:canvas.w-172})})}>{label}</button>)}</div>;
 }
 
-function MobileAiTools({canvas,selected,onClose}){
-  const {state,dispatch}=useStore(),[result,setResult]=meS(null),[busy,setBusy]=meS(false),[error,setError]=meS('');
-  const target=selected?.type==='text'?selected:null,request=meR(0);
-  meE(()=>{request.current++;setResult(null);setError('');setBusy(false);},[target?.id]);
+function MobileAiTools({canvas,onClose}){
+  const {state,dispatch}=useStore(),project=activeProject(state);
+  const [allSlides,setAllSlides]=meS(false),[tone,setTone]=meS(false),[result,setResult]=meS(null),[busy,setBusy]=meS(false),[error,setError]=meS('');
+  const request=meR(0),targets=slideWritingTargets(project,canvas.id,allSlides);
+  meE(()=>{request.current++;setResult(null);setError('');setBusy(false);setTone(false);},[project.id,canvas.id,allSlides]);
   meE(()=>()=>{request.current++;},[]);
-  const improve=async()=>{
-    const seq=++request.current,input=target.text,id=target.id;setBusy(true);setError('');
-    try{const text=await aiGenerate({brand:state.brand,vocab:state.vocab,provider:'gemini',task:'Improve this one carousel text element. Keep the meaning. Return only the revised words, without labels or commentary.',input,platform:'Instagram carousel'});if(seq===request.current){if(!text?.trim())throw Error('No revised text returned.');setResult({id,original:input,text:normalizeLongDashes(text.trim())});}}
-    catch(e){if(seq===request.current)setError(e.message||'Could not improve this text.');}finally{if(seq===request.current)setBusy(false);}
+  const write=async(action)=>{
+    const seq=++request.current;setBusy(true);setError('');setTone(false);setResult(null);
+    try {
+      const items=await aiWriteSlides({brand:state.brand,vocab:state.vocab,targets,action});
+      if(seq===request.current){
+        if(!items.length)setError('The wording is already the same. Try another action.');
+        else setResult({projectId:project.id,canvasId:canvas.id,items});
+      }
+    } catch(e){if(seq===request.current)setError(e.message||'Could not revise this text.');}
+    finally{if(seq===request.current)setBusy(false);}
   };
-  const apply=()=>{const current=activeCanvas(state).elements.find(e=>e.id===result.id);if(!current||current.locked||current.text!==result.original){setError('The text changed. Review a fresh suggestion before applying.');return;}dispatch({type:'update-element',id:result.id,patch:{text:result.text}});onClose();};
-  return <><MobileLibraryStrip title="AI" onClose={onClose}><div className="mobile-ai-row"><select className="pk-select" aria-label="AI text target" value={target?.id||''} disabled={busy} onChange={e=>dispatch({type:'set-selection',ids:e.target.value?[e.target.value]:[]})}><option value="">Choose text</option>{canvas.elements.filter(e=>e.type==='text'&&!e.hidden).map(e=><option key={e.id} value={e.id}>{e.text.slice(0,65)||'Empty text'}</option>)}</select><button className="mobile-ribbon-tool" disabled={!target||target.locked||!target.text.trim()||busy} onClick={improve}><Icon name="sparkle" size={14}/><span>{busy?'Improving…':'Improve text'}</span></button></div></MobileLibraryStrip>{error&&<div className="mobile-ai-error" role="alert">{error}</div>}{result&&<MobileLibraryDrawer title="Review wording" onDismiss={()=>setResult(null)} onClose={()=>setResult(null)}><div className="mobile-ai-review"><details><summary>Current wording</summary><pre>{result.original}</pre></details><strong>Suggested wording</strong><pre>{result.text}</pre><div className="mobile-ai-review-actions"><button className="btn btn-tonal" onClick={()=>setResult(null)}>Keep current</button><button className="btn btn-primary" onClick={apply}>Apply wording</button></div>{error&&<p role="alert">{error}</p>}</div></MobileLibraryDrawer>}</>;
-
+  const apply=()=>{
+    const stale=state.activeProjectId!==result.projectId||project.activeCanvasId!==result.canvasId||result.items.some(item=>{
+      const el=project.canvases.find(c=>c.id===item.canvasId)?.elements.find(e=>e.id===item.elementId);
+      return !el||el.locked||el.hidden||el.text!==item.original;
+    });
+    if(stale){setError('The text changed. Review a fresh suggestion before applying.');return;}
+    dispatch({type:'apply-slide-writing',...result});onClose();
+  };
+  const disabled=busy||!targets.length;
+  return <>
+    <MobileRibbon label="AI writing tools" end={<MobileRibbonClose onClose={onClose} label="Close AI"/>}>
+      <SlideScopeChip allSlides={allSlides} onToggle={()=>setAllSlides(v=>!v)} disabled={busy||project.canvases.length<2}/>
+      {[['rewrite','Rewrite'],['shorten','Shorten'],['expand','Expand'],['regenerate','Regenerate']].map(([action,label])=><button key={action} className="mobile-ribbon-tool" disabled={disabled} onClick={()=>write(action)}>{label}</button>)}
+      <button className="mobile-ribbon-tool" disabled={disabled} aria-expanded={tone} onClick={()=>setTone(v=>!v)}><span>Tone</span><Icon name="chevron_dn" size={14}/></button>
+    </MobileRibbon>
+    {busy&&<div className="mobile-ai-status" role="status">Writing suggestions for {allSlides?'all slides':'this slide'}…</div>}
+    {error&&!result&&<div className="mobile-ai-error" role="alert">{error}</div>}
+    {tone&&<MobileLibraryDrawer title="Tone & writing actions" onClose={()=>setTone(false)}><div className="mobile-ai-tone">{[['professional','Professional'],['friendly','Friendly'],['casual','Casual'],['continue','Continue Writing']].map(([action,label])=><button key={action} className="btn btn-tonal" onClick={()=>write(action)}>{label}</button>)}</div></MobileLibraryDrawer>}
+    {result&&<MobileLibraryDrawer title="Review wording" onClose={()=>setResult(null)}><div className="mobile-ai-review">
+      {result.items.map(item=><section key={item.id}><strong>Slide {item.slide}</strong><details><summary>Current wording</summary><pre>{item.original}</pre></details><p>Suggested wording</p><pre>{item.text}</pre></section>)}
+      <div className="mobile-ai-review-actions"><button className="btn btn-tonal" onClick={()=>setResult(null)}>Keep current</button><button className="btn btn-primary" onClick={apply}>Apply wording</button></div>
+      {error&&<p role="alert">{error}</p>}
+    </div></MobileLibraryDrawer>}
+  </>;
 }
 
 function MobilePageTools({ activeTool, onOpen }) {

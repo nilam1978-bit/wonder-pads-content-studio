@@ -551,14 +551,19 @@ function ShapesPanel() {
   const canvas = activeCanvas(state);
   const addShape = (type, extra = {}) => {
     const el = newElement(type, {
-      x: canvas.w / 2 - 150, y: canvas.h / 2 - 150,
       w: 300, h: 300, ...extra,
+      x: (canvas.w - (extra.w || 300)) / 2, y: (canvas.h - (extra.h || 300)) / 2,
     });
     dispatch({ type: 'add-element', element: el });
   };
   const shapes = [
-    { type: 'rect', icon: 'square', label: 'Square' },
+    { type: 'rect', icon: 'square', label: 'Rectangle', extra: { w: 420, h: 240, radius: 0 } },
+    { type: 'rect', icon: 'square', label: 'Text Card', extra: { w: 600, h: 360, radius: 28, fill: '#FFF8EF' } },
+    { type: 'rect', icon: 'square', label: 'Pill Badge', extra: { w: 420, h: 120, radius: 60 } },
     { type: 'circle', icon: 'circle', label: 'Circle' },
+    { type: 'star', icon: 'star', label: 'Starburst', extra: { points: 12, innerRatio: .74 } },
+    { type: 'line', icon: 'line', label: 'Divider', extra: { w: 600, h: 12, strokeWidth: 3 } },
+    { type: 'rect', icon: 'square', label: 'Square' },
     { type: 'triangle', icon: 'triangle', label: 'Triangle' },
     { type: 'diamond', icon: 'diamond', label: 'Diamond' },
     { type: 'polygon', icon: 'pentagon', label: 'Pentagon', extra: { sides: 5 } },
@@ -575,18 +580,23 @@ function ShapesPanel() {
   return (
     <>
       <PanelHeader title="Shapes" subtitle="Click to place" />
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+      <div className="shape-preset-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
         {shapes.map(s => (
           <button key={s.label} aria-label={s.label} title={s.label} onClick={() => addShape(s.type, s.extra)}
             style={{
-              aspectRatio: '1', background: 'var(--pink-50)', borderRadius: 12,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              minHeight: 76, background: 'var(--pink-50)', borderRadius: 12,
+              display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'center', justifyContent: 'center',
               color: 'var(--pink-500)', transition: 'background .12s, transform .12s',
             }}
             onMouseEnter={e => { e.currentTarget.style.background = 'var(--pink-100)'; e.currentTarget.style.transform = 'scale(1.05)'; }}
             onMouseLeave={e => { e.currentTarget.style.background = 'var(--pink-50)'; e.currentTarget.style.transform = 'scale(1)'; }}
           >
-            <Icon name={s.icon} size={44} stroke={1.5} />
+            {['Rectangle','Text Card','Pill Badge'].includes(s.label)
+              ? <span aria-hidden="true" style={{width:28,height:s.label==='Pill Badge'?10:18,border:'1.5px solid currentColor',borderRadius:s.label==='Pill Badge'?99:s.label==='Text Card'?4:0}}/>
+              : s.label==='Divider' ? <span aria-hidden="true" style={{width:28,height:1,background:'currentColor',margin:'11px 0'}}/>
+              : s.label==='Starburst' ? <svg aria-hidden="true" width="26" height="26" viewBox="0 0 100 100"><polygon points={starPoints(50,50,45,33,12)} fill="none" stroke="currentColor" strokeWidth="5"/></svg>
+              : <Icon name={s.icon} size={24} stroke={1.5} />}
+            <span style={{fontSize:11,color:'var(--ink-2)'}}>{s.label}</span>
           </button>
         ))}
       </div>
@@ -691,7 +701,7 @@ function IconsPanel({ replacement = null, onReplaced } = {}) {
   const latest = React.useRef(null);
   latest.current = { canvas, replacement };
   React.useEffect(() => () => { latest.current = null; }, []);
-  const groups = [['all','All illustrations'],['care','Pads & care'],['nature','Flowers & nature'],['makers','Makers'],['shops','Shops & markets'],['orders','Orders & parcels'],['social','Social & labels']];
+  const groups = [['all','All'],['care','Wash & Care'],['social','Social & CTA'],['shops','Shops & Stalls'],['orders','Orders & Parcels'],['nature','Flowers & Nature'],['makers','Makers']];
   const matches = FLORAL_STICKERS.filter(item => (category === 'all' || item.category === category) &&
     (item.label + ' ' + groups.find(g => g[0] === item.category)?.[1]).toLowerCase().includes(query.trim().toLowerCase()));
 
@@ -774,23 +784,24 @@ function IconsPanel({ replacement = null, onReplaced } = {}) {
     <div className="mobile-artwork-search">
     <input type="search" className="text-input" aria-label="Search illustrations" placeholder="Search pad, wash, flower"
       value={query} onChange={e=>setQuery(e.target.value)} style={{marginBottom:12,minHeight:44}}/>
+    <div className="illustration-collections" role="group" aria-label="Illustration collection">
+      {groups.map(([id,label])=><button key={id} type="button" aria-pressed={category===id} onClick={()=>setCategory(id)}>
+        {id==='all'?'All':label} ({FLORAL_STICKERS.filter(item=>id==='all'||item.category===id).length})
+      </button>)}
+    </div>
+
     <label className="mobile-artwork-upload" style={{display:'grid',gap:5,marginBottom:12}}>Upload your artwork
       <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={upload} disabled={busy}/>
     </label>
-    <label style={{display:'block',marginBottom:10}}>Collection
-      <select className="pk-select" aria-label="Illustration collection" value={category} onChange={e=>setCategory(e.target.value)}
-        style={{width:'100%',marginTop:6,minHeight:44}}>{groups.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select>
-    </label>
-
     {error && <p role="alert">{error}</p>}
     </div>
-    <div className="mobile-search-results" style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:10}}>
+    <div className="mobile-search-results illustration-grid">
       {matches.map(item=><button key={item.id} aria-label={(replacement ? 'Replace with ' : 'Add ') + item.label}
-        disabled={busy} onClick={()=>add(item)} style={{padding:8,background:'var(--pink-50)',borderRadius:12,minWidth:0}}>
+        title={item.label} disabled={busy} onClick={()=>add(item)} className="illustration-choice">
         {item.crop
-          ? <svg aria-hidden="true" viewBox={item.crop.x+' '+item.crop.y+' '+item.crop.w+' '+item.crop.h} style={{width:'100%',height:110}}><image href={item.src} width={item.sheetWidth} height={item.sheetHeight}/></svg>
-          : <img src={item.src} alt="" loading="lazy" decoding="async" style={{width:'100%',height:110,objectFit:'contain'}}/>}
-        <span style={{display:'block',fontSize:11,lineHeight:1.4,marginTop:6}}>{item.label}</span>
+          ? <svg aria-hidden="true" viewBox={item.crop.x+' '+item.crop.y+' '+item.crop.w+' '+item.crop.h}><image href={item.src} width={item.sheetWidth} height={item.sheetHeight}/></svg>
+          : <img src={item.src} alt="" loading="lazy" decoding="async"/>}
+        <span>{item.label}</span>
       </button>)}
     </div>
     {!matches.length && <p>No illustrations found. Try another search or collection.</p>}

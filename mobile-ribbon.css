@@ -223,3 +223,21 @@
 .mobile-matching-cta { display: inline-flex; align-items: center; gap: 4px; color: #78265f; font-size: 11px; }
 .closing-layout-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; }
 .mobile-insert-preview[data-tool="text"] { min-width: max-content; }
+
+.illustration-collections { display: flex; gap: 5px; overflow-x: auto; min-width: 0; padding: 2px 0 8px; scrollbar-width: none; }
+.illustration-collections::-webkit-scrollbar { display: none; }
+.illustration-collections button { flex: 0 0 auto; border: 1px solid #e8c5d8; border-radius: 9px; padding: 7px 9px; background: #fcf0f7; color: #78265f; font-size: 10px; white-space: nowrap; }
+.illustration-collections button[aria-pressed=true] { background: #bc72a3; color: white; }
+.illustration-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; }
+.illustration-choice { padding: 6px; background: #fcf6f9; border: 1px solid #edc8dc; border-radius: 12px; min-width: 0; }
+.illustration-choice img,.illustration-choice svg { display: block; width: 100%; height: 60px; object-fit: contain; background: white; border-radius: 8px; }
+.illustration-choice span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-top: 5px; font-size: 9px; line-height: 1.4; }
+.mobile-insert-full[data-tool=icons] > .illustration-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.mobile-insert-preview .illustration-collections { display: none !important; }
+.mobile-ai-tone { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
+.mobile-ai-tone button { min-height: 40px; font-size: 12px; white-space: normal; }
+.mobile-ai-review { overflow-y: auto; min-height: 0; }
+.mobile-ai-review section { border-bottom: 1px solid #edc8dc; padding: 10px 0; }
+.mobile-ai-review pre { overflow-wrap: anywhere; }
+.mobile-ai-status { padding: 6px 12px; font-size: 12px; color: #78265f; }
+.mobile-library-drawer .shape-preset-grid { flex: 1 1 auto; min-height: 0; overflow-y: auto; align-content: start; overscroll-behavior: contain; }
