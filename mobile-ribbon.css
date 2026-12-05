@@ -171,6 +171,9 @@
 .mobile-library-drawer[data-keyboard-open=true] .mobile-font-library-grid { max-height: none; }
 .mobile-library-drawer[data-keyboard-open=true] > header { padding-bottom: 6px; }
 .mobile-selected-text-style { display: grid; gap: 8px; }
+.mobile-current-font-action { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.mobile-current-font-action > span { min-width: 0; overflow-wrap: anywhere; font-size: 11px; }
+.mobile-current-font-action > p { flex-basis: 100%; margin: 0; font-size: 11px; line-height: 16px; }
 .mobile-selected-text-style > p, .mobile-selected-text-style > h3 { margin: 0; font: 600 11px/16px 'Plus Jakarta Sans',sans-serif; color: #6E495E; }
 .mobile-ribbon-context .slide-scope-chip { flex: 0 0 auto; height: 32px; min-height: 32px; padding: 0 8px; font: 700 11px/16px 'Plus Jakarta Sans',sans-serif; border-radius: 12px; }
 .mobile-brand-typography { padding: 16px; }

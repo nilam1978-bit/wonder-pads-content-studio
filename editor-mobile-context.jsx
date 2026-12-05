@@ -66,6 +66,31 @@ function MobileToolTray({el,tool,onClose,allSlides=false}){
   return <MobileContextShelf el={el} tool={tool} title={title} onClose={onClose} expand={['styles','replace-icon','replace-artwork'].includes(tool)}>{content}</MobileContextShelf>;
 }
 
+function MobileApplyCurrentFont({el,canvas,project,allSlides,update}){
+  const [busy,setBusy]=React.useState(false),[message,setMessage]=React.useState(''),request=React.useRef(0);
+  React.useEffect(()=>{setBusy(false);setMessage('');return ()=>{request.current++;};},[el.id,el.fontFamily,canvas.id,allSlides]);
+  const apply=async()=>{
+    const token=++request.current,role=slideFontRole(el,canvas),family=el.fontFamily;
+    setBusy(true);setMessage('');
+    try{
+      const targets=(allSlides&&role?project.canvases:[canvas]).flatMap(slide=>slide.elements.filter(target=>
+        !target.locked&&!target.hidden&&target.type==='text'&&
+        (target.id===el.id||allSlides&&role&&slideFontRole(target,slide)===role)));
+      const samples=new Map(targets.map(target=>[[nearestWeight(family,target.fontWeight),!!target.italic].join('|'),target]));
+      await Promise.all([...samples.values()].map(target=>fontChangePatch(target,family)));
+      if(token!==request.current)return;
+      update({fontFamily:family});
+      setMessage(allSlides&&role?'Font applied to matching '+role+' text on all slides.':'Font applied to selected text.');
+    }catch(error){if(token===request.current)setMessage('Could not apply this font. Please try again.');}
+    finally{if(token===request.current)setBusy(false);}
+  };
+  return <div className="mobile-current-font-action">
+    <button type="button" className="mobile-ribbon-tool" disabled={busy||el.locked} onClick={apply}>{busy?'Applying…':'Apply current font'}</button>
+    <span className="simple-muted">{el.fontFamily}</span>
+    {message&&<p role="status">{message}</p>}
+  </div>;
+}
+
 function MobileSelectedTextStyle({el,allSlides,onClose}){
   const {state,dispatch}=useStore(),canvas=activeCanvas(state),project=activeProject(state);
   const role=slideFontRole(el,canvas);
@@ -74,6 +99,7 @@ function MobileSelectedTextStyle({el,allSlides,onClose}){
     <header><strong>Text style</strong><button type="button" className="mobile-ribbon-pin" onClick={onClose}>Done</button></header>
     <div className="mobile-ribbon-panel-body mobile-selected-text-style">
       <p role="status">{allSlides&&role?'Matching '+role+' text on all slides':'Selected text on this slide'}</p>
+      <MobileApplyCurrentFont el={el} canvas={canvas} project={project} allSlides={allSlides} update={update}/>
       <TextAppearanceControls el={el} mode="looks" update={update}/>
       <h3>Font looks</h3><MobileStyleChoices el={el} update={update}/>
     </div>
