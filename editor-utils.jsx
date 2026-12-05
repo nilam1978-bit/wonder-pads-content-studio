@@ -536,7 +536,8 @@ function reducer(state, action) {
         if(patch.caption!==undefined)next.text=next.caption+'\n\n'+next.hashtags;
         return next;
       });
-      return added.length||updated?{...state,calendar:[...calendar,...added]}:state;
+      const next=added.length||updated?{...state,calendar:[...calendar,...added]}:state;
+      return typeof syncWebsiteQaLibrary==='function'?syncWebsiteQaLibrary(next):next;
     }
     // ---------- App-level navigation ----------
     case 'set-content-draft':
@@ -1120,7 +1121,10 @@ function reducer(state, action) {
     case 'set-search': return { ...state, search: action.search };
 
     // ---------- Persistence ----------
-    case 'load-state': return { ...state, ...action.state };
+    case 'load-state': {
+      const next={...state,...action.state};
+      return typeof syncWebsiteQaLibrary==='function'?syncWebsiteQaLibrary(next):next;
+    }
     case 'set-save-status':
       return { ...state, saveStatus: action.status, saveError: action.error || '', savedAt: action.savedAt ?? state.savedAt };
     case 'add-upload':
@@ -1283,7 +1287,7 @@ const initialState = () => ({
   launchAngles: defaultLaunchAngles(),
   savedRepurpose: [],           // [{ id, sourceText, outputs, ts }]
   savedLaunches: [],            // [{ id, productId, angle, outputs, ts }]
-  calendar: [],                 // [{ id, ts, platform, text, status: 'queued'|'posted', productId?, note? }]
+  calendar: typeof websiteQaInitialEntries==='function'?websiteQaInitialEntries():[], // [{ id, ts, platform, text, status: 'queued'|'posted', productId?, note? }]
   savedBackgrounds: [],         // [{ id, name, kind: 'bg-only' | 'complete', bg, elements?, w?, h?, createdAt }] — frozen snapshots
   uploads: [],
   activeProjectId: null,

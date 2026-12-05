@@ -83,6 +83,8 @@ function readWritingSource(source, encoding, settings) {
 }
 
 function contentUploadKey(post){
+  const qaKey=typeof websiteQaUploadKey==='function'?websiteQaUploadKey(post):null;
+  if(qaKey)return qaKey;
   if(post.kind==='draft')return JSON.stringify(['draft',post.title,post.text,post.caption||'',post.hashtags||'']);
   if(post.kind==='carousel')return JSON.stringify(['carousel',post.title,post.slides,post.caption||'',post.hashtags||'']);
   return JSON.stringify([post.title,post.headline,post.body,post.caption,post.hashtags].map(s=>String(s||'').trim()));
