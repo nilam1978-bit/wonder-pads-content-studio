@@ -520,7 +520,7 @@
   .mobile-slide-library-choice{flex:none;width:56px;min-height:70px;padding:4px;background:white;border:1px solid var(--line);border-radius:8px;display:flex;align-items:center;flex-direction:column;font-size:10px;}
   .mobile-slide-library-choice[aria-pressed=true]{border-color:var(--pink-600);background:var(--pink-100);}
   .mobile-insert-full>div:has(>h3){display:none;}
-  .mobile-insert-full[data-tool=icons]>div:has(>button),.mobile-insert-full[data-tool=frames]>div:has(>button){grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:6px!important;}
+  .mobile-insert-full[data-tool=frames]>div:has(>button){grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:6px!important;}
   .mobile-insert-full img,.mobile-insert-full svg{max-height:72px;}
   .mobile-insert-full>label{font-size:12px;}
 
@@ -649,7 +649,7 @@
     // ONE version number for every app file. Change it each time you upload new files,
     // so phones and browsers fetch the fresh copies instead of reusing old ones.
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
-      const APP_VERSION = '2026-12-05-shared-numbered-qa';
+      const APP_VERSION = '2026-12-05-icon-gallery-writing';
     document.write('<link rel="stylesheet" href="content-workspace.css?v=' + APP_VERSION + '">');
     document.write('<link rel="stylesheet" href="mobile-ribbon.css?v=' + APP_VERSION + '">');
     // Files load in this order. The data file is plain JavaScript; the rest are React (.jsx).

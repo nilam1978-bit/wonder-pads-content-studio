@@ -132,7 +132,7 @@ function ElementView({ el, selected, dispatch, scale, editing, setEditing }) {
   }
 
   if (el.type === 'star') {
-    const pts = starPoints(50, 50, 45, 20, 5);
+    const pts = starPoints(50, 50, 45, 45 * (el.innerRatio || 20/45), el.points || 5);
     return (
       <div {...commonProps}>
         <svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">

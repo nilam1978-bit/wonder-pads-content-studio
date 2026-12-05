@@ -1094,6 +1094,27 @@ function reducer(state, action) {
         },
       };
 
+    // A reviewed writing suggestion is one atomic edit, including across slides.
+    case 'apply-slide-writing': {
+      if(action.projectId!==state.activeProjectId||!action.items?.length)return state;
+      return activeProjectMutate(project=>{
+        if(project.activeCanvasId!==action.canvasId)return project;
+        const seen=new Set();
+        for(const item of action.items){
+          const key=JSON.stringify([item.canvasId,item.elementId]);
+          const el=project.canvases.find(c=>c.id===item.canvasId)?.elements.find(e=>e.id===item.elementId);
+          if(seen.has(key)||!el||el.type!=='text'||el.locked||el.hidden||el.fromBrand||el.brandSlot||el.engagementAction||el.endpointDecoration||el.text!==item.original||typeof item.text!=='string'||!item.text.trim())return project;
+          seen.add(key);
+        }
+        const updates=new Map(action.items.map(item=>[JSON.stringify([item.canvasId,item.elementId]),item.text]));
+        return {...project,canvases:project.canvases.map(canvas=>({...canvas,elements:canvas.elements.map(el=>{
+          const text=updates.get(JSON.stringify([canvas.id,el.id]));
+          if(text===undefined)return el;
+          const next={...el,text};return {...next,h:textLayout(next).height};
+        })}))};
+      });
+    }
+
     // ---------- Element batch update (used by page-position controls) ----------
     case 'update-elements-batch': {
       if (!action.updates?.length) return state;
