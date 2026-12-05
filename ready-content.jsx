@@ -192,6 +192,7 @@ const WEBSITE_QA_OPENINGS = new Map([
 ].map(([title, heading = title]) => [normalizeLongDashes(title), normalizeLongDashes(heading)]));
 
 function isWebsiteQaUpload(post) {
+  if(typeof websiteQaNumber==='function'&&websiteQaNumber(post))return true;
   if (post.packId !== 'user-uploads' || post.layout !== 'uploaded-carousel') return false;
   let {title, slides} = post;
   if (post.uploadKey) {
@@ -244,7 +245,7 @@ function ReadyContentPlan(){
   const {state,dispatch}=useStore();
   const [section,setSection]=React.useState('priority'),[selected,setSelected]=React.useState(null),[size,setSize]=React.useState('portrait'),[pair,setPair]=React.useState('clear'),[busy,setBusy]=React.useState(false),[notice,setNotice]=React.useState('');
   React.useEffect(()=>{dispatch({type:'import-ready-posts',posts:window.WONDER_READY_POSTS||[]});},[]);
-  const posts=(state.calendar||[]).filter(p=>p.packId==='wp-weeks-1-8'||p.packId==='user-uploads').sort((a,b)=>(a.priority??100)-(b.priority??100)||String(a.date||'').localeCompare(String(b.date||'')));
+  const posts=(state.calendar||[]).filter(p=>p.packId==='wp-weeks-1-8'||p.packId==='user-uploads').sort(compareReadyLibraryPosts);
   const importBatch=items=>{
     const batch=uid();
     const entries=contentLibraryEntries(items,batch);

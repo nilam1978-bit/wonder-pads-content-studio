@@ -7,7 +7,7 @@ function ContentLibrary() {
   const [section,setSection]=React.useState(()=>READY_CONTENT_SECTIONS.some(s=>s.id===browse.section)?browse.section:'all'),[format,setFormat]=React.useState(browse.format||''),[search,setSearch]=React.useState(browse.search||'');
   const [selected,setSelected]=React.useState(()=>sessionStorage.getItem('wpr-ready-selected')||''),[edit,setEdit]=React.useState(false),[upload,setUpload]=React.useState(false),[batch,setBatch]=React.useState(browse.batch||''),[notice,setNotice]=React.useState('');
   React.useEffect(()=>{dispatch({type:'import-ready-posts',posts:window.WONDER_READY_POSTS||[]});},[]);
-  const posts=(state.calendar||[]).filter(p=>p.packId==='wp-weeks-1-8'||p.packId==='user-uploads').slice().sort((a,b)=>{const au=a.packId==='user-uploads',bu=b.packId==='user-uploads';return au!==bu?(au?-1:1):au?(b.ts||0)-(a.ts||0)||String(a.title).localeCompare(String(b.title)):(a.priority??100)-(b.priority??100)||String(a.title).localeCompare(String(b.title));});
+  const posts=(state.calendar||[]).filter(p=>p.packId==='wp-weeks-1-8'||p.packId==='user-uploads').slice().sort(compareReadyLibraryPosts);
   const visible=filterReadyLibrary(posts,{section,format,search}).filter(p=>!addedOnly||p.importBatchId===batch),post=posts.find(p=>p.id===selected),isDraft=post?.layout==='source-draft';
   const scrollKey='wpr-library-scroll-'+(post?post.id:'list');
   React.useEffect(()=>{sessionStorage.setItem('wpr-library-browse',JSON.stringify({section,format,search,batch}));},[section,format,search,batch]);
