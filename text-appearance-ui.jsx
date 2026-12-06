@@ -1,6 +1,6 @@
 function TextAppearanceControls({el,mode='effects',update}){
   const {state}=useStore();
-  const colors=[...new Set([el.keywordHighlightColor||'#C574A9',el.textEffectColor||'#963D80',...(state.brand.colors||[]),'#78265F','#F1CFEA','#FFF8EE','#FFFFFF','#361929','#A8C3A0'].map(color=>String(color).toUpperCase()))].filter(color=>/^#[0-9a-f]{3,8}$/i.test(color));
+  const colors=[...new Set([el.keywordHighlightColor||'#C574A9',el.textEffectColor||'#963D80',...(state.brand.colors||[]),...PLUM_SAGE_PALETTE,'#78265F','#F1CFEA','#FFF8EE','#FFFFFF','#361929','#A8C3A0'].map(color=>String(color).toUpperCase()))].filter(color=>/^#[0-9a-f]{3,8}$/i.test(color));
   const disabled=!!el.locked;
   const swatches=(field,value,label)=><div className="text-appearance-colors" role="group" aria-label={label}>{colors.map(color=><button type="button" key={color} aria-label={label+' '+color} aria-pressed={value?.toLowerCase()===color.toLowerCase()} disabled={disabled} title={color} style={{background:color}} onClick={()=>update({[field]:color})}/>)}<input type="color" aria-label={'Custom '+label.toLowerCase()} disabled={disabled} value={/^#[0-9a-f]{6}$/i.test(value)?value:'#963D80'} onChange={e=>update({[field]:e.target.value})}/></div>;
   const choice=(id,label,active,patch)=><button type="button" key={id} disabled={disabled} className="text-appearance-choice" aria-pressed={active} onClick={()=>update(patch)}>{label}</button>;
@@ -15,6 +15,7 @@ function TextAppearanceControls({el,mode='effects',update}){
       <button type="button" className="btn btn-tonal" disabled={disabled||!el.highlightWords?.length} onClick={()=>update({highlightWords:[],keywordHighlightStyle:'none'})}>Clear highlights</button>
     </>:mode==='looks'?<>
       <div className="text-appearance-choices">{QUICK_TEXT_LOOKS.map(look=><button key={look.id} type="button" className="text-appearance-look" disabled={disabled} onClick={()=>update(textLookPatch(look.id))}><span style={{background:look.patch.textEffect==='none'?'transparent':look.patch.textEffectColor,color:look.patch.color,borderRadius:look.patch.textEffect==='pill'?999:5}}><span className="text-appearance-preview" aria-hidden="true">Aa</span><span>{look.name}</span></span></button>)}</div>
+      {['pill','box'].includes(el.textEffect)&&<><p>Backdrop colour</p>{swatches('textEffectColor',textAppearancePlan(el).effectColor,'Backdrop colour')}</>}
     </>:<>
       <div className="text-appearance-choices">{TEXT_EFFECT_OPTIONS.map(([id,label])=>choice(id,label,(el.textEffect||'none')===id,{textEffect:id}))}</div>
       {['outline','hollow'].includes(el.textEffect)&&<TextOutlineThickness key={el.id} el={el}/>}
