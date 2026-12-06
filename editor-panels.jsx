@@ -76,6 +76,8 @@ async function fontChangePatch(el, family) {
 }
 
 // ------- Palette swatches -------
+// Shared text/backdrop palette from the approved plum, pink and sage board.
+const PLUM_SAGE_PALETTE = ['#4A1E48','#9B4F96','#7A2F75','#EED0EA','#DDE5D5','#C4D1B7','#A8BA98','#839972','#60774F'];
 const BRAND_PALETTE = ['#F1CFEA', '#E8B8DC', '#D98BC6', '#C260A8', '#A0447F', '#2A1F2A', '#FDFBFC', '#F7E1F0'];
 const NEUTRAL_PALETTE = ['#2A1F2A', '#56454F', '#8A7684', '#EADDE5', '#FDFBFC', '#FFFFFF', '#000000'];
 const COMPLEMENT_PALETTE = ['#B8E3D9', '#F9E2B0', '#FFB59F', '#B9CFF1', '#DAB9F1', '#F1B9C1'];
@@ -1402,6 +1404,7 @@ function ColorPicker({ label, value, onChange }) {
   const brand = (state.brand?.colors || []).filter(Boolean);
   const rows = [
     ['Brand', brand.length ? brand : BRAND_PALETTE],
+    ['Plum, pink & sage', PLUM_SAGE_PALETTE],
     ['Neutral', NEUTRAL_PALETTE],
     ['Soft accents', COMPLEMENT_PALETTE],
   ];

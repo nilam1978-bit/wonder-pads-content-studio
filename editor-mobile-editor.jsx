@@ -1008,7 +1008,7 @@ function MobileFontLibrary({el,onClose,onPick}){
 
 function MobileColourLibrary({el,onClose,onPick,field='color',title='Colour'}){
   const {state,dispatch}=useStore(),[open,setOpen]=meS(false),original=meR(el[field]);
-  const colors=[...new Set([...(state.brand.colors||BRAND_PALETTE),...NEUTRAL_PALETTE,...COMPLEMENT_PALETTE,...(field==='stroke'||field==='iconAccent'?['transparent']:[]),original.current,el[field]])].filter(Boolean);
+  const colors=[...new Set([...(state.brand.colors||BRAND_PALETTE),...PLUM_SAGE_PALETTE,...NEUTRAL_PALETTE,...COMPLEMENT_PALETTE,...(field==='stroke'||field==='iconAccent'?['transparent']:[]),original.current,el[field]])].filter(Boolean);
   const change=color=>{if(onPick){onPick(color);return;}if(!el.locked)dispatch({type:'update-element',id:el.id,patch:{[field]:color}});};
   return <><MobileLibraryStrip title={title} onExpand={()=>setOpen(true)} onClose={onClose}><button className="mobile-library-custom" aria-label={el.type==='text'?'Custom text colour':'Custom '+title.toLowerCase()+' colour'} onClick={()=>setOpen(true)}>+</button>{colors.map(color=><button key={color} className="mobile-library-swatch" style={{background:color}} aria-label={(el.type==='text'?'Text colour':title)+' '+color} aria-pressed={el[field]?.toLowerCase()===color.toLowerCase()} disabled={el.locked} onClick={()=>change(color)}/>)}</MobileLibraryStrip>{open&&<MobileLibraryDrawer title={title+' library'} onDismiss={onClose} onClose={()=>setOpen(false)}><ColorPicker value={el[field]||'#000000'} onChange={change}/></MobileLibraryDrawer>}</>;
 }
