@@ -276,7 +276,13 @@
     max-height: 85vh; display: flex; flex-direction: column;
     animation: slideUp .22s cubic-bezier(.4, 0.2, 1);
   }
+  .sheet[data-dragging="false"] { transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+  @media (prefers-reduced-motion: reduce) {
+    .sheet[data-dragging="false"] { transition: none; }
+  }
   .sheet-handle {
+    cursor: grab;
+    touch-action: none;
     width: 44px; height: 4px; background: var(--line-2);
     border-radius: 4px; margin: 8px auto 4px;
     flex-shrink: 0;

@@ -8,6 +8,7 @@ const { useState: mbS, useEffect: mbE, useRef: mbR, useMemo: mbM, useCallback: m
 // ==================== BOTTOM SHEET PRIMITIVE ====================
 function BottomSheet({ open, onClose, title, height = '70vh', children, actionRight, backdropClass = '' }) {
   const sheetRef = mbR(null);
+  const drag = mbR(null);
   const [dragY, setDragY] = mbS(0);
   const [dragging, setDragging] = mbS(false);
 
@@ -22,46 +23,51 @@ function BottomSheet({ open, onClose, title, height = '70vh', children, actionRi
     };
   }, [open, onClose]);
 
-  const onHandleDown = (e) => {
-    const startY = e.touches ? e.touches[0].clientY : e.clientY;
+  mbE(() => {
+    if (open) return;
+    drag.current = null;
+    setDragY(0);
+    setDragging(false);
+  }, [open]);
+
+  const onHandleDown = (event) => {
+    if (event.button !== 0 || drag.current) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = { pointerId: event.pointerId, startY: event.clientY };
     setDragging(true);
-    const move = (ev) => {
-      const y = ev.touches ? ev.touches[0].clientY : ev.clientY;
-      setDragY(Math.max(0, y - startY));
-    };
-    const up = () => {
-      setDragging(false);
-      if (sheetRef.current) {
-        const h = sheetRef.current.getBoundingClientRect().height;
-        if (dragY > h * 0.28) onClose();
-      }
-      setDragY(0);
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('touchmove', move);
-      window.removeEventListener('touchend', up);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    window.addEventListener('touchmove', move);
-    window.addEventListener('touchend', up);
+  };
+
+  const onHandleMove = (event) => {
+    if (drag.current?.pointerId !== event.pointerId) return;
+    setDragY(Math.max(0, event.clientY - drag.current.startY));
+  };
+
+  const finishDrag = (event) => {
+    if (drag.current?.pointerId !== event.pointerId) return;
+    const distance = event.clientY - drag.current.startY;
+    const height = sheetRef.current?.offsetHeight;
+    drag.current = null;
+    setDragging(false);
+    setDragY(0);
+    if (event.type === 'pointerup' && height && distance > height * 0.28) onClose();
   };
 
   if (!open) return null;
 
   return (
     <div className={'sheet-back ' + backdropClass} onClick={onClose}>
-      <div className="sheet safe-bottom" ref={sheetRef}
+      <div className="sheet safe-bottom" ref={sheetRef} data-dragging={dragging}
         onClick={e => e.stopPropagation()}
         style={{
           height,
           transform: dragY ? `translateY(${dragY}px)` : undefined,
-          transition: dragging ? 'none' : undefined,
         }}>
         <div className="sheet-handle"
           onPointerDown={onHandleDown}
-          onTouchStart={onHandleDown}
-          style={{ cursor: 'grab' }} />
+          onPointerMove={onHandleMove}
+          onPointerUp={finishDrag}
+          onPointerCancel={finishDrag}
+          onLostPointerCapture={finishDrag} />
         {(title || actionRight) && (
           <div style={{
             padding: '4px 20px 12px',
