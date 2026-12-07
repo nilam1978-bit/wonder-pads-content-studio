@@ -12,7 +12,7 @@ async function main(){
  if(process.env.TEST_FONT_FILE)await page.route('**/__qa-font.ttf',route=>route.fulfill({contentType:'font/ttf',body:fs.readFileSync(process.env.TEST_FONT_FILE)}));
  try{
   await page.goto(`http://127.0.0.1:${server.address().port}/`);await page.getByRole('button',{name:'Brand Kit',exact:true}).waitFor({timeout:60000});
-  const library=async()=>{await page.getByRole('button',{name:/Start creating/}).first().click();await page.getByRole('button',{name:'Library',exact:true}).click();await page.getByRole('combobox',{name:'Topic',exact:true}).selectOption('qa-website');};
+  const library=async()=>{await page.locator('.studio-banner').click();await page.getByRole('combobox',{name:'Topic',exact:true}).selectOption('qa-website');};
   const saved=()=>page.evaluate(async()=>(await studioStorage.read())?.state);
   const poll=async fn=>{for(let i=0;i<100;i++){const s=await saved();if(s&&fn(s))return s;await page.waitForTimeout(100);}throw Error('State not saved');};
   await library();
@@ -24,12 +24,12 @@ async function main(){
   await page.locator('.ready-library-grid>button').first().click();
   const source=await page.evaluate(()=>window.WONDER_WEBSITE_QA_SOURCE.find(p=>p.title.startsWith('Q&A 02:')));
   assert.equal(await page.locator('.ready-read-slide').count(),source.slides.length);
-  await page.getByRole('button',{name:'Use this content · choose a look',exact:true}).click();
-  s=await poll(s=>s.contentDraft?.name===source.title);assert.equal(s.contentDraft.slides.length,source.slides.length);
-  await page.reload();await page.getByRole('button',{name:'Brand Kit',exact:true}).waitFor({timeout:60000});
-  s=await saved();assert.equal(s.calendar.filter(p=>p.qaNumber).length,37);assert.equal(s.contentDraft.name,source.title);
+  await page.getByRole('button',{name:'Use this content',exact:true}).click();
+  s=await poll(s=>s.projects.some(p=>p.name===source.title));assert.equal(s.projects.find(p=>p.name===source.title).canvases.length,source.slides.length);
+  await page.reload();await page.getByRole('button',{name:'Preview and download',exact:true}).waitFor({timeout:60000});
+  s=await saved();assert.equal(s.calendar.filter(p=>p.qaNumber).length,37);assert(s.projects.some(p=>p.name===source.title));
   assert.deepEqual(errors,[]);
-  console.log('PASS: real app compiles and boots; all 37 numbered Q&A shown in order; Q2 search, exact slide count, named draft and reload persistence.');
+  console.log('PASS: real app compiles and boots; all 37 numbered Q&A shown in order; Q2 search, exact slide count, direct numbered canvas and reload persistence.');
  }catch(error){console.error(errors);throw error;}finally{await browser.close();server.close();}
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});
