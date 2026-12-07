@@ -526,7 +526,7 @@ function sigForThumb(canvas) {
       canvas.elements.map(e => e.id + ':' + Math.round(e.x) + ',' + Math.round(e.y) + ',' +
         Math.round(e.w) + ',' + Math.round(e.h) + ',' + Math.round(e.rot||0) + ',' +
         (e.text||'') + ',' + (e.fill||'') + ',' + (e.color||'') + ',' + !!e.flipX + ',' + !!e.flipY + ',' +
-        sourceKey(e.src) + ',' + (e.type==='icon' ? e.name : '') + ',' + (e.artworkRevision||'') + ',' + JSON.stringify(e.crop||null) + ',' + JSON.stringify(e.filter||null) + ',' + JSON.stringify([e.opacity,e.fontFamily,e.fontSize,e.fontWeight,e.lineHeight,e.letterSpacing,e.align,e.italic,e.underline,e.textEffect,e.textEffectColor,e.textOutlineThickness,e.highlightWords,e.keywordHighlightStyle,e.keywordHighlightColor])).join('|');
+        sourceKey(e.src) + ',' + (e.type==='icon' ? e.name : '') + ',' + (e.artworkRevision||'') + ',' + JSON.stringify(e.crop||null) + ',' + JSON.stringify(e.filter||null) + ',' + JSON.stringify([e.opacity,e.fontFamily,e.fontSize,e.fontWeight,e.lineHeight,e.letterSpacing,e.align,e.italic,e.underline,e.textEffect,e.textEffectColor,e.textOutlineThickness,e.highlightWords,e.keywordHighlightStyle,e.keywordHighlightColor,e.fadeColor,e.fadeDirection,e.fadeCoverage,e.fadeSoftness])).join('|');
   } catch { return ''; }
 }
 

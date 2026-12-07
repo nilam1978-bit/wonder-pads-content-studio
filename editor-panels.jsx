@@ -581,7 +581,7 @@ function ShapesPanel() {
 
   return (
     <>
-      <PanelHeader title="Shapes" subtitle="Click to place" />
+      <PanelHeader title="Shapes" subtitle="Click to place" /><AddColorFadeButton/>
       <div className="shape-preset-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
         {shapes.map(s => (
           <button key={s.label} aria-label={s.label} title={s.label} onClick={() => addShape(s.type, s.extra)}
@@ -1278,6 +1278,7 @@ function ElementProperties({ el }) {
       {['line', 'arrow'].includes(el.type) &&
         <LineProps el={el} update={update} />}
 
+      {el.type === 'color-fade' && <ColorFadeControls key={el.id} el={el}/>}
       {el.type === 'image' && <ImageProps el={el} update={update} />}
       {el.type === 'icon' && <IconProps el={el} update={update} />}
       {el.type === 'frame' && <><FrameProps el={el} update={update} />{el.src&&<ImageProps el={el} update={update} showFlip={false}/>}</>}
@@ -1381,7 +1382,7 @@ function LayerArrangeControls({ elId }) {
 }
 
 function typeLabel(t) {
-  return { text: 'Text', rect: 'Rectangle', circle: 'Circle', triangle: 'Triangle',
+  return { 'color-fade':'Color Fade', text: 'Text', rect: 'Rectangle', circle: 'Circle', triangle: 'Triangle',
     star: 'Star', heart: 'Heart', diamond: 'Diamond', polygon: 'Polygon',
     line: 'Line', arrow: 'Arrow', image: 'Image', icon: 'Icon', frame: 'Frame' }[t] || t;
 }
@@ -1951,6 +1952,7 @@ function layerName(el) {
   return typeLabel(el.type);
 }
 function layerPreviewBg(el) {
+  if(el.type==='color-fade')return colorFadePlan(el).color;
   if (el.type === 'rect' || el.type === 'circle') return el.fill;
   if (el.type === 'image') return `url(${el.src}) center/cover`;
   if (el.type === 'frame') return el.bg;

@@ -149,6 +149,7 @@ function elementToSVG(el, embedImages) {
   const op = el.opacity != null ? ` opacity="${el.opacity}"` : '';
   const stroke = el.stroke && el.stroke !== 'transparent' ? ` stroke="${el.stroke}" stroke-width="${el.strokeWidth || 0}"` : '';
 
+  if(el.type==='color-fade')return `<g transform="${t}"${op}>${colorFadeSVG(el)}</g>`;
   if (el.type === 'rect') {
     const dash = el.dashedStroke && el.strokeWidth ? ` stroke-dasharray="${el.strokeWidth * 2.5} ${el.strokeWidth * 2}"` : '';
     return `<g transform="${t}"${op}><rect width="${el.w}" height="${el.h}" fill="${el.fill}" rx="${el.radius || 0}" ry="${el.radius || 0}"${stroke}${dash}/></g>`;
