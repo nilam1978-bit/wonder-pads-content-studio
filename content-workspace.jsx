@@ -68,6 +68,14 @@ function contentDraftFromPost(post) {
     source:slides.map(s=>'# '+s.title+'\n'+(s.body||'')).join('\n\n')};
   return {...prepared,appliedSource:prepared.source,slides:contentCarouselSlides(prepared.slides,prepared.settings)};
 }
+// Open prepared library content with its default layout, without an intermediate picker.
+function contentProjectFromDraft(draft,brand){
+  const pages=draft.slides.map((slide,i)=>renderContentSlide(slide,draft.settings,brand,{slideNumber:i+1,totalSlides:draft.slides.length}));
+  if(!pages.length)throw new Error('Add some image text first.');
+  return {id:uid(),name:draft.name||'My design',createdAt:now(),updatedAt:now(),canvases:pages,activeCanvasId:pages[0].id,
+    projectType:pages.length===1?'post':'carousel',caption:draft.caption,captionDetached:true,contentWorkspaceSettings:draft.settings,
+    generatedSourceText:draft.appliedSource??draft.source,sourceText:draft.source,sourceDraft:draft.source,contentEntryId:draft.contentEntryId,thumbnail:null};
+}
 function isContentText(e) {
   return e.type==='text'&&!e.fromBrand&&!e.brandSlot&&!e.engagementAction&&!['swipe','number','counter','brandName','shopName','handles','logo','engagementLabel'].includes(e.__role)&&!e.endpointDecoration;
 }

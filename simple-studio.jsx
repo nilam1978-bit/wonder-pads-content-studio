@@ -147,7 +147,7 @@ function SimpleStudioHome() {
     return ['all','progress','finished','archive'].includes(saved) ? saved : 'all';
   });
   const [query,setQuery]=React.useState(()=>sessionStorage.getItem('wpr-work-query') || '');
-  const go=view=>studioOpen(dispatch,view==='carousel'?'words':view,section);
+  const go=view=>{const target=['carousel','words'].includes(view)?'ready-content':view;if(target==='ready-content')sessionStorage.removeItem('wpr-ready-selected');studioOpen(dispatch,target,section);};
   const open=id=>dispatch({type:'open-project',id});
   const openBrand=()=>{sessionStorage.setItem('wpr-back-brand',section);setSection('brand');};
   const brandBack=['home','work'].includes(studioParent('brand'))?studioParent('brand'):'home';
@@ -192,7 +192,7 @@ function SimpleStudioHome() {
     <main className="simple-content"><div className="simple-inner">
       {section==='home'&&<>
         <div className="studio-hero"><div><span className="studio-eyebrow">Welcome back</span><h1>Your studio, in bloom.</h1><p>Design social posts and carousels for Wonder Pads Reusables, all in one soft place.</p></div><div className="hero-count"><b>{projects.length}</b>Designs</div></div>
-        <button className="studio-banner" onClick={()=>go('carousel')}><div className="deco" aria-hidden="true"><i/><i/><i/></div><small>Create</small><h2>Paste my words. Make a post.</h2><p>Paste your text once and choose a carousel or single post, start from a ready-made template, or reuse older writing.</p><span className="go">Start creating ›</span></button>
+        <button className="studio-banner" onClick={()=>go('carousel')}><div className="deco" aria-hidden="true"><i/><i/><i/></div><small>Create</small><h2>Paste my words. Make a post.</h2><p>Paste your text once and choose a carousel or single post, start from a ready-made template, or reuse older writing.</p><span className="go">Write ›</span></button>
         <div className="studio-row">
           <section className="feature" aria-label="Pick up where you left off" style={{flexDirection:'column'}}>
             <div style={{display:'flex',gap:14,alignItems:'flex-start',width:'100%',flexWrap:'wrap'}}><span className="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg></span><div style={{flex:1,minWidth:0}}><small>My work</small><h3>Pick up where you left off</h3><p>{projects.length} {projects.length===1?'design':'designs'} · {inProgress.length} in progress · {finishedList.length} finished</p><button className="open" onClick={()=>openWork()} style={{border:0,background:'transparent',padding:'8px 0',minHeight:44}}>View all →</button></div></div>
@@ -213,7 +213,7 @@ function SimpleStudioHome() {
 
 function SimpleCalendarWorkspace() {
   const {dispatch}=useStore();
-  const openSection=section=>studioOpen(dispatch,section==='create'?'words':section,'home');
+  const openSection=section=>studioOpen(dispatch,section==='create'?'ready-content':section,'home');
   return <div className="simple-shell"><SimpleStudioStyles/>
     <header className="simple-header"><div><strong>Wonder Pads Content Studio</strong><small>Calendar workspace · plan what you will share</small></div><span className="simple-muted">Calendar</span></header>
     <nav className="simple-nav" aria-label="Main navigation">
