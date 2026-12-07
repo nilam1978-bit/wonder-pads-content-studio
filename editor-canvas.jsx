@@ -20,7 +20,7 @@ function ElementView({ el, selected, dispatch, scale, editing, setEditing }) {
     transform: `rotate(${el.rot}deg)`,
     transformOrigin: 'center center',
     opacity: el.opacity,
-    pointerEvents: el.locked ? 'none' : 'auto',
+    pointerEvents: el.locked || (el.type==='color-fade'&&!selected) ? 'none' : 'auto',
   };
 
   const commonProps = {
@@ -29,6 +29,7 @@ function ElementView({ el, selected, dispatch, scale, editing, setEditing }) {
     className: 'element',
   };
 
+  if(el.type==='color-fade')return <div {...commonProps}><svg width={el.w} height={el.h} aria-label="Color Fade" style={{display:'block',pointerEvents:'none'}} dangerouslySetInnerHTML={{__html:colorFadeSVG(el)}}/></div>;
   if(el.type==='text'&&hasTextAppearance(el)&&!editing){
     return <div {...commonProps}><svg data-text-content-id={el.id} aria-label={el.text} role="img" width={el.w} height={textLayout(el).height} style={{display:'block',overflow:'visible',pointerEvents:'none'}} dangerouslySetInnerHTML={{__html:textAppearanceSVG(el)}}/></div>;
   }
@@ -589,7 +590,7 @@ function CanvasArea() {
               onDoubleClick={(e) => {
                 if (el.type === 'text') { setEditing(el.id); dispatch({ type: 'set-selection', ids: [el.id] }); }
               }}
-              style={{ position: 'absolute', left: 0, top: 0, cursor: el.locked ? 'not-allowed' : 'move' }}
+              style={{ position: 'absolute', left: 0, top: 0, pointerEvents:el.type==='color-fade'&&!state.selection.includes(el.id)?'none':undefined, cursor: el.locked ? 'not-allowed' : 'move' }}
             >
               <ElementView el={el} selected={state.selection.includes(el.id)}
                 dispatch={dispatch} scale={state.zoom} editing={editing === el.id} setEditing={setEditing} />

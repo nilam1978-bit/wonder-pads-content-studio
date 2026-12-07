@@ -785,14 +785,14 @@ function MobileCanvasArea({ fitRequest, onSwipe, onEditWords, editingId: editing
               onTouchStart={(e) => { if (!el.locked) startElementDrag(e, el.id); }}
               onPointerDown={(e) => { if (e.pointerType !== 'touch' && !el.locked) startElementDrag(e, el.id); }}
 
-              style={{ position: 'absolute', left: 0, top: 0,
+              style={{ position: 'absolute', left: 0, top: 0, pointerEvents:el.type==='color-fade'&&!state.selection.includes(el.id)?'none':undefined,
                 cursor: el.locked ? 'not-allowed' : 'move' }}
             >
               <ElementView el={el} selected={state.selection.includes(el.id)}
                 dispatch={dispatch} scale={state.zoom}
                 editing={editingId === el.id} setEditing={setEditingId} />
               {/* Invisible, finger-sized grab area around items that are tiny on a phone screen. */}
-              {!el.locked && !el.hidden && editingId !== el.id && (() => {
+              {!el.locked && !el.hidden && (el.type!=='color-fade'||state.selection.includes(el.id)) && editingId !== el.id && (() => {
                 const z = Math.max(0.05, state.zoom);
                 const padX = Math.max(0, (48 / z - el.w) / 2), padY = Math.max(0, (48 / z - el.h) / 2);
                 if (!padX && !padY) return null;
@@ -944,6 +944,7 @@ function MobileRibbon({ label, children, end }) {
 
 function MobileElementsLibrary({tool,onChoose,onClose}){
   if(tool==='elements')return <MobileRibbon label="Elements choices" end={<MobileRibbonClose onClose={onClose} label="Close Elements"/>}>
+    <AddColorFadeButton onAdded={onClose}/>
     {[['frames','frames','Frames'],['shapes','shapes','Shapes'],['icons','flower','Illustrations']].map(([id,icon,label])=>
       <button type="button" key={id} className="mobile-ribbon-tool" onClick={()=>onChoose(id)}><Icon name={icon} size={20}/><span>{label}</span></button>)}
   </MobileRibbon>;
@@ -1246,13 +1247,14 @@ const SHAPE_TYPES = ['rect', 'circle', 'triangle', 'star', 'heart', 'diamond', '
 
 // Which tray tools make sense for each kind of item.
 function trayToolsFor(el) {
+  if(el.type==='color-fade')return ['fade','size','position'];
   if (el.type === 'text') return ['font', 'size', 'colour', 'highlight', 'effects', 'styles', 'format', 'opacity', 'position'];
   if (el.type === 'image') return ['size','flip','fit','replace-artwork','adjust',...(!fitsWholeImage(el)?['corners']:[]),'opacity','position'];
   if (el.type === 'icon') return ['colour','shape',...(CARE_ICON_LIBRARY.some(i=>i.id===el.name)?['accent']:[]), 'size', 'flip', 'replace-icon', 'opacity', 'position'];
   if (el.type === 'frame') return ['size', ...(el.src?['adjust']:[]), 'frame', 'opacity', 'position'];
   return ['colour',...(SHAPE_TYPES.includes(el.type)?['outline','shape']:['shape']),...(el.type==='rect'?['corners']:[]),...(el.type==='polygon'?['sides']:[]), 'size', 'opacity', 'position'];
 }
-const TRAY_LABELS = { styles: 'Text styles', font: 'Font', size: 'Size', colour: 'Colour', format: 'Spacing', opacity: 'Opacity', position: 'Position', highlight:'Highlight', effects:'Effects', flip: 'Flip', adjust: 'Adjust image', frame: 'Frame', fit:'Image fit', shape:'Stroke',corners:'Corners',sides:'Sides',outline:'Stroke',accent:'Soft fill', 'replace-icon': 'Change icon', 'replace-artwork': 'Replace artwork' };
+const TRAY_LABELS = { fade:'Color Fade', styles: 'Text styles', font: 'Font', size: 'Size', colour: 'Colour', format: 'Spacing', opacity: 'Opacity', position: 'Position', highlight:'Highlight', effects:'Effects', flip: 'Flip', adjust: 'Adjust image', frame: 'Frame', fit:'Image fit', shape:'Stroke',corners:'Corners',sides:'Sides',outline:'Stroke',accent:'Soft fill', 'replace-icon': 'Change icon', 'replace-artwork': 'Replace artwork' };
 // The property that holds this item's main colour.
 function colourKey(el) {
   if (el.type === 'text' || el.type === 'icon') return 'color';
@@ -1309,6 +1311,7 @@ function MobileSelectionTools({ el, activeTool, onTool, allSlides=false, onScope
       {tool('Text effects','effects','Effects')}
       {tool('Weight and spacing','format','Spacing')}
     </>:<>
+      {el.type==='color-fade'&&tool('Color Fade','fade')}
       {['image','frame'].includes(el.type)&&<button type="button" className="mobile-ribbon-tool" aria-label="Crop photo" disabled={locked||!el.src} onClick={()=>dispatch({type:'open-photo-crop',id:el.id})}><Icon name="crop" size={18}/><span>Crop</span></button>}
       <PhotoCutoutActions el={el} mobile/>
       {tool('Size','size')}
@@ -1325,7 +1328,7 @@ function MobileSelectionTools({ el, activeTool, onTool, allSlides=false, onScope
       {el.type==='frame' && tool('Frame','frame')}
     </>}
     {tool('Position','position')}
-    {tool('Opacity','opacity')}
+    {el.type!=='color-fade'&&tool('Opacity','opacity')}
     <MobileIconAction label={el.locked ? 'Unlock' : 'Lock'} icon={el.locked ? 'unlock' : 'lock'} onClick={() => update({ locked: !el.locked })} />
     <MobileIconAction label={el.hidden ? 'Show' : 'Hide'} icon={el.hidden ? 'eye' : 'eye_off'} onClick={() => update({ hidden: !el.hidden })} />
   </>;
