@@ -10,9 +10,86 @@ function ColorFadeControls({el}){
     <details><summary style={{minHeight:36,cursor:'pointer'}}>Color <span style={{display:'inline-block',width:18,height:18,borderRadius:4,background:plan.color,verticalAlign:'middle',border:'1px solid #E8C5D8'}}/> {plan.color}</summary><ColorPicker value={plan.color} onChange={fadeColor=>update({fadeColor:colorFadeColor(fadeColor)})}/></details>
     <div role="group" aria-label="Solid side" className="color-fade-directions">{COLOR_FADE_DIRECTIONS.map(([id,label])=><button type="button" key={id} aria-pressed={(el.fadeDirection||'left')===id} onClick={()=>update({fadeDirection:id})}>{label}</button>)}</div>
     {slider('Coverage','fadeCoverage',plan.coverage*100)}
-    {slider('Softness','fadeSoftness',el.fadeSoftness??50)}
     {slider('Opacity','opacity',(el.opacity??1)*100)}
-    <small>Select Color Fade from Layers to move or resize it. When deselected, taps pass through to your photo and text.</small>
+    <small>Drag the feather handle on the canvas away from the line to soften the edge, or back to the line for a crisp split.</small>
     <style>{`.color-fade-controls{border:0;margin:0;padding:8px;display:grid;gap:12px;min-width:0}.color-fade-controls input[type=color]{height:36px;width:44px;flex-shrink:0}.color-fade-controls .text-input{min-width:0;width:100%;box-sizing:border-box}.color-fade-directions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}.color-fade-directions button{min-height:36px;padding:4px 2px;border:1px solid #E8C5D8;border-radius:8px;background:#FAF0F5;color:#6E495E;font-size:11px}.color-fade-directions button[aria-pressed=true]{background:#78265F;color:white}.color-fade-slider{display:grid;gap:4px;font-size:12px}.color-fade-slider>span{display:flex;justify-content:space-between}.color-fade-slider input{width:100%;min-height:32px;margin:0;accent-color:#C574A9}.color-fade-controls small{font-size:11px;line-height:1.4;color:#6E495E}`}</style>
   </fieldset>;
+}
+
+function ColorFadeFeatherHandle({el,viewportScale=1,hitScale=1}){
+  const {live,done}=useLiveElementEdit(el.id);
+  const drag=React.useRef(null);
+  const {center,limit,feather,vector:[x1,y1,x2,y2]}=colorFadePlan(el);
+  const dx=x2-x1,dy=y2-y1;
+  const x=x1+dx*center,y=y1+dy*center;
+  // Leave room between the feather handle and the layer's resize handles.
+  const travel=limit*.8;
+  const position=travel*feather/100;
+  const value=Math.round(feather);
+  if(!travel) return null;
+
+  const patch=(amount,midpoint)=>({
+    fadeCentered:true,fadeCoverage:midpoint*100,
+    fadeSoftness:Math.max(0,Math.min(100,Math.round(amount))),
+  });
+  const start=event=>{
+    event.stopPropagation();
+    if(event.button!==0 || !event.isPrimary || drag.current)return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const angle=(el.rot||0)*Math.PI/180;
+    const a=dx*el.w*viewportScale*travel,b=dy*el.h*viewportScale*travel;
+    const axisX=a*Math.cos(angle)-b*Math.sin(angle);
+    const axisY=a*Math.sin(angle)+b*Math.cos(angle);
+    drag.current={id:event.pointerId,x:event.clientX,y:event.clientY,axisX,axisY,center,feather,last:value};
+  };
+  const move=event=>{
+    const gesture=drag.current;
+    if(gesture?.id!==event.pointerId)return;
+    event.stopPropagation();
+    const {axisX,axisY}=gesture;
+    const fraction=((event.clientX-gesture.x)*axisX+(event.clientY-gesture.y)*axisY)/(axisX**2+axisY**2);
+    const next=patch(gesture.feather+fraction*100,gesture.center);
+    if(next.fadeSoftness===gesture.last)return;
+    gesture.last=next.fadeSoftness;
+    live(next);
+  };
+  const finish=event=>{
+    if(drag.current?.id!==event.pointerId)return;
+    event.stopPropagation();
+    if(event.type==='pointerup')move(event);
+    drag.current=null;
+    done();
+  };
+  const onKeyDown=event=>{
+    const values={ArrowLeft:value-5,ArrowDown:value-5,ArrowRight:value+5,ArrowUp:value+5,Home:0,End:100};
+    if(!Object.hasOwn(values,event.key))return;
+    event.preventDefault();
+    event.stopPropagation();
+    if(drag.current)return;
+    const next=patch(values[event.key],center);
+    if(next.fadeSoftness!==value){live(next);done();}
+  };
+
+  return <>
+    <svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none"
+      style={{position:'absolute',inset:0,width:'100%',height:'100%',pointerEvents:'none'}}>
+      {['white','#78265F'].map((stroke,i)=><line key={stroke}
+        x1={(x+dy*2)*100} y1={(y-dx*2)*100} x2={(x-dy*2)*100} y2={(y+dx*2)*100}
+        stroke={stroke} strokeWidth={i?1:3} strokeDasharray={i?'2 2':undefined} vectorEffect="non-scaling-stroke"/>)}
+    </svg>
+    <button type="button" role="slider" aria-label="Color Fade feather" aria-valuemin={0}
+      aria-valuemax={100} aria-valuenow={value} aria-valuetext={value ? value+'% feathered' : 'Crisp split'}
+      title="Drag to feather the color edge"
+      onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish}
+      onLostPointerCapture={finish} onTouchStart={event=>event.stopPropagation()} onKeyDown={onKeyDown}
+      style={{position:'absolute',left:(x+dx*position)*100+'%',top:(y+dy*position)*100+'%',
+        width:44/hitScale,height:44/hitScale,transform:'translate(-50%,-50%)',padding:0,
+        background:'transparent',border:0,pointerEvents:'auto',touchAction:'none',cursor:'grab',zIndex:1}}>
+      <span aria-hidden="true" style={{display:'grid',placeItems:'center',margin:'auto',
+        width:26/hitScale,height:26/hitScale,borderRadius:'50%',background:'white',color:'#78265F',
+        boxShadow:'0 0 0 1px #78265F, 0 1px 4px #2A1F2A55'}}>
+        <Icon name="opacity" size={15/hitScale}/>
+      </span>
+    </button>
+  </>;
 }
