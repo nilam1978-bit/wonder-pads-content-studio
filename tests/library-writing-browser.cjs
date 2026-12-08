@@ -47,6 +47,15 @@ async function main(){
    const group=drawer.getByRole('group',{name:'Illustration collection'});
    await group.getByRole('button',{name:/^Wash & Care/}).click();await settle();assert.equal(await drawer.getByRole('button',{name:/^Add .* \u00b7 Plush \u00b7 /}).count(),8);
    await group.getByRole('button',{name:/^Orders & Parcels/}).click();await settle();assert.equal(await drawer.getByRole('button',{name:/^Add .* \u00b7 Plush \u00b7 /}).count(),97);
+   const search=drawer.getByRole('searchbox',{name:'Search illustrations'});
+   await search.fill('');
+   await group.getByRole('button',{name:'Wearing & Fit (19)',exact:true}).click();
+   assert.equal(await drawer.locator('.illustration-choice').count(),19);
+   await group.getByRole('button',{name:'Design & Ordering (22)',exact:true}).click();
+   assert.equal(await drawer.locator('.illustration-choice').count(),22);
+   await search.fill('Choose Backer');
+   assert(await drawer.getByRole('button',{name:/^Add Choose Backer/}).count()>0);
+   await search.fill('Plush');
    await group.getByRole('button',{name:/^All /}).click();
    const grid=drawer.locator('.illustration-grid');
    assert.equal(await grid.evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(' ').length),4);
@@ -97,7 +106,21 @@ async function main(){
   mode='error';await button('Rewrite').click();await page.getByRole('alert').filter({hasText:'Test writer unavailable'}).waitFor();
   mode='delay';await button('Rewrite').click();await page.getByRole('status').filter({hasText:'Writing suggestions'}).waitFor();
   await button('Close AI').click();pending();await page.waitForTimeout(100);assert.equal(await page.getByRole('dialog',{name:'Review wording'}).count(),0);
-  assert.deepEqual(errors,[]);console.log('PASS: 320/390px four-column searchable/category gallery, scroll and drawer bounds, six shape choices, shape insertion/export, every AI action, This slide/All slides, cancel/apply/single Undo, malformed/server errors and closed-request cancellation.');
+  await button('Elements').click();await button('Illustrations').click();await button('Expand Illustrations library').click();
+  const fitLibrary=page.getByRole('dialog',{name:'Illustrations library',exact:true});
+  await fitLibrary.getByRole('button',{name:'Wearing & Fit (19)',exact:true}).click();
+  const comfort=fitLibrary.getByRole('button',{name:'Add Check comfort and pad placement',exact:true});
+  assert(await comfort.locator('img').evaluate(async img=>{await img.decode();return img.naturalWidth>=1000;}));
+  await comfort.click();
+  const fitId='wp-original-check-comfort-and-pad-placement';
+  await page.waitForFunction(id=>activeCanvas(window.qaState).elements.some(el=>el.stickerId===id),fitId);
+  const artwork=await page.evaluate(id=>{
+    const el=activeCanvas(window.qaState).elements.find(e=>e.stickerId===id);
+    return {source:el.src,svg:elementToSVG(el,false)};
+  },fitId);
+  assert.equal(artwork.source,`assets/stickers/${fitId}.webp`);
+  assert(artwork.svg.includes(artwork.source),'Export uses the full-size artwork.');
+  assert.deepEqual(errors,[]);console.log('PASS: 320/390px four-column searchable/category gallery, transparent sticker insertion and SVG export, scroll and drawer bounds, six shape choices, shape insertion/export, every AI action, This slide/All slides, cancel/apply/single Undo, malformed/server errors and closed-request cancellation.');
  }catch(error){console.error(errors);fs.writeFileSync(path.join(output,'failure.txt'),await page.locator('body').innerText());await page.screenshot({path:path.join(output,'failure.png')});throw error;}
  finally{if(pending)pending();await browser.close();await new Promise(resolve=>server.close(resolve));}
 }
