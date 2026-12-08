@@ -8,6 +8,21 @@ for (const id of ['watercolor-like','watercolor-share','watercolor-comment','wat
   assert(item && item.category==='social' && !item.crop && !item.opaque, id);
 }
 for(const item of items){assert(item.width>0&&item.height>0);if(item.crop){const c=item.crop;assert(c.x>=0&&c.y>=0&&c.x+c.w<=item.sheetWidth&&c.y+c.h<=item.sheetHeight);assert.equal(item.width,c.w);assert.equal(item.height,c.h);}assert(/^assets\/stickers\/[a-z0-9-]+\.webp$/.test(item.src));const b=fs.readFileSync(path.join(root,item.src));assert.equal(b.toString('ascii',0,4),'RIFF');assert.equal(b.toString('ascii',8,12),'WEBP');}
+
+const originals=items.filter(item=>item.id.startsWith('wp-original-'));
+assert.equal(originals.length,132,'All the reviewed standalone illustrations are registered.');
+assert.equal(originals.filter(item=>item.highResOriginal && item.label.endsWith(' · High-res original')).length,11);
+assert.equal(originals.filter(item=>item.category==='fit').length,19);
+assert.equal(originals.filter(item=>item.category==='design').length,22);
+assert.equal(new Set(originals.map(item=>item.src)).size,132);
+for(const item of originals){
+  assert(!item.crop&&!item.opaque,item.id);
+  const b=fs.readFileSync(path.join(root,item.src));
+  assert.equal(b.toString('ascii',12,16),'VP8X',item.id);
+  assert(b[20]&0x10,`Expected alpha channel for ${item.id}`);
+  assert.equal(1+b.readUIntLE(24,3),item.width,item.id);
+  assert.equal(1+b.readUIntLE(27,3),item.height,item.id);
+}
 const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
 assert(html.indexOf("'floral-stickers.js'")<html.indexOf("'editor-panels.jsx'"));
 console.log(`PASS: ${items.length} unique bundled illustrations, image metadata, WebP assets and script loading order.`);

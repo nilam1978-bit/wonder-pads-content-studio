@@ -703,7 +703,7 @@ function IconsPanel({ replacement = null, onReplaced } = {}) {
   const latest = React.useRef(null);
   latest.current = { canvas, replacement };
   React.useEffect(() => () => { latest.current = null; }, []);
-  const groups = [['all','All'],['care','Wash & Care'],['social','Social & CTA'],['shops','Shops & Stalls'],['orders','Orders & Parcels'],['nature','Flowers & Nature'],['makers','Makers']];
+  const groups = [['all','All'],['fit','Wearing & Fit'],['design','Design & Ordering'],['care','Wash & Care'],['social','Social & CTA'],['shops','Shops & Stalls'],['orders','Orders & Parcels'],['nature','Flowers & Nature'],['makers','Makers']];
   const matches = FLORAL_STICKERS.filter(item => (category === 'all' || item.category === category) &&
     (item.label + ' ' + groups.find(g => g[0] === item.category)?.[1]).toLowerCase().includes(query.trim().toLowerCase()));
 
