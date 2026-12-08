@@ -42,7 +42,7 @@ function MobileToolTray({el,tool,onClose,allSlides=false}){
   const {state,dispatch}=useStore(),canvas=activeCanvas(state),{live,done}=useLiveElementEdit(el.id),host=React.useRef(null);
   const update=patch=>dispatch({type:'update-element',id:el.id,patch});
   const [widthOpen,setWidthOpen]=React.useState(false);
-  if(tool==='fade')return <section className="mobile-ribbon-panel" aria-label="Color Fade controls"><header><strong>Color Fade</strong><button className="mobile-ribbon-pin" onClick={onClose}>Done</button></header><div className="mobile-ribbon-panel-body"><ColorFadeControls key={el.id} el={el}/></div></section>;
+  if(tool==='fade')return <MobileColorFadePanel onClose={onClose}><ColorFadeControls key={el.id} el={el} compact/></MobileColorFadePanel>;
   if(tool==='styles')return <MobileSelectedTextStyle key={el.id+':'+allSlides} el={el} allSlides={allSlides} onClose={onClose}/>;
   const slider=(label,key,min,max,step=1,value=el[key],make=value=>({[key]:value}),unit='px')=><MobileControlSlider key={label} label={label} unit={unit} value={Number(value)||0} min={min} max={max} step={step} onLive={value=>live(make(value))} onDone={done} onSet={value=>update(make(value))}/>;
   if(['highlight','effects'].includes(tool))return <section className="mobile-ribbon-panel" aria-label={tool==='highlight'?'Highlight controls':'Effects controls'}><TextAppearanceControls key={el.id} el={el} mode={tool} update={update}/></section>;

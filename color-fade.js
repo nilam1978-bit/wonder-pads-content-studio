@@ -48,4 +48,12 @@ function colorFadeSVG(el,id='color-fade-'+uid()){
 function newColorFade(canvas,brand){
   return newElement('color-fade',{x:0,y:0,w:canvas.w,h:canvas.h,fadeColor:colorFadeColor(brand?.colors?.[0]||'#F1CFEA'),fadeDirection:'left',fadeCoverage:50,fadeSoftness:50,fadeCentered:true});
 }
+function insertColorFade(items,fade){
+  const isText=el=>el.type==='text'&&!el.isBackground;
+  const firstText=items.findIndex(isText);
+  const lastPhoto=items.reduce((last,el,i)=>['image','frame'].includes(el.type)?i:last,-1);
+  const at=Math.max(lastPhoto+1,firstText<0?items.length:firstText);
+  const before=items.slice(0,at);
+  return [...before.filter(el=>!isText(el)),fade,...before.filter(isText),...items.slice(at)];
+}
 Object.assign(window,{COLOR_FADE_DIRECTIONS,colorFadeColor,colorFadePlan,colorFadeSVG,newColorFade});

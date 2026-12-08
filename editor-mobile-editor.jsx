@@ -120,6 +120,7 @@ function MobileEditor({ onExit, onPreview, onSource, onResize, onBulkCreate }) {
   const canvas = activeCanvas(state);
 
   const [openSheet, setOpenSheet] = meS(null);
+  const [fadeDraft,setFadeDraft]=meS(null);
   const [multiSelecting,setMultiSelecting]=meS(false);
   // The active tool opens above the ribbon without changing the canvas layout.
   const [tray, setTray] = meS(null);
@@ -139,7 +140,10 @@ function MobileEditor({ onExit, onPreview, onSource, onResize, onBulkCreate }) {
   const primaryEl = canvas ? canvas.elements.find(e => e.id === state.selection[0]) : null;
   const toggleSelected=id=>{const el=canvas.elements.find(e=>e.id===id);if(!el||el.locked||el.hidden)return;dispatch({type:'set-selection',ids:state.selection.includes(id)?state.selection.filter(x=>x!==id):[...state.selection,id]});};
   const startMultiple=()=>{setWordDraft(null);setMultiSelecting(true);setTray(null);dispatch({type:'set-selection',ids:state.selection.filter(id=>canvas.elements.some(e=>e.id===id&&!e.locked&&!e.hidden))});};
-  meE(()=>setMultiSelecting(false),[canvas?.id]);
+  meE(()=>{
+    setMultiSelecting(false);
+    setOpenSheet(current=>current==='add-fade'?null:current);
+  },[proj?.id,canvas?.id]);
   meE(()=>{if(state.selection.length>1)setMultiSelecting(true);},[state.selection.length]);
   // Stop typing if the selection moves to something else.
   meE(() => { if (editingId && (!primaryEl || primaryEl.id !== editingId)) endEdit(); }, [primaryEl?.id, editingId]);
@@ -178,7 +182,7 @@ function MobileEditor({ onExit, onPreview, onSource, onResize, onBulkCreate }) {
       // Only actual controls are inside. Blank dock padding must also dismiss.
       if(target.closest?.('.mobile-ribbon,.mobile-ribbon-panel,.mobile-elements-library,.compact-word-editor,dialog,.sheet-back,.mobile-ribbon-backdrop'))return;
       setTray(null);setWordDraft(null);
-      if(['text','images','icons','elements','shapes','frames','ai','style','bg'].includes(openSheet))setOpenSheet(null);
+      if(['text','images','icons','elements','shapes','frames','ai','style','bg','add-fade'].includes(openSheet))setOpenSheet(null);
       if(!multiSelecting && (target.closest?.('.mobile-ribbon-dock') || (target.closest?.('[data-mobile-stage]')&&!target.closest?.('[data-el-id],[data-mobile-element-control]')))){
         dispatch({type:'set-selection',ids:[]});
       }
@@ -197,7 +201,25 @@ function MobileEditor({ onExit, onPreview, onSource, onResize, onBulkCreate }) {
     setOpenSheet(current => current===tool && ['style','bg','text','elements','images'].includes(tool) ? null : tool);
   };
 
-  const closeSheet = () => setOpenSheet(null);
+  const closeSheet = () => {
+    setFadeDraft(null);
+    setOpenSheet(null);
+  };
+  const draft=openSheet==='add-fade' && fadeDraft?.projectId===proj.id && fadeDraft.canvasId===canvas.id ? fadeDraft : null;
+  const beginFade=()=>{
+    setFadeDraft({projectId:proj.id,canvasId:canvas.id,element:newColorFade(canvas,state.brand),colourChosen:false});
+    setMultiSelecting(false);
+    setOpenSheet('add-fade');
+  };
+  const updateFade=patch=>setFadeDraft(current=>current&&({
+    ...current,element:{...current.element,...patch},
+    colourChosen:current.colourChosen||Object.hasOwn(patch,'fadeColor'),
+  }));
+  const applyFade=()=>{
+    if(!draft?.colourChosen)return;
+    dispatch({type:'add-color-fade',element:draft.element});
+    closeSheet();
+  };
 
   const pickTool = (tool) => {setWordDraft(null);setTray(t => (t === tool ? null : tool));};
   const clearSelection = () => {
@@ -210,7 +232,7 @@ function MobileEditor({ onExit, onPreview, onSource, onResize, onBulkCreate }) {
     if(event.cancelable)event.preventDefault();
     event.stopPropagation();
     document.activeElement?.blur?.();
-    setOpenSheet(null);clearSelection();
+    closeSheet();clearSelection();
   };
   const slideIndex = proj.canvases.findIndex(page => page.id === canvas.id);
   const swipeSlide = direction => {
@@ -241,18 +263,23 @@ function MobileEditor({ onExit, onPreview, onSource, onResize, onBulkCreate }) {
 
       {/* Canvas area */}
       <div ref={canvasHost} style={{ flex: 1, minHeight: 0, position: 'relative' }}>
-        {openSheet==='pages'?<MobilePagesOverview inline onClose={closeSheet}/>:<MobileCanvasArea fitRequest={fitRequest} onSwipe={openSheet ? undefined : swipeSlide} editingId={editingId} setEditingId={setEditingId}
+        {openSheet==='pages'?<MobilePagesOverview inline onClose={closeSheet}/>:<MobileCanvasArea fadePreview={draft?.colourChosen ? draft.element : null} fitRequest={fitRequest} onSwipe={openSheet ? undefined : swipeSlide} editingId={editingId} setEditingId={setEditingId}
           showTransformHandles={!activeTray && !openSheet&&!multiSelecting&&state.selection.length<2} multiSelecting={multiSelecting} onToggleSelection={toggleSelected}
           onOverview={!openSheet && !multiSelecting ? () => openTool('pages') : undefined}
           onEditWords={beginEdit} onBackground={()=>{if(!multiSelecting)clearSelection();}} />}
       </div>
 
       <div className="mobile-ribbon-dock" hidden={openSheet==='pages'}>
-        {(['text','images','icons','elements','shapes','frames','ai','style','bg'].includes(openSheet)||(!openSheet&&(wordDraft||(activeTray&&activeTray!=='adjust'))))&&<div className="mobile-ribbon-backdrop" aria-hidden="true" onPointerDown={dismissRibbon} onTouchStart={dismissRibbon}/>}
+        {(['text','images','icons','elements','shapes','frames','ai','style','bg'].includes(openSheet)||draft||(!openSheet&&(wordDraft||(activeTray&&activeTray!=='adjust'))))&&<div className="mobile-ribbon-backdrop" aria-hidden="true" onPointerDown={dismissRibbon} onTouchStart={dismissRibbon}/>}
         {['text','images','icons','elements','shapes','frames','ai'].includes(openSheet)&&<div className="mobile-ribbon-context">
           {openSheet==='ai' ? <MobileAiTools key={canvas.id} canvas={canvas} selected={primaryEl} onClose={closeSheet}/> :
-            ['elements','shapes','frames','icons'].includes(openSheet) ? <MobileElementsLibrary key={canvas.id} tool={openSheet} onChoose={openTool} onClose={closeSheet}/> :
+            ['elements','shapes','frames','icons'].includes(openSheet) ? <MobileElementsLibrary key={canvas.id} tool={openSheet} onChoose={openTool} onClose={closeSheet} onConfigureFade={beginFade}/> :
               <MobileInsertLibrary key={canvas.id+openSheet} tool={openSheet} onClose={closeSheet}/>}
+        </div>}
+        {draft&&<div className="mobile-ribbon-context">
+          <MobileColorFadePanel onClose={closeSheet} onDone={draft.colourChosen?applyFade:null}>
+            <ColorFadeOptions el={draft.element} compact onChange={updateFade}/>
+          </MobileColorFadePanel>
         </div>}
         {openSheet==='style' && <MobileSlideStyle key={canvas.id} canvas={canvas} project={proj} onClose={closeSheet} />}
         {openSheet==='bg' && <MobileSlideBackground key={canvas.id} canvas={canvas} project={proj} onClose={closeSheet} />}
@@ -401,7 +428,7 @@ function MobilePagesStrip({ proj, onOpen }) {
   );
 }
 
-function MobileCanvasArea({ fitRequest, onSwipe, onEditWords, editingId: editingIdProp, setEditingId: setEditingIdProp, showTransformHandles = true, onOverview, onBackground, multiSelecting=false, onToggleSelection }) {
+function MobileCanvasArea({ fadePreview, fitRequest, onSwipe, onEditWords, editingId: editingIdProp, setEditingId: setEditingIdProp, showTransformHandles = true, onOverview, onBackground, multiSelecting=false, onToggleSelection }) {
   const { state, dispatch } = useStore();
   const canvas = activeCanvas(state);
   const swipeStart = meR(null);
@@ -734,6 +761,7 @@ function MobileCanvasArea({ fitRequest, onSwipe, onEditWords, editingId: editing
 
   if (!canvas) return null;
 
+  const visibleElements=fadePreview ? insertColorFade(canvas.elements,fadePreview) : canvas.elements;
   const primary = canvas.elements.find(el => state.selection.includes(el.id));
   const handlePosition = primary && stageSize && !primary.locked && !primary.hidden && !editingId && showTransformHandles
     ? mobileTransformHandlePosition(primary, state.zoom, pan, stageSize)
@@ -781,7 +809,9 @@ function MobileCanvasArea({ fitRequest, onSwipe, onEditWords, editingId: editing
             background: renderBg(canvas.bg),
             overflow: 'hidden',
           }}>
-          {canvas.elements.map(el => (
+          {visibleElements.map(el => el===fadePreview
+            ? <div key={el.id} aria-hidden="true" data-color-fade-preview><ElementView el={el}/></div>
+            : (
             <div key={el.id} data-mobile-element-control={el.id}
               onPointerDownCapture={e=>{if(multiSelecting){e.stopPropagation();e.preventDefault();multiTap.current={id:el.id,pointer:e.pointerId,x:e.clientX,y:e.clientY};}}}
               onPointerUpCapture={e=>{if(multiSelecting){e.stopPropagation();const tap=multiTap.current;multiTap.current=null;if(tap?.pointer===e.pointerId&&tap.id===el.id&&!gestureRef.current&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<8)onToggleSelection(el.id);}}}
@@ -950,19 +980,19 @@ function MobileRibbon({ label, children, end }) {
   );
 }
 
-function MobileElementsLibrary({tool,onChoose,onClose}){
+function MobileElementsLibrary({tool,onChoose,onClose,onConfigureFade}){
   if(tool==='elements')return <MobileRibbon label="Elements choices" end={<MobileRibbonClose onClose={onClose} label="Close Elements"/>}>
-    <AddColorFadeButton onAdded={onClose}/>
+    <AddColorFadeButton onConfigure={onConfigureFade}/>
     {[['frames','frames','Frames'],['shapes','shapes','Shapes'],['icons','flower','Illustrations']].map(([id,icon,label])=>
       <button type="button" key={id} className="mobile-ribbon-tool" onClick={()=>onChoose(id)}><Icon name={icon} size={20}/><span>{label}</span></button>)}
   </MobileRibbon>;
-  return <div className="mobile-elements-library"><button className="mobile-elements-back" aria-label="Back to Elements" onClick={()=>onChoose('elements')}><Icon name="arrow_left" size={18}/></button><MobileInsertLibrary key={tool} tool={tool} onClose={onClose}/></div>;
+  return <div className="mobile-elements-library"><button className="mobile-elements-back" aria-label="Back to Elements" onClick={()=>onChoose('elements')}><Icon name="arrow_left" size={18}/></button><MobileInsertLibrary key={tool} tool={tool} onClose={onClose} onConfigureFade={onConfigureFade}/></div>;
 }
 
-function MobileInsertLibrary({tool,onClose}){
+function MobileInsertLibrary({tool,onClose,onConfigureFade}){
   const [open,setOpen]=meS(false),host=meR(null);
   const title={text:'Text',images:'Images',icons:'Illustrations',shapes:'Shapes',frames:'Frames'}[tool];
-  const content=tool==='text'?<MobileTextPresets/>:tool==='images'?<ImagesPanel/>:tool==='icons'?<IconsPanel/>:tool==='shapes'?<ShapesPanel/>:<FramesPanel/>;
+  const content=tool==='text'?<MobileTextPresets/>:tool==='images'?<ImagesPanel/>:tool==='icons'?<IconsPanel/>:tool==='shapes'?<ShapesPanel onConfigureFade={onConfigureFade}/>:<FramesPanel/>;
   const items=<div ref={host} className={open&&tool!=='text'?'mobile-insert-full':'mobile-insert-preview'} data-tool={tool}>{content}</div>;
   return open?<MobileLibraryDrawer title={title+' library'} onDismiss={onClose} onClose={()=>setOpen(false)}>{items}</MobileLibraryDrawer>:<MobileLibraryStrip title={title} onExpand={['images','icons','shapes'].includes(tool)?()=>setOpen(true):undefined} onClose={onClose}>{['images','icons'].includes(tool)&&<button className="mobile-insert-upload" onClick={()=>host.current?.querySelector('input[type=file]')?.click()} aria-label={'Upload '+title.toLowerCase()}><Icon name="upload" size={22}/><span>Upload</span></button>}{items}</MobileLibraryStrip>;
 }

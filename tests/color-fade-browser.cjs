@@ -17,15 +17,41 @@ async function main(){
   const project=s=>s.projects.find(p=>p.id==='fade-project'),elements=s=>project(s).canvases[0].elements;
   await page.evaluate(async()=>{const c=document.createElement('canvas');c.width=1080;c.height=1350;const g=c.getContext('2d');g.fillStyle='#178EA1';g.fillRect(0,0,1080,1350);g.fillStyle='#ECDDB5';g.fillRect(700,0,380,1350);const photo=newElement('image',{id:'photo',src:c.toDataURL(),x:0,y:0,w:1080,h:1350});const text=newElement('text',{id:'tiny',text:'Small text stays easy to grab',__role:'body',x:100,y:250,w:600,fontSize:22,fontFamily:'Arial',align:'left'});text.h=textLayout(text).height;const canvas={id:'fade-page',w:1080,h:1350,bg:{type:'color',value:'#fff'},elements:[photo,text]};const state={...initialState(),projects:[{id:'fade-project',name:'Color Fade test',createdAt:1,updatedAt:1,activeCanvasId:canvas.id,canvases:[canvas]}],activeProjectId:'fade-project'};const record=await studioStorage.read();await studioStorage.write(state,record?.revision??null);sessionStorage.setItem('wpr-open-design','fade-project');});
   await page.reload();await page.getByRole('button',{name:'Preview and download',exact:true}).waitFor({timeout:60000});
-  await page.getByRole('toolbar',{name:'Page tools',exact:true}).getByRole('button',{name:'Elements',exact:true}).click();await page.getByRole('button',{name:'Color Fade',exact:true}).click();
+  const openFade=async()=>{
+    await page.getByRole('toolbar',{name:'Page tools',exact:true}).getByRole('button',{name:'Elements',exact:true}).click();
+    await page.getByRole('button',{name:'Color Fade',exact:true}).click();
+  };
+  const panel=page.getByRole('region',{name:'Color Fade controls',exact:true});
+  const preview=page.locator('[data-color-fade-preview]');
+  const chooseColour=async()=>{
+    await panel.getByRole('button',{name:'Colour',exact:true}).click();
+    await panel.getByRole('button',{name:'Colour #4A1E48',exact:true}).first().click();
+    await preview.waitFor();
+    assert.equal(elements(await saved()).filter(e=>e.type==='color-fade').length,0);
+  };
+  await openFade();
+  assert.equal(await preview.count(),0);
+  assert(await panel.getByRole('button',{name:'Done',exact:true}).isDisabled());
+  await panel.getByRole('button',{name:'Fade position',exact:true}).click();
+  await panel.getByRole('button',{name:'Right',exact:true}).click();
+  assert.equal(await preview.count(),0);
+  await chooseColour();
+  await panel.getByRole('button',{name:'Cancel',exact:true}).click();
+  assert.equal(await preview.count(),0);
+  assert.equal(elements(await saved()).filter(e=>e.type==='color-fade').length,0);
+  await openFade();await chooseColour();
+  await panel.getByRole('button',{name:'Done',exact:true}).click();
+  assert.equal(await panel.count(),0);
+  assert.equal(await preview.count(),0);
   let state=await poll(s=>elements(s).some(e=>e.type==='color-fade')),fade=elements(state).find(e=>e.type==='color-fade');const id=fade.id;
   assert.equal(fade.x,0);assert.equal(fade.y,0);assert.equal(fade.w,1080);assert.equal(fade.h,1350);assert.equal(fade.opacity,1);assert.deepEqual(elements(state).map(e=>e.id),['photo',id,'tiny']);
   const stackCheck=await page.evaluate(()=>{const state=initialState(),photo=newElement('image',{id:'p'}),text=newElement('text',{id:'t'}),canvas={id:'c',w:1080,h:1350,elements:[text,photo]},project={id:'p',canvases:[canvas],activeCanvasId:'c'};state.projects=[project];state.activeProjectId='p';const fade=newColorFade(canvas,state.brand),added=reducer(state,{type:'add-color-fade',element:fade}),undone=reducer(added,{type:'undo'});return {added:added.projects[0].canvases[0].elements.map(el=>el.type),restored:JSON.stringify(undone.projects[0].canvases[0].elements)===JSON.stringify(canvas.elements)};});assert.deepEqual(stackCheck.added,['image','color-fade','text']);assert(stackCheck.restored,'Undo restores even an interleaved original stack');
   const tools=page.getByRole('toolbar',{name:'Selected element tools',exact:true}),controls=()=>page.getByRole('group',{name:'Color Fade settings',exact:true});
-  await tools.getByRole('button',{name:'Color Fade',exact:true}).click();await controls().locator('summary').click();await controls().getByRole('button',{name:'Colour #4A1E48',exact:true}).click();await poll(s=>elements(s).find(e=>e.id===id).fadeColor==='#4A1E48');await controls().locator('summary').click();
+  await tools.getByRole('button',{name:'Color Fade',exact:true}).click();
+  await controls().getByRole('button',{name:'Fade position',exact:true}).click();
   for(const [direction,label]of [['right','Right'],['top','Top'],['bottom','Bottom'],['top-left','Top-left'],['top-right','Top-right'],['bottom-left','Bottom-left'],['bottom-right','Bottom-right'],['left','Left']]){await controls().getByRole('button',{name:label,exact:true}).click();await poll(s=>elements(s).find(e=>e.id===id).fadeDirection===direction);}
   const slide=async(label,value,key)=>{const node=controls().getByRole('slider',{name:'Color Fade '+label,exact:true});await node.evaluate((node,value)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(node,value);node.dispatchEvent(new Event('input',{bubbles:true}));node.dispatchEvent(new Event('change',{bubbles:true}));},value);await poll(s=>elements(s).find(e=>e.id===id)[key]===(key==='opacity'?value/100:value));};
-  await slide('Coverage',35,'fadeCoverage');await slide('Opacity',70,'opacity');
+  await slide('Coverage',35,'fadeCoverage');await controls().getByRole('button',{name:'Colour',exact:true}).click();await slide('Opacity',70,'opacity');
   await page.getByRole('button',{name:'Undo',exact:true}).click();await poll(s=>elements(s).find(e=>e.id===id).opacity===1);await page.getByRole('button',{name:'Redo',exact:true}).click();await poll(s=>elements(s).find(e=>e.id===id).opacity===.7);
   await page.getByRole('button',{name:'Layers',exact:true}).click();await page.locator('[data-mobile-layer="'+id+'"]').getByRole('button',{name:'Color Fade',exact:true}).click();
   if(await controls().count())await page.getByRole('region',{name:'Color Fade controls',exact:true}).getByRole('button',{name:'Done',exact:true}).click();
