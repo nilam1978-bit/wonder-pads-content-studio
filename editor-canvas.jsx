@@ -681,6 +681,8 @@ function CanvasSelectionOverlay({ el, scale, viewportScale = 1, onHandle, onRota
   return (
     <div style={style}>
       <div className="sel-ring" />
+      {el.type==='color-fade' && !el.locked && !el.hidden &&
+        <ColorFadeFeatherHandle key={el.id} el={el} viewportScale={scale*viewportScale} hitScale={safeViewportScale}/>}
       {handles.filter(h => !keepsAspectOnResize(el) || h.key.length === 2).map(h => (
         <button key={h.key} type="button"
           data-resize-handle={h.key}

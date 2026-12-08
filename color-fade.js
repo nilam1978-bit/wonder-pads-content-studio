@@ -20,15 +20,32 @@ function colorFadeColor(value){
 function colorFadePlan(el){
   const percent=(value,fallback)=>Math.max(0,Math.min(100,Number.isFinite(+value)?+value:fallback));
   const coverage=percent(el.fadeCoverage??50,50)/100,softness=percent(el.fadeSoftness??50,50)/100;
-  return {color:colorFadeColor(el.fadeColor),coverage,end:coverage+(1-coverage)*softness,
-    vector:(COLOR_FADE_DIRECTIONS.find(d=>d[0]===el.fadeDirection)||COLOR_FADE_DIRECTIONS[0])[2]};
+  const legacyEnd=coverage+(1-coverage)*softness;
+  const center=el.fadeCentered ? coverage : (coverage+legacyEnd)/2;
+  const limit=Math.min(center,1-center);
+  const halfWidth=el.fadeCentered ? limit*softness : (legacyEnd-coverage)/2;
+  return {
+    color:colorFadeColor(el.fadeColor),coverage,center,limit,
+    start:el.fadeCentered ? center-halfWidth : coverage,
+    end:el.fadeCentered ? center+halfWidth : legacyEnd,
+    feather:limit ? halfWidth/limit*100 : 0,
+    vector:(COLOR_FADE_DIRECTIONS.find(d=>d[0]===el.fadeDirection)||COLOR_FADE_DIRECTIONS[0])[2],
+  };
 }
 function colorFadeSVG(el,id='color-fade-'+uid()){
-  const {color,coverage,end,vector:[x1,y1,x2,y2]}=colorFadePlan(el);
-  // Separate stop-opacity uses the SAME RGB even on the fully clear side.
-  return `<defs><linearGradient id="${id}" x1="${x1*100}%" y1="${y1*100}%" x2="${x2*100}%" y2="${y2*100}%" color-interpolation="sRGB"><stop offset="0" stop-color="${color}" stop-opacity="1"/><stop offset="${coverage}" stop-color="${color}" stop-opacity="1"/><stop offset="${end}" stop-color="${color}" stop-opacity="0"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs><rect width="${Math.max(0,el.w)}" height="${Math.max(0,el.h)}" fill="${coverage===1?color:'url(#'+id+')'}"/>`;
+  const {color,start,end,vector:[x1,y1,x2,y2]}=colorFadePlan(el);
+  // Use the same RGB from fully solid to fully clear. Ease the alpha at both edges.
+  const steps=el.fadeCentered && end>start ? 8 : 1;
+  const stops=[[0,1]];
+  for(let i=0;i<=steps;i++){
+    const t=i/steps;
+    stops.push([start+(end-start)*t,1-(steps===1 ? t : t*t*(3-2*t))]);
+  }
+  stops.push([1,0]);
+  const markup=stops.map(([offset,alpha])=>`<stop offset="${offset}" stop-color="${color}" stop-opacity="${alpha}"/>`).join('');
+  return `<defs><linearGradient id="${id}" x1="${x1*100}%" y1="${y1*100}%" x2="${x2*100}%" y2="${y2*100}%" color-interpolation="sRGB">${markup}</linearGradient></defs><rect width="${Math.max(0,el.w)}" height="${Math.max(0,el.h)}" fill="${start===1?color:'url(#'+id+')'}"/>`;
 }
 function newColorFade(canvas,brand){
-  return newElement('color-fade',{x:0,y:0,w:canvas.w,h:canvas.h,fadeColor:colorFadeColor(brand?.colors?.[0]||'#F1CFEA'),fadeDirection:'left',fadeCoverage:50,fadeSoftness:50});
+  return newElement('color-fade',{x:0,y:0,w:canvas.w,h:canvas.h,fadeColor:colorFadeColor(brand?.colors?.[0]||'#F1CFEA'),fadeDirection:'left',fadeCoverage:50,fadeSoftness:50,fadeCentered:true});
 }
 Object.assign(window,{COLOR_FADE_DIRECTIONS,colorFadeColor,colorFadePlan,colorFadeSVG,newColorFade});

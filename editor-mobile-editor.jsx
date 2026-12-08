@@ -900,6 +900,8 @@ function MobileSelectionOverlay({ el, scale, onResize, onMove }) {
   return (
     <div data-mobile-element-control={el.id} style={style}>
       <div style={{ position: 'absolute', inset: 0, outline: '2px solid var(--pink-500)' }} />
+      {el.type==='color-fade' && !el.locked && !el.hidden &&
+        <ColorFadeFeatherHandle key={el.id} el={el} viewportScale={scale}/>}
       {onMove && (bw < 56 || bh < 56) && (
         <div aria-hidden="true" style={{
           position: 'absolute', left: '50%', top: '50%',
