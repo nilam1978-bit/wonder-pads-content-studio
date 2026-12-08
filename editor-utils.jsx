@@ -863,15 +863,7 @@ function reducer(state, action) {
     }
     case 'add-color-fade': {
       const next=activeProjectMutate(project=>{const canvas=project.canvases.find(c=>c.id===project.activeCanvasId);
-        const items=canvas.elements,firstText=items.findIndex(el=>el.type==='text'&&!el.isBackground);
-        const lastPhoto=items.reduce((last,el,i)=>['image','frame'].includes(el.type)?i:last,-1);
-        const at=Math.max(lastPhoto+1,firstText<0?items.length:firstText);
-        const before=items.slice(0,at),after=items.slice(at);
-        // Establish photo -> fade -> text only when explicitly adding this layer.
-        // Lift text that was below a photo; preserve relative text/non-text order.
-        const lift=el=>el.type==='text'&&!el.isBackground;
-        const elements=[...before.filter(el=>!lift(el)),action.element,...before.filter(lift),...after];
-        return patchCanvas(project,canvas.id,{elements});
+        return patchCanvas(project,canvas.id,{elements:insertColorFade(canvas.elements,action.element)});
       });
       return {...next,selection:[action.element.id]};
     }

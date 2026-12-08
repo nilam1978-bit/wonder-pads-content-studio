@@ -548,7 +548,7 @@ const CALM_HANDMADE_PRESETS = [
 ];
 
 // ------- Shapes panel -------
-function ShapesPanel() {
+function ShapesPanel({onConfigureFade}) {
   const { state, dispatch } = useStore();
   const canvas = activeCanvas(state);
   const addShape = (type, extra = {}) => {
@@ -581,7 +581,7 @@ function ShapesPanel() {
 
   return (
     <>
-      <PanelHeader title="Shapes" subtitle="Click to place" /><AddColorFadeButton/>
+      <PanelHeader title="Shapes" subtitle="Click to place" /><AddColorFadeButton onConfigure={onConfigureFade}/>
       <div className="shape-preset-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
         {shapes.map(s => (
           <button key={s.label} aria-label={s.label} title={s.label} onClick={() => addShape(s.type, s.extra)}
