@@ -34,9 +34,9 @@ function StudioSourceTabs({ current, disabled = false }) {
   </nav>;
 }
 
-function StudioSectionHeader({title,subtitle,icon='text',onBack,backLabel='Back',actions,disabled=false,className=''}) {
+function StudioSectionHeader({title,subtitle,icon='text',onBack,backLabel='Back',backText,actions,disabled=false,className=''}) {
   return <><SimpleStudioStyles/><header className={'studio-section-header '+className}>
-    <button className="studio-section-back" type="button" onClick={onBack} disabled={disabled} aria-label={backLabel} title={backLabel}><Icon name="arrow_left" size={20}/><span>Back</span></button>
+    <button className="studio-section-back" type="button" onClick={onBack} disabled={disabled} aria-label={backLabel} title={backLabel}><Icon name="arrow_left" size={20}/><span className={backText ? 'studio-back-text' : undefined}>{backText || 'Back'}</span></button>
     <span className="studio-section-icon" aria-hidden="true"><Icon name={icon} size={22}/></span>
     <div className="studio-section-heading"><h1>{title}</h1>{subtitle&&<p>{subtitle}</p>}</div>
     {actions&&<div className="studio-section-actions">{actions}</div>}
@@ -54,7 +54,7 @@ function SimpleStudioStyles() {
     .studio-section-header .studio-section-heading p{font:11px/1.4 Montserrat,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#826d7e;margin:4px 0 0}
     .studio-section-actions{display:flex;align-items:center;gap:8px;flex:none}.studio-section-actions button{min-width:44px;min-height:44px}
     .studio-section-header button:focus-visible{outline:2px solid #893773;outline-offset:2px}
-    @media(max-width:639px){.studio-section-header{gap:9px;padding:12px 16px}.studio-section-header .studio-section-back span{display:none}.studio-section-header .studio-section-heading h1{font-size:21px}.studio-section-header .studio-section-heading p{font-size:10px;letter-spacing:.04em}.studio-section-header .studio-section-icon{width:36px;height:36px}.studio-section-actions .desktop-only{display:none}}
+    @media(max-width:639px){.studio-section-header{gap:9px;padding:12px 16px}.studio-section-header .studio-section-back span:not(.studio-back-text){display:none}.studio-section-header .studio-section-heading h1{font-size:21px}.studio-section-header .studio-section-heading p{font-size:10px;letter-spacing:.04em}.studio-section-header .studio-section-icon{width:36px;height:36px}.studio-section-actions .desktop-only{display:none}}
     @media(max-width:359px){.studio-section-header{gap:7px;padding-inline:10px}.studio-section-header .studio-section-icon{display:none}}
     .simple-shell{height:var(--studio-viewport-height,100dvh);display:flex;flex-direction:column;background:#fcf6fa;color:#2a1f2a;overflow:hidden}
     .simple-header{display:flex;align-items:center;justify-content:space-between;padding:16px 24px;background:white;border-bottom:1px solid #efdfeb;gap:12px;flex-shrink:0}

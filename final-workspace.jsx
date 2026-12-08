@@ -80,11 +80,26 @@ function PreviewDownloads({project,pages,disabled,onClose,onDownload}) {
 function ProjectPreview({project,canvas,index,caption,go,onEdit,onDownload,busy,error,copyForPosting,copyNotice,copyFallback,onCloseCopy,fallbackRef}) {
   const {dispatch}=useStore(),[scope,setScope]=React.useState('all'),[chosen,setChosen]=React.useState([]),[downloads,setDownloads]=React.useState(false),[editing,setEditing]=React.useState(false),[captionDraft,setCaptionDraft]=React.useState('');
   const touch=React.useRef(null);
+  const startSwipe=event=>{
+    const finger=event.touches.length===1 ? event.touches[0] : null;
+    touch.current=finger && {id:finger.identifier,x:finger.clientX,y:finger.clientY};
+  };
+  const endSwipe=event=>{
+    const start=touch.current;
+    touch.current=null;
+    if(!start || event.touches.length) return;
+    const finger=Array.from(event.changedTouches).find(item=>item.identifier===start.id);
+    if(!finger) return;
+    const dx=finger.clientX-start.x;
+    const dy=finger.clientY-start.y;
+    if(Math.abs(dx)>45 && Math.abs(dx)>Math.abs(dy)*1.4) go(index+(dx<0?1:-1));
+  };
   const pages=React.useMemo(()=>scope==='all'?project.canvases:scope==='current'?[canvas]:project.canvases.filter(c=>chosen.includes(c.id)),[scope,project.canvases,canvas,chosen]);
   const name=(project.name||'design').replace(/[^\w-]/g,'_');
   const markSaved=()=>{if(pages.length===project.canvases.length&&!project.finished)dispatch({type:'update-project',id:project.id,patch:{finished:true,finishedAt:now()}});};
   return <main className="simple-content compact-preview"><section className="final-review" aria-label="Preview and download">
-    <div className="preview-image" onTouchStart={e=>{touch.current=e.touches[0].clientX;}} onTouchEnd={e=>{if(touch.current==null)return;const dx=e.changedTouches[0].clientX-touch.current;if(Math.abs(dx)>40)go(index+(dx<0?1:-1));touch.current=null;}}><MiniPreview canvas={canvas} maxW={Math.min(400,window.innerWidth-48)} maxH={Math.min(480,window.innerHeight*.43)}/></div>
+    <div className="preview-image" onTouchStart={startSwipe} onTouchEnd={endSwipe}
+      onTouchCancel={()=>{touch.current=null;}}><MiniPreview canvas={canvas} maxW={Math.min(400,window.innerWidth-48)} maxH={Math.min(480,window.innerHeight*.43)}/></div>
     <div className="preview-inline preview-navigation"><button aria-label="Previous preview slide" disabled={!index} onClick={()=>go(index-1)}>←</button><span>Slide {index+1} / {project.canvases.length}</span><button aria-label="Next preview slide" disabled={index===project.canvases.length-1} onClick={()=>go(index+1)}>→</button><span className="preview-divider"/><button className="sc-link" onClick={onEdit}>Edit slide</button></div>
     <div className="preview-scope" role="group" aria-label="Slides to save">{[['all','All slides'],['current','This slide'],['custom','Custom']].map(([id,label])=><button key={id} aria-pressed={scope===id} disabled={busy} onClick={()=>{if(id==='custom'&&scope!=='custom'&&!chosen.length)setChosen([canvas.id]);setScope(id);}}>{label}</button>)}</div>
     {scope==='custom'&&<fieldset className="preview-custom"><legend>Choose slides</legend>{project.canvases.map((c,i)=><label key={c.id}><input type="checkbox" checked={chosen.includes(c.id)} disabled={busy} onChange={e=>setChosen(e.target.checked?[...chosen,c.id]:chosen.filter(id=>id!==c.id))}/>Slide {i+1}</label>)}{!pages.length&&<p role="status">Select at least one slide to save.</p>}</fieldset>}
@@ -134,7 +149,7 @@ function FinalProjectWorkspace({isMobile}){
   const exit = () => dispatch({type:'close-project'});
   const backLabel = ({carousel:'Create', 'ready-content':'Content Library', history:'Saved writing', repurpose:'Reuse words'})[state.view] || 'Studio';
   const nav=<nav className="simple-nav final-progress" aria-label="Carousel workflow"><button onClick={exit}>← {backLabel}</button><button aria-current={step==='design'} onClick={()=>setStep('design')}>Design</button><button aria-current={step==='source'} onClick={()=>setStep('source')}>Source text</button><button aria-current={step==='preview'} onClick={()=>setStep('preview')}>Preview & Download</button></nav>;
-  return <CanvasPasteProvider enabled={step==='design'}><div className="simple-workspace"><SimpleStudioStyles/><style>{`.final-progress{justify-content:flex-start!important;padding:6px!important;gap:2px!important}.final-progress button{padding:10px 8px!important;font-size:13px!important}.final-review{display:flex;flex-direction:column;align-items:center;gap:16px}.final-review button{min-height:44px}.final-review .preview-buttons{display:flex;align-items:center;gap:20px}.final-review .preview-image{max-width:100%;overflow:hidden}`}</style>
+  return <CanvasPasteProvider enabled={step==='design'}><div className="simple-workspace"><SimpleStudioStyles/><style>{`.final-progress{justify-content:flex-start!important;padding:6px!important;gap:2px!important}.final-progress button{padding:10px 8px!important;font-size:13px!important}.final-review{display:flex;flex-direction:column;align-items:center;gap:16px}.final-review button{min-height:44px}.final-review .preview-buttons{display:flex;align-items:center;gap:20px}.final-review .preview-image{max-width:100%;overflow:hidden;touch-action:pan-y pinch-zoom}@media(max-width:639px){.studio-section-header.preview-header .studio-section-icon{display:none}}`}</style>
     {state.copyStyleSource?.projectId===project.id&&<CopySlideStyleDialog key={state.copyStyleSource.canvasId} project={project} sourceId={state.copyStyleSource.canvasId} onClose={()=>dispatch({type:'close-copy-slide-style'})}/>}
     {bulkOpen && <BulkCreateDialog project={project} onClose={()=>setBulkOpen(false)} onCreate={copies=>{
       dispatch({type:'create-projects',projects:copies});
@@ -152,7 +167,7 @@ function FinalProjectWorkspace({isMobile}){
       :<div role="status" style={{padding:'6px 12px',background:'#fff3d6',fontSize:12}}>Check slides {crowded.join(', ')}: some text is very small or extends outside the page. Resize it or use Fit text.</div>)}
     {project.aiError&&<p role="alert" style={{margin:0,padding:'8px 12px',background:'#fff3d6',fontSize:13}}>{project.aiError}</p>}
     {step==='design'&&!isMobile&&slideActions}
-    {step==='design'?<div className="simple-design">{isMobile?<MobileEditor onExit={exit} onBulkCreate={openBulkCreate} onResize={openResize} onSource={()=>setStep('source')} onPreview={()=>setStep('preview')}/>:<EditorScreen onBulkCreate={openBulkCreate} onResize={openResize} progressNav={nav}/>}</div>:step==='source'?<>{nav}<main className="simple-content"><ProjectSourceEditor project={project} caption={postCaption}/></main></>:<><StudioSectionHeader title="Preview & Download" icon="eye" onBack={()=>setStep('design')} backLabel="Back to editing" actions={<SaveIndicator/>}/><ProjectPreview key={project.id} project={project} canvas={canvas} index={index} caption={postCaption} go={go} onEdit={()=>setStep('design')} onDownload={download} busy={busy} error={error} copyForPosting={copyForPosting} copyNotice={copyNotice} copyFallback={copyFallback} onCloseCopy={()=>{setCopyFallback(null);setCopyNotice('');}} fallbackRef={fallbackRef}/></>}
+    {step==='design'?<div className="simple-design">{isMobile?<MobileEditor onExit={exit} onBulkCreate={openBulkCreate} onResize={openResize} onSource={()=>setStep('source')} onPreview={()=>setStep('preview')}/>:<EditorScreen onBulkCreate={openBulkCreate} onResize={openResize} progressNav={nav}/>}</div>:step==='source'?<>{nav}<main className="simple-content"><ProjectSourceEditor project={project} caption={postCaption}/></main></>:<><StudioSectionHeader title="Preview & Download" icon="eye" onBack={()=>setStep('design')} backLabel="Back to design" backText={isMobile ? "Design" : undefined} className="preview-header" actions={<SaveIndicator/>}/><ProjectPreview key={project.id} project={project} canvas={canvas} index={index} caption={postCaption} go={go} onEdit={()=>setStep('design')} onDownload={download} busy={busy} error={error} copyForPosting={copyForPosting} copyNotice={copyNotice} copyFallback={copyFallback} onCloseCopy={()=>{setCopyFallback(null);setCopyNotice('');}} fallbackRef={fallbackRef}/></>}
   </div></CanvasPasteProvider>;
 }
 Object.assign(window,{FinalProjectWorkspace});
