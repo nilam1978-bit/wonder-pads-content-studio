@@ -208,7 +208,7 @@ function LaunchScreen() {
 
       {/* Body */}
       <div className="scroll" style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
-        <div style={{ maxWidth: 860, margin: '0 auto', padding: '32px 24px 80px', width: '100%', boxSizing: 'border-box' }}>
+        <div style={{ maxWidth: 860, margin: '0 auto', padding: '16px 16px 40px', width: '100%', boxSizing: 'border-box' }}>
 
           {/* Hero */}
           <div style={{ marginBottom: 24 }}>
@@ -226,8 +226,7 @@ function LaunchScreen() {
 
           {/* Setup card */}
           <div style={{
-            background: 'white', border: '1px solid var(--line)', borderRadius: 20,
-            padding: 20, marginBottom: 16, boxShadow: 'var(--shadow-sm)',
+            marginBottom: 12,
           }}>
             {/* Product picker */}
             <div style={{ marginBottom: 16 }}>

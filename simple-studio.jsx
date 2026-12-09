@@ -54,7 +54,7 @@ function SimpleStudioStyles() {
     .studio-section-header .studio-section-heading p{font:11px/1.4 Montserrat,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#826d7e;margin:4px 0 0}
     .studio-section-actions{display:flex;align-items:center;gap:8px;flex:none}.studio-section-actions button{min-width:44px;min-height:44px}
     .studio-section-header button:focus-visible{outline:2px solid #893773;outline-offset:2px}
-    @media(max-width:639px){.studio-section-header{gap:9px;padding:12px 16px}.studio-section-header .studio-section-back span:not(.studio-back-text){display:none}.studio-section-header .studio-section-heading h1{font-size:21px}.studio-section-header .studio-section-heading p{font-size:10px;letter-spacing:.04em}.studio-section-header .studio-section-icon{width:36px;height:36px}.studio-section-actions .desktop-only{display:none}}
+    @media(max-width:639px){.studio-section-header{gap:8px;padding:6px 12px}.studio-section-header .studio-section-back span:not(.studio-back-text){display:none}.studio-section-header .studio-section-heading h1{font-size:21px}.studio-section-header .studio-section-heading p{font-size:10px;letter-spacing:.04em}.studio-section-header .studio-section-icon{width:36px;height:36px}.studio-section-actions .desktop-only{display:none}}
     @media(max-width:359px){.studio-section-header{gap:7px;padding-inline:10px}.studio-section-header .studio-section-icon{display:none}}
     .simple-shell{height:var(--studio-viewport-height,100dvh);display:flex;flex-direction:column;background:#fcf6fa;color:#2a1f2a;overflow:hidden}
     .simple-header{display:flex;align-items:center;justify-content:space-between;padding:16px 24px;background:white;border-bottom:1px solid #efdfeb;gap:12px;flex-shrink:0}
@@ -62,9 +62,9 @@ function SimpleStudioStyles() {
     .simple-nav{display:flex;gap:6px;padding:8px 20px;background:white;border-bottom:1px solid #efdfeb;overflow:auto;flex-shrink:0}
     .simple-nav button,.simple-shell button{cursor:pointer}.simple-nav button{white-space:nowrap;border:0;border-radius:12px;padding:12px 16px;background:transparent;color:#65505f;font:inherit}
     .simple-nav button[aria-current=true]{background:#f3dced;color:#893773}
-    .simple-content{overflow:auto;flex:1;min-height:0;padding:28px 24px 40px}.simple-inner{max-width:1050px;margin:auto}
+    .simple-content{overflow:auto;flex:1;min-height:0;padding:18px 20px 28px}.simple-inner{max-width:1050px;margin:auto}
     .simple-title{font:30px 'DM Serif Display',serif;margin:0 0 8px}.simple-muted{color:#776371;line-height:1.6;font-size:14px}
-    .simple-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin:20px 0 32px}
+    .simple-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:12px 0 20px}
     .simple-card{background:white;border:1px solid #ebdbe7;border-radius:18px;padding:22px;text-align:left;color:inherit;min-width:0}
     button.simple-card:hover{border-color:#bf65a5;background:#fffafd}.simple-card h3{font:22px 'DM Serif Display',serif;margin:8px 0}.simple-card p{font-size:14px;color:#776371;line-height:1.5;margin:8px 0}
     .simple-card img{max-width:100%;height:150px;object-fit:contain}.simple-card textarea,.simple-card input{width:100%;box-sizing:border-box;padding:12px;background:#fcf6fa;border:1px solid #dfcbd9;border-radius:10px;font:16px/1.5 inherit;color:#2a1f2a}
@@ -81,7 +81,7 @@ function SimpleStudioStyles() {
     .studio-resume-label small{color:#65505f;font-size:11px}
     .studio-resume-tile:focus-visible{outline:2px solid #78265f;outline-offset:2px}
     .simple-workspace .simple-nav{justify-content:center}.simple-step-end{padding:12px 20px calc(12px + env(safe-area-inset-bottom,0px));background:white;border-top:1px solid #efdfeb;display:flex;justify-content:flex-end;flex-shrink:0}
-    @media(max-width:640px){.simple-header{padding:12px 16px}.simple-header strong{font-size:20px}.simple-nav{padding:6px}.simple-nav button{padding:10px;font-size:13px}.simple-content{padding:22px 16px}.simple-title{font-size:27px}.simple-grid{grid-template-columns:1fr;gap:12px}.simple-card{padding:18px}}
+    @media(max-width:640px){.simple-header{padding:12px 16px}.simple-header strong{font-size:20px}.simple-nav{padding:6px}.simple-nav button{padding:10px;font-size:13px}.simple-content{padding:12px 12px 24px}.simple-title{font-size:27px}.simple-grid{grid-template-columns:1fr;gap:12px}.simple-card{padding:18px}}
 
     .simple-shell{background:linear-gradient(180deg,#f1cfe9 0,#f8e4f2 280px,#fdf5fa 620px)}
     .simple-shell .simple-header{background:transparent;border:0;padding:18px 28px 4px}
@@ -90,10 +90,10 @@ function SimpleStudioStyles() {
     .studio-work-search{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:16px}
     .studio-work-search input{min-width:0;max-width:100%;padding:12px;border-radius:10px;border:1px solid #dfcbd9}
     .brand-lockup strong{display:block;font:22px/1 'DM Serif Display',serif}.brand-lockup small{display:block;letter-spacing:.16em;font-size:10px;text-transform:uppercase;color:#826d7e;margin-top:5px}
-    .simple-shell .simple-nav{background:transparent;border:0;padding:12px 28px 0;gap:8px}
-    .simple-shell .simple-nav button{background:rgba(255,255,255,.72);border:1px solid #ecd3e6;border-radius:999px;padding:10px 20px;font-weight:600;font-size:14px;color:#65505f}
-    .simple-shell .simple-nav button[aria-current=true]{background:#2a1f2a;border-color:#2a1f2a;color:#fff}
-    .studio-hero{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin:6px 0 24px}
+    .simple-shell .simple-nav{background:transparent;border:0;padding:6px 20px 0;gap:6px}
+    .simple-shell .simple-nav button{background:#fffaf6;border:1px solid #e0cadb;border-radius:10px;padding:6px 12px;min-height:44px;font-weight:600;font-size:14px;color:#65505f}
+    .simple-shell .simple-nav button[aria-current=true]{background:#78265f;border-color:#78265f;color:#fff}
+    .studio-hero{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin:4px 0 16px}
     .studio-eyebrow{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#826d7e}
     .studio-hero h1{font:44px/1.05 'DM Serif Display',serif;margin:8px 0 6px;color:#2a1f2a}.studio-hero p{margin:0;color:#6d5868;font-size:15px;max-width:520px;line-height:1.5}
     .hero-count{text-align:right;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#826d7e;white-space:nowrap}.hero-count b{display:block;font:36px/1 'DM Serif Display',serif;color:#2a1f2a;letter-spacing:0}
@@ -120,7 +120,7 @@ function SimpleStudioStyles() {
     .tile-menu{position:absolute;top:48px;right:8px;z-index:20;background:#fff;border:1px solid #ecd3e6;border-radius:14px;box-shadow:0 12px 30px rgba(80,30,70,.22);min-width:190px;padding:6px;display:grid}
     .tile-menu button{text-align:left;background:transparent;border:0;padding:11px 12px;border-radius:10px;font:inherit;font-size:14px;color:#2a1f2a}.tile-menu button:hover{background:#f7e1f0}.tile-menu .danger{color:#a02e63}
     .sc-shell{background:linear-gradient(180deg,#f1cfe9 0,#f8e4f2 240px,#fdf5fa 560px)!important}.sc-shell .sc-header{background:transparent!important;border-bottom:0!important}
-    @media(max-width:640px){.simple-shell .simple-header{padding:14px 16px 2px}.simple-shell .simple-nav{padding:10px 16px 0}.simple-shell .simple-nav button{padding:9px 16px}.studio-hero h1{font-size:34px}.studio-banner{padding:22px}.studio-banner .deco{opacity:.5;right:6px}.tile-grid{grid-template-columns:repeat(2,1fr);gap:16px}}
+    @media(max-width:640px){.simple-shell .simple-header{padding:14px 16px 2px}.simple-shell .simple-nav{padding:6px 12px 0}.simple-shell .simple-nav button{padding:6px 10px}.studio-hero h1{font-size:34px}.studio-banner{padding:16px}.studio-banner .deco{opacity:.5;right:6px}.tile-grid{grid-template-columns:repeat(2,1fr);gap:16px}}
   `}</style>;
 }
 
@@ -202,7 +202,7 @@ function SimpleStudioHome() {
         <div className="studio-hero"><div><span className="studio-eyebrow">Welcome back</span><h1>Your studio, in bloom.</h1><p>Design social posts and carousels for Wonder Pads Reusables, all in one soft place.</p></div><div className="hero-count"><b>{projects.length}</b>Designs</div></div>
         <button className="studio-banner" aria-label="Create a post" onClick={()=>go('carousel')}><div className="deco" aria-hidden="true"><i/><i/><i/></div><h2>Create a post</h2><p>Choose from your library, write or paste new words, or repurpose something you’ve already written.</p><span className="go" aria-hidden="true">›</span></button>
         <div className="studio-row">
-          <section className="feature" aria-label="Pick up where you left off" style={{flexDirection:'column'}}>
+          <section className="feature studio-resume" aria-label="Pick up where you left off" style={{flexDirection:'column'}}>
             <div style={{display:'flex',gap:14,alignItems:'flex-start',width:'100%',flexWrap:'wrap'}}><span className="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg></span><div style={{flex:1,minWidth:0}}><small>My work</small><h3>Pick up where you left off</h3><p>{projects.length} {projects.length===1?'design':'designs'} · {inProgress.length} in progress · {finishedList.length} finished</p><button className="open" onClick={()=>openWork()} style={{border:0,background:'transparent',padding:'8px 0',minHeight:44}}>View all →</button></div></div>
             {projects.length>0&&<div className="studio-resume-grid">{projects.slice(0,4).map(p=>{
               const action=studioPreviewAction(p);

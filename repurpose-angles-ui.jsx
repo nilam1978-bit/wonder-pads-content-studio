@@ -255,10 +255,10 @@ function RepurposeScreen() {
           setPlatformSeed({ input: source, platforms: seed.platforms }); setMode('formats');
         }}>Choose platform formats</button>
       </div>
-      <section className="simple-card rp-angle-settings" aria-label="Explore angles">
+      <section className="rp-angle-settings" aria-label="Explore angles">
         <button type="button" className="simple-action simple-secondary" disabled={!!busy} onClick={() => setPickingPost(true)}>Choose from Library</button>
         <label>Your idea<textarea rows={4} value={source} disabled={!!busy} onChange={event => patch({ source: event.target.value })}/></label>
-        <fieldset disabled={!!busy}><legend>Pick up to 3 angles</legend><div className="rp-angle-actions">
+        <fieldset disabled={!!busy}><legend>Angles · {angles.length} selected · up to 3 per round</legend><div className="rp-angle-actions">
           {Object.entries(REPURPOSE_ANGLES).map(([key, option]) => <button type="button" key={key} className="simple-action simple-secondary"
             aria-pressed={angles.includes(key)} disabled={!angles.includes(key) && angles.length >= 3} onClick={() => toggleAngle(key)}>{option.label}</button>)}
         </div></fieldset>
