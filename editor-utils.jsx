@@ -1150,6 +1150,8 @@ function reducer(state, action) {
     case 'set-search': return { ...state, search: action.search };
 
     // ---------- Persistence ----------
+    case 'restore-studio':
+      return action.state;
     case 'load-state': {
       const next={...state,repurposeIdeas:[],...action.state};
       return typeof syncWebsiteQaLibrary==='function'?syncWebsiteQaLibrary(next):next;
@@ -1345,7 +1347,9 @@ function StoreProvider({ children }) {
   const loaded = useRef(false);
   const migrate = useRef(false);
   const pending = useRef(null);
-  const writing = useRef(false);
+  const writing = useRef(null);
+  const restoring = useRef(false);
+  const restoredState = useRef(null);
   const timer = useRef(null);
 
   useEffect(() => {
@@ -1426,25 +1430,47 @@ function StoreProvider({ children }) {
     return () => { active = false; };
   }, []);
 
-  const flush = useCallback(async () => {
+  const flush = useCallback(() => {
     clearTimeout(timer.current);
-    if (writing.current || !pending.current) return;
-    writing.current = true;
+    if (restoring.current || writing.current || !pending.current) return writing.current;
     dispatch({ type: 'set-save-status', status: 'saving' });
-    try {
-      while (pending.current) {
-        const snapshot = pending.current;
-        revision.current = await studioStorage.write(snapshot, revision.current);
-        if (pending.current === snapshot) pending.current = null;
+    const saving = async () => {
+      try {
+        while (pending.current && !restoring.current) {
+          const snapshot = pending.current;
+          revision.current = await studioStorage.write(snapshot, revision.current);
+          if (pending.current === snapshot) pending.current = null;
+        }
+        if (!pending.current) dispatch({ type: 'set-save-status', status: 'saved', savedAt: now() });
+      } catch (error) {
+        console.warn('Save failed', error);
+        dispatch({ type: 'set-save-status', status: 'error', error: studioSaveError(error) });
       }
-      dispatch({ type: 'set-save-status', status: 'saved', savedAt: now() });
-    } catch (error) {
-      console.warn('Save failed', error);
-      dispatch({ type: 'set-save-status', status: 'error', error: studioSaveError(error) });
-    } finally {
-      writing.current = false;
-    }
+    };
+    writing.current = saving().finally(() => { writing.current = null; });
+    return writing.current;
   }, []);
+
+  const restoreStudioBackup = useCallback(async backup => {
+    if (restoring.current) throw new Error('A restore is already in progress.');
+    const restored = prepareStudioRestore(backup);
+    restoring.current = true;
+    clearTimeout(timer.current);
+    try {
+      // Let a started write finish before replacing the workspace at its new revision.
+      await writing.current;
+      revision.current = await studioStorage.write(studioSnapshot(restored), revision.current);
+      pending.current = null;
+      const next = { ...restored, saveStatus: 'saved', savedAt: now() };
+      restoredState.current = next;
+      dispatch({ type: 'restore-studio', state: next });
+    } catch (error) {
+      if (pending.current) timer.current = setTimeout(flush, 250);
+      throw new Error(studioSaveError(error));
+    } finally {
+      restoring.current = false;
+    }
+  }, [flush]);
 
   React.useLayoutEffect(() => {
     if (!ready) return;
@@ -1459,7 +1485,9 @@ function StoreProvider({ children }) {
     if (!ready) return;
     const shouldWrite = loaded.current || migrate.current;
     loaded.current = true;
-    if (!shouldWrite) return;
+    const committedRestore = restoredState.current === state;
+    restoredState.current = null;
+    if (!shouldWrite || committedRestore) return;
     pending.current = studioSnapshot(state);
     clearTimeout(timer.current);
     timer.current = setTimeout(flush, 250);
@@ -1473,7 +1501,7 @@ function StoreProvider({ children }) {
   useEffect(() => {
     const onHidden = () => { if (document.visibilityState === 'hidden') flush(); };
     const beforeUnload = event => {
-      if (!pending.current) return;
+      if (!pending.current && !restoring.current) return;
       flush();
       event.preventDefault();
       event.returnValue = true;
@@ -1491,7 +1519,7 @@ function StoreProvider({ children }) {
 
   if (!ready) return <p role="status" style={{ padding: 24 }}>Opening saved work…</p>;
   return (
-    <StoreCtx.Provider value={{ state, dispatch, retrySave: flush, hasPendingSave: !!pending.current }}>
+    <StoreCtx.Provider value={{ state, dispatch, retrySave: flush, restoreStudioBackup, hasPendingSave: !!pending.current }}>
       {children}
     </StoreCtx.Provider>
   );
@@ -1583,14 +1611,47 @@ function exportEditableProjectFile(state) {
   setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
-// Restore reads a JSON backup and returns the state to load. Throws on invalid input.
+// Current backups wrap the workspace. Older exports contain the workspace directly.
+function readStudioBackup(text) {
+  let parsed;
+  try { parsed = JSON.parse(text); }
+  catch { throw new Error('This file is not valid JSON. Choose a Content Studio backup.'); }
+  const state = parsed?.state ?? parsed;
+  if (!Array.isArray(state?.projects)) throw new Error('This file is not a Content Studio workspace backup.');
+  if (state.projects.some(project => !project?.id || !Array.isArray(project.canvases) || !project.canvases.length ||
+      project.canvases.some(canvas => !canvas?.id || !Array.isArray(canvas.elements)))) {
+    throw new Error('One or more designs in this backup are incomplete.');
+  }
+  for (const key of ['templates', 'vocab', 'copyBlocks', 'products', 'launchAngles', 'repurposeIdeas',
+    'savedRepurpose', 'savedLaunches', 'calendar', 'savedBackgrounds', 'contentDrafts', 'uploads']) {
+    if (state[key] != null && !Array.isArray(state[key])) throw new Error('This backup has an invalid ' + key + ' list.');
+  }
+  if (state.brand != null && (typeof state.brand !== 'object' || Array.isArray(state.brand) ||
+      ['handles', 'colors', 'savedArrangements'].some(key => state.brand[key] != null && !Array.isArray(state.brand[key])))) {
+    throw new Error('The Brand Kit in this backup is invalid.');
+  }
+  return { state, exportedAt: parsed?.state ? parsed.exportedAt : undefined };
+}
+
 function parseEditableProjectFile(text) {
-  const parsed = JSON.parse(text);
-  // Accept either { state: {...} } (v2) or a raw state object (v1 for legacy)
-  const state = parsed.state || parsed;
-  if (!state || typeof state !== 'object') throw new Error('Backup file is empty or malformed.');
-  if (!Array.isArray(state.projects)) throw new Error('This does not look like a Wonder Pads backup.');
-  return state;
+  return readStudioBackup(text).state;
+}
+
+function prepareStudioRestore(backup) {
+  const defaults = initialState();
+  // A full restore replaces the workspace. Older files get defaults for fields
+  // added since they were exported.
+  const saved = Object.fromEntries(Object.entries(studioSnapshot(backup)).filter(([, value]) => value != null));
+  return reducer(defaults, { type: 'load-state', state: {
+    ...defaults, ...saved, brand: {
+      ...defaults.brand, ...saved.brand,
+      handles: saved.brand?.handles ?? defaults.brand.handles,
+      colors: saved.brand?.colors ?? defaults.brand.colors,
+      savedArrangements: saved.brand?.savedArrangements ?? defaults.brand.savedArrangements,
+    },
+    carousel: { ...defaults.carousel, ...saved.carousel },
+    view: 'home', activeProjectId: null, tool: null, search: '',
+  } });
 }
 
 Object.assign(window, { uid, clamp, now, SIZE_PRESETS, defaultCanvas, newElement, framePhotoContext, photoCutoutContext, photoCutoutPatch, isSquareFrame, photoCropContext, photoCropRect, photoImageStyle, photoFilterStyle, photoSizePatch, newProject, newBlankProject, defaultBrand, defaultCarousel, reducer, initialState, computeSnapGuides, brandBackgroundElements, reflowBrandBackground, SLIDE_TEXT_STYLES, newEyebrowText, slideTextRole, styleSlideText, cleanSlideSwipe, starterBackgroundElements, StoreCtx, useStore, StoreProvider, activeProject, activeCanvas, useMediaQuery, useIsMobile, alignElementsToPage, exportEditableProjectFile, parseEditableProjectFile, STORAGE_KEY });
