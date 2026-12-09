@@ -141,7 +141,7 @@ function exportProjectFile(project) {
 
 // Petal — clearly visible Backup / Restore of the entire editable project.
 // The backup keeps every project, canvas, brand data, saved backgrounds, arrangements,
-// content-tool history, calendar and relevant application state.
+// content library, writing history and relevant application state.
 function BackupRestoreCard() {
   const { state, dispatch } = useStore();
   const fileRef = hR(null);
@@ -155,7 +155,7 @@ function BackupRestoreCard() {
         const restored = parseEditableProjectFile(ev.target.result);
         const projectCount = restored.projects?.length || 0;
         if (!confirm(
-          `Restore ${projectCount} project${projectCount === 1 ? '' : 's'} + all brand data, saved backgrounds, arrangements, calendar and content history?\n\nThis replaces your current studio data.`
+          `Restore ${projectCount} project${projectCount === 1 ? '' : 's'} + all brand data, saved backgrounds, arrangements, library posts and writing history?\n\nThis replaces your current studio data.`
         )) { e.target.value = ''; return; }
         dispatch({ type: 'load-state', state: { ...restored, past: [], future: [], selection: [], saveStatus: 'idle' } });
         alert('Backup restored successfully.');

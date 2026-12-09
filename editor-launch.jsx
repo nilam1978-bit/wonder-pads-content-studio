@@ -27,7 +27,7 @@ function LpToast() {
   return { show, Toast };
 }
 
-function LaunchPieceCard({ pieceKey, label, icon, text, isLoading, isArray, onCopy, onRegen, onSendToCarousel, onSendToCalendar, bridge }) {
+function LaunchPieceCard({ pieceKey, label, icon, text, isLoading, isArray, onCopy, onRegen, onSendToCarousel, bridge }) {
   const [expanded, setExpanded] = lpS(false);
   const displayText = isArray && Array.isArray(text) ? text.map((t, i) => `${i + 1}. ${t}`).join('\n\n') : text;
   const trimmed = !expanded && displayText && displayText.length > 240;
@@ -59,11 +59,6 @@ function LaunchPieceCard({ pieceKey, label, icon, text, isLoading, isArray, onCo
                 style={{ padding: '6px 10px', fontSize: 11, background: 'var(--pink-100)', color: 'var(--pink-600)' }}
                 title="Open in Carousel maker">
                 <Icon name="carousel" size={12} /> To carousel
-              </button>
-            )}
-            {onSendToCalendar && (
-              <button className="icon-btn compact" title="Add to calendar" onClick={onSendToCalendar}>
-                <Icon name="history" size={14} />
               </button>
             )}
             <button className="icon-btn compact" title="Regenerate" onClick={onRegen}>
@@ -185,21 +180,6 @@ function LaunchScreen() {
     const patch = { applyBrand: true, slides: decorated, activeSlideIdx: 0, simpleProjectId: null };
     dispatch({ type: 'update-carousel', patch });
     openCarouselDraft(state, dispatch, { ...state.carousel, ...patch });
-  };
-
-  const sendToCalendar = (pieceKey) => {
-    const val = outputs[pieceKey];
-    if (!val || val === '__LOADING__') return;
-    const text = Array.isArray(val) ? val.join('\n\n') : val;
-    // Default to tomorrow 9am.
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    d.setHours(9, 0, 0, 0);
-    dispatch({
-      type: 'add-calendar-entry',
-      entry: { ts: d.getTime(), platform: pieceKey, text, productId: product?.id },
-    });
-    toast('added to calendar');
   };
 
   const saveAll = () => {
@@ -389,7 +369,6 @@ function LaunchScreen() {
                     onCopy={() => copyPiece(piece.key)}
                     onRegen={() => regenerateOne(piece.key)}
                     onSendToCarousel={() => sendToCarousel(piece.key)}
-                    onSendToCalendar={() => sendToCalendar(piece.key)}
                   />
                 );
               })}

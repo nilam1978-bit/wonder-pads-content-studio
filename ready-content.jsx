@@ -252,7 +252,7 @@ function ReadyContentPlan(){
     dispatch({type:'add-content-batch',entries});setLastBatch(batch);setUploadOpen(false);setSection('uploads');setFormat('');setStatus('');setSearch('');
   };
   const post=posts.find(p=>p.id===selected);
-  const patch=changes=>dispatch({type:'update-calendar-entry',id:post.id,patch:changes});
+  const patch=changes=>dispatch({type:'update-content-entry',id:post.id,patch:changes});
   const caption=post?[post.caption,post.hashtags].filter(Boolean).join('\n\n'):'';
   const unresolved=post&&readyPostHasPlaceholders(post);
   const [copyFallback,setCopyFallback]=React.useState('');

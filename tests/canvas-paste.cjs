@@ -37,8 +37,9 @@ async function runCanvasPasteChecks(api,assert){
   assert.equal(reducer(state,{...action,canvasId:'one'}),state);
   assert.equal(reducer(state,{...action,elements:[]}),state);
   const opened=reducer({...state,activeProjectId:null},studioPreviewAction(project));
-  assert.equal(opened.activeProjectId,'p');assert.equal(opened.projects[0].activeCanvasId,'one');assert.equal(opened.projects[0].updatedAt,99);assert.equal(opened.projects[0].canvases,project.canvases);assert.equal(opened.past.length,0);
+  assert.equal(opened.activeProjectId,'p');assert.equal(opened.projects[0].activeCanvasId,'two');assert.equal(opened.projects[0].updatedAt,99);assert.equal(opened.projects[0].canvases,project.canvases);assert.equal(opened.past.length,0);
   assert.equal(reducer({...state,activeProjectId:null},{type:'open-project',id:'p'}).projects[0].activeCanvasId,'two');
+  assert.equal(studioPreviewAction({...project,activeCanvasId:'missing'}).canvasId,'one');
   assert.equal(reducer(state,{type:'open-project',id:'missing'}),state);
 }
 async function runCanvasPasteControllerChecks(make,assert){
@@ -76,7 +77,8 @@ async function main(){
   await runCanvasPasteChecks(loadPasteApi({FileReader:Reader,Image:Img}),assert);
   await runCanvasPasteControllerChecks(loadPasteApi,assert);
   const home=read('simple-studio.jsx'),editor=read('editor.jsx');
-  assert(home.includes('onClick={()=>dispatch(studioPreviewAction(p))}'));
+  assert(home.includes('const action=studioPreviewAction(p)'));
+  assert(home.includes('onClick={()=>dispatch(action)}'));
   assert(home.includes('View all →'));
   assert(!home.includes('<button className="feature" onClick={()=>openWork()}'));
   assert(!editor.includes("e.key === 'v' && window.__petalClipboard"));

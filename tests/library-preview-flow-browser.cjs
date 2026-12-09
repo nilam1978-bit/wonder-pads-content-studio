@@ -14,10 +14,17 @@ async function main(){
   await page.goto(`http://127.0.0.1:${server.address().port}/`);await page.getByRole('button',{name:'Brand Kit',exact:true}).waitFor({timeout:60000});
   const saved=()=>page.evaluate(async()=>(await studioStorage.read())?.state);
   async function poll(fn){for(let i=0;i<150;i++){const s=await saved();if(s&&fn(s))return s;await page.waitForTimeout(100);}throw Error('Saved state did not settle.');}
-  await page.locator('.studio-banner').click();const tabs=page.getByRole('navigation',{name:'Starting point',exact:true});
+  await page.getByRole('button',{name:'Create a post',exact:true}).click();const tabs=page.getByRole('navigation',{name:'Starting point',exact:true});
   assert.equal(await tabs.getByRole('button',{name:'Library',exact:true}).getAttribute('aria-pressed'),'true');
   await tabs.getByRole('button',{name:'Write',exact:true}).click();await page.locator('#cw-source').fill('Keep my unfinished writing draft.');await poll(s=>s.contentDraft?.source==='Keep my unfinished writing draft.');
   await tabs.getByRole('button',{name:'Library',exact:true}).click();await page.getByRole('combobox',{name:'Topic',exact:true}).selectOption('qa-website');
+  await page.getByRole('combobox',{name:'Format',exact:true}).selectOption('Reel');
+  await page.getByRole('searchbox',{name:'Search posts',exact:true}).fill('no-library-post-matches-this-query');
+  await page.getByRole('button',{name:'Clear filters',exact:true}).click();
+  assert.equal(await page.getByRole('combobox',{name:'Topic',exact:true}).inputValue(),'all');
+  assert.equal(await page.getByRole('combobox',{name:'Format',exact:true}).inputValue(),'');
+  assert.equal(await page.getByRole('searchbox',{name:'Search posts',exact:true}).inputValue(),'');
+  await page.getByRole('combobox',{name:'Topic',exact:true}).selectOption('qa-website');
   await page.getByRole('searchbox',{name:'Search posts',exact:true}).fill('Q&A 02');await page.locator('.ready-library-grid>button').first().click();
   await page.getByRole('button',{name:'Edit words',exact:true}).click();await page.getByRole('textbox',{name:'Supporting text',exact:true}).first().fill('My inline library correction.');
   let state=await poll(s=>s.calendar.some(p=>p.qaNumber===2&&p.slides[0].body==='My inline library correction.'));const post=state.calendar.find(p=>p.qaNumber===2),count=post.slides.length;
@@ -41,7 +48,7 @@ async function main(){
   for(const width of [320,390,1280]){await page.setViewportSize({width,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'No horizontal overflow at '+width);}
   await page.setViewportSize({width:390,height:844});await preview.getByRole('button',{name:'Edit slide',exact:true}).click();await page.getByRole('button',{name:'Preview and download',exact:true}).waitFor();state=await saved();assert.equal(state.projects.find(p=>p.id===project.id).activeCanvasId,ids[1]);
   await page.reload();await page.getByRole('button',{name:'Preview and download',exact:true}).waitFor({timeout:60000});state=await saved();assert.equal(state.projects.find(p=>p.id===project.id).caption,'My revised caption.\n#WonderPads');
-  assert.deepEqual(errors,[]);console.log('PASS: Home Write opens Library tab; Write draft preserved; inline library correction goes straight to canvas with exact Q&A slides; compact preview, All/current/custom scope across PNG/JPEG/PDF/SVG and Photos, caption copy/edit persistence, share and fallback, empty selection, Edit slide and 320/390/1280px fit.');
+  assert.deepEqual(errors,[]);console.log('PASS: Home Create a post opens Library tab; Write draft preserved; inline library correction goes straight to canvas with exact Q&A slides; compact preview, All/current/custom scope across PNG/JPEG/PDF/SVG and Photos, caption copy/edit persistence, share and fallback, empty selection, Edit slide and 320/390/1280px fit.');
  }catch(error){console.error(errors);await page.screenshot({path:path.join(output,'library-preview-failure.png')});throw error;}finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

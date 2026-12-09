@@ -9,7 +9,8 @@ function canvasPasteDestination(state){
   return project&&canvas?{projectId:project.id,canvasId:canvas.id}:null;
 }
 function studioPreviewAction(project){
-  return {type:'open-project',id:project.id,canvasId:project.canvases[0]?.id};
+  const canvas=project.canvases.find(c=>c.id===project.activeCanvasId)||project.canvases[0];
+  return {type:'open-project',id:project.id,canvasId:canvas?.id};
 }
 function canvasPasteSnapshot(data){
   const files=Array.from(data?.items||[]).filter(item=>item.kind==='file'&&CANVAS_IMAGE_TYPE.test(item.type)).map(item=>item.getAsFile()).filter(Boolean);
