@@ -369,3 +369,22 @@
 .preview-download-dialog > .simple-action { width: 100%; }
 .preview-download-dialog details { margin-top: 14px; }
 .preview-download-dialog label { display: block; }
+
+/* Repurpose angles and the idea list in the Library */
+.rp-angle-main{max-width:760px;display:grid;gap:14px}
+.rp-angle-settings,.rp-angle-card,.rp-output{display:grid;gap:10px;min-width:0}
+.rp-angle-card:not([open]){display:block}
+.rp-angle-card summary{min-height:44px;cursor:pointer;color:#78265f;font-weight:700;align-content:center}
+.rp-angle-main label{display:grid;gap:4px;font-size:14px;font-weight:600}
+.rp-angle-main textarea,.rp-angle-main select{width:100%;min-width:0;box-sizing:border-box;border:1px solid #ddc5d6;border-radius:8px;padding:8px;background:#fff;color:#2a1f2a;font:16px/1.4 Montserrat,sans-serif}
+.rp-angle-main select{min-height:44px}
+.rp-angle-main textarea{resize:vertical}
+.rp-angle-main fieldset{min-width:0;border:0;padding:0;margin:0}
+.rp-angle-main legend{margin-bottom:6px;font-size:14px;font-weight:600}
+.rp-angle-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.rp-angle-actions button,.rp-angle-main>section>button,.rp-format-picker button{min-height:44px}
+.rp-angle-actions button[aria-pressed=true]{color:white;background:#78265f;border-color:#78265f}
+.rp-angle-settings-row,.rp-format-picker{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:end}
+.rp-output{border-top:1px solid #eadbe6;padding-top:10px}
+.rp-idea-tile{display:grid;gap:6px;text-align:left;overflow-wrap:anywhere}
+.rp-mode-back{align-self:flex-start;margin:8px 16px}

@@ -133,7 +133,7 @@ function RpOutputCard({
 }
 
 // ---- Main screen ----
-function RepurposeScreen() {
+function PlatformRepurposeScreen({ seedInput, seedPlatforms, onExploreAngles }) {
   const { state, dispatch } = useStore();
   const { show: toast, Toast } = useRpToast();
 
@@ -163,21 +163,10 @@ function RepurposeScreen() {
   // Restore draft (session-only, not persisted through dispatch — kept simple)
   rpE(() => {
     try {
-      // A one-shot seed from other screens (e.g. Library "Rewrite here") takes priority
-      // over the previous draft, then gets cleared so a refresh doesn't re-seed.
-      const seedRaw = sessionStorage.getItem('simple-preview-repurpose-seed');
-      if (seedRaw) {
-        const seed = JSON.parse(seedRaw);
-        if (seed.input) setInput(seed.input);
-        if (seed.platforms) setPlatforms(seed.platforms);
-        // Reset outputs so the old ones don't get confused with the new seed.
-        setOutputs({});
-        sessionStorage.removeItem('simple-preview-repurpose-seed');
-        return;
-      }
       const draft = JSON.parse(sessionStorage.getItem('simple-preview-repurpose-draft') || '{}');
-      if (draft.input) setInput(draft.input);
+      if (draft.input || seedInput) setInput(draft.input || seedInput);
       if (draft.platforms) setPlatforms(draft.platforms);
+      else if (seedPlatforms?.length) setPlatforms(seedPlatforms);
       if (draft.outputs) setOutputs(draft.outputs);
       if (draft.counts) setCounts(prev => ({ ...prev, ...draft.counts }));
       if (draft.linkedProductId) setLinkedProductId(draft.linkedProductId);
@@ -369,6 +358,7 @@ function RepurposeScreen() {
       <StudioSectionHeader title="Reuse my words" subtitle="One idea, everywhere" icon="sparkles" onBack={()=>studioBack(dispatch,'repurpose','words')} backLabel={studioBackLabel('repurpose','words')} actions={<button className="btn btn-tonal" aria-label="History" title="History" onClick={()=>studioOpen(dispatch,'history','repurpose')}><Icon name="history" size={16}/><span className="desktop-only">History</span></button>}/>
 
       <StudioSourceTabs current="repurpose" disabled={loading}/>
+      <button className="simple-action simple-secondary rp-mode-back" disabled={loading} onClick={onExploreAngles}>Explore angles</button>
       {/* Body */}
       <div className="scroll" style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
         <div style={{ maxWidth: 860, margin: '0 auto', padding: '32px 24px 80px', width: '100%', boxSizing: 'border-box' }}>
@@ -813,4 +803,4 @@ function IdeasModal({ ideas, loading, onClose, onPick, onRegen }) {
   );
 }
 
-Object.assign(window, { RepurposeScreen, RpOutputCard, PLATFORM_ICON, IdeasModal });
+Object.assign(window, { PlatformRepurposeScreen, RpOutputCard, PLATFORM_ICON, IdeasModal });

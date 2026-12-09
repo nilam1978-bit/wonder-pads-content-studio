@@ -3,6 +3,8 @@ function ContentLibrary() {
   const {state,dispatch}=useStore();
   const [browse]=React.useState(()=>{try{return JSON.parse(sessionStorage.getItem('wpr-library-browse')||'{}')||{};}catch{return {};}});
   const main=React.useRef(null);
+  const [showIdeas,setShowIdeas]=React.useState(()=>sessionStorage.getItem('wpr-library-my-ideas')==='yes');
+  React.useEffect(()=>{sessionStorage.removeItem('wpr-library-my-ideas');},[]);
   const [receipt,setReceipt]=React.useState(null),[addedOnly,setAddedOnly]=React.useState(false);
   const [section,setSection]=React.useState(()=>READY_CONTENT_SECTIONS.some(s=>s.id===browse.section)?browse.section:'all'),[format,setFormat]=React.useState(browse.format||''),[search,setSearch]=React.useState(browse.search||'');
   const [selected,setSelected]=React.useState(()=>sessionStorage.getItem('wpr-ready-selected')||''),[edit,setEdit]=React.useState(false),[upload,setUpload]=React.useState(false),[batch,setBatch]=React.useState(browse.batch||''),[notice,setNotice]=React.useState(''),[opening,setOpening]=React.useState(false);
@@ -12,7 +14,7 @@ function ContentLibrary() {
   const clearFilters=()=>{setSearch('');setSection('all');setFormat('');setAddedOnly(false);};
   const scrollKey='wpr-library-scroll-'+(post?post.id:'list');
   React.useEffect(()=>{sessionStorage.setItem('wpr-library-browse',JSON.stringify({section,format,search,batch}));},[section,format,search,batch]);
-  React.useLayoutEffect(()=>{if(main.current)main.current.scrollTop=Number(sessionStorage.getItem(scrollKey))||0;},[scrollKey,visible.length]);
+  React.useLayoutEffect(()=>{if(!showIdeas&&main.current)main.current.scrollTop=Number(sessionStorage.getItem(scrollKey))||0;},[showIdeas,scrollKey,visible.length]);
   React.useEffect(()=>{if(upload){sessionStorage.setItem('wpr-library-scroll-list','0');main.current?.scrollTo(0,0);}},[upload]);
   const patch=changes=>dispatch({type:'update-content-entry',id:post.id,patch:changes});
   const select=id=>{setSelected(id);sessionStorage.setItem('wpr-ready-selected',id);setEdit(false);setNotice('');};
@@ -36,8 +38,16 @@ function ContentLibrary() {
   const slides=post&&!isDraft&&post.format!=='Reel'?contentDraftFromPost(post).slides:[];
   const featuredTopics=['all',WEBSITE_QA_SECTION,'brand','start','fit','care','small'];
   const topicIds=[...featuredTopics,...READY_CONTENT_SECTIONS.map(s=>s.id).filter(id=>!featuredTopics.includes(id))];
+  if(showIdeas)return <div className="simple-shell">
+    <SimpleStudioStyles/>
+    <StudioSectionHeader title="Content library" icon="templates" backLabel="Back to library posts" onBack={()=>setShowIdeas(false)}/>
+    <StudioSourceTabs current="ready-content"/>
+    <main className="simple-content"><div className="simple-inner">
+      <RepurposeIdeasLibrary ideas={state.repurposeIdeas||[]} onOpen={id=>openRepurposeIdea(dispatch,id)}/>
+    </div></main>
+  </div>;
   return <div className="simple-shell ready-library-shell"><SimpleStudioStyles/><StudioSectionHeader title="Content library" subtitle="Save ideas or choose ready-made words" icon="templates" onBack={back} backLabel={post?'Back to all posts':studioBackLabel('ready-content','words')}/>{!post && !upload && <StudioSourceTabs current="ready-content"/>}<main ref={main} className="simple-content" onScroll={e=>sessionStorage.setItem(scrollKey,String(e.currentTarget.scrollTop))}><div className="simple-inner">
-    {!post?<>{!upload&&<>{receipt&&<LibraryImportNotice receipt={receipt} onOpen={()=>select(receipt.ids[0])} onView={viewAdded} onUndo={undoImport}/>}{addedOnly&&<div className="content-added-filter"><span>Showing your last addition</span><button className="simple-action simple-secondary" onClick={()=>setAddedOnly(false)}>Show all uploads</button></div>}<div className="ready-library-tools"><button className="simple-action simple-secondary" onClick={()=>setUpload(true)}>+ Add content</button>{batch&&!receipt&&<button className="simple-action simple-secondary" onClick={undoImport}>Undo last import</button>}</div>
+    {!post?<>{!upload&&<>{receipt&&<LibraryImportNotice receipt={receipt} onOpen={()=>select(receipt.ids[0])} onView={viewAdded} onUndo={undoImport}/>}{addedOnly&&<div className="content-added-filter"><span>Showing your last addition</span><button className="simple-action simple-secondary" onClick={()=>setAddedOnly(false)}>Show all uploads</button></div>}<div className="ready-library-tools"><button type="button" className="simple-action simple-secondary" onClick={()=>setShowIdeas(true)}>My ideas</button><button className="simple-action simple-secondary" onClick={()=>setUpload(true)}>+ Add content</button>{batch&&!receipt&&<button className="simple-action simple-secondary" onClick={undoImport}>Undo last import</button>}</div>
       {!addedOnly&&<><p className="simple-muted">Choose a topic. Read the slides. Make it yours.</p>
       <div className="ready-filters ready-search"><label>Search posts<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search topics or words…"/></label></div>
       <div className="ready-filters ready-library-filters"><label>Format<select value={format} onChange={e=>setFormat(e.target.value)}><option value="">All formats</option><option value="Carousel">Carousel</option><option value="Static post">Single post</option><option value="Draft">Draft</option><option value="Reel">Reel script</option></select></label><label>Topic<select aria-label="Topic" value={section} onChange={e=>{setSection(e.target.value);setAddedOnly(false);}}>{topicIds.map(id=><option key={id} value={id}>{({all:'All topics',brand:'My handmade story',start:'Starting cloth',fit:'Fit & flow',care:'Washing & care',small:'Small switches'})[id]||READY_CONTENT_SECTIONS.find(s=>s.id===id)?.name}</option>)}</select></label></div></>}</>}

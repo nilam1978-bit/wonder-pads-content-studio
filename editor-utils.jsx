@@ -1047,6 +1047,11 @@ function reducer(state, action) {
       return { ...state, products: state.products.filter(p => p.id !== action.id) };
 
     // ---------- Saved history ----------
+    case 'update-repurpose-idea': {
+      const ideas=state.repurposeIdeas||[];
+      const next=updateRepurposeIdeas(ideas,{...action,updatedAt:now()});
+      return next===ideas?state:{...state,repurposeIdeas:next};
+    }
     case 'save-repurpose':
       return { ...state, savedRepurpose: [action.entry, ...state.savedRepurpose] };
     case 'remove-repurpose':
@@ -1146,7 +1151,7 @@ function reducer(state, action) {
 
     // ---------- Persistence ----------
     case 'load-state': {
-      const next={...state,...action.state};
+      const next={...state,repurposeIdeas:[],...action.state};
       return typeof syncWebsiteQaLibrary==='function'?syncWebsiteQaLibrary(next):next;
     }
     case 'set-save-status':
@@ -1309,6 +1314,7 @@ const initialState = () => ({
   copyBlocks: defaultCopyBlocks(),
   products: defaultProducts(),
   launchAngles: defaultLaunchAngles(),
+  repurposeIdeas: [],
   savedRepurpose: [],           // [{ id, sourceText, outputs, ts }]
   savedLaunches: [],            // [{ id, productId, angle, outputs, ts }]
   calendar: typeof websiteQaInitialEntries==='function'?websiteQaInitialEntries():[], // Legacy storage key for library posts and existing backups.
@@ -1460,7 +1466,7 @@ function StoreProvider({ children }) {
   }, [
     ready, flush, state.projects, state.templates,
     state.brand, state.vocab, state.copyBlocks, state.products, state.launchAngles,
-    state.savedRepurpose, state.savedLaunches, state.calendar,
+    state.repurposeIdeas, state.savedRepurpose, state.savedLaunches, state.calendar,
     state.savedBackgrounds, state.carousel, state.uploads, state.contentDraft, state.contentDrafts,
   ]);
 
