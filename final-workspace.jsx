@@ -146,7 +146,11 @@ function FinalProjectWorkspace({isMobile}){
   const crowded=project.canvases.flatMap((c,i)=>c.elements.some(e=>e.type==='text'&&!e.hidden&&(e.y+textLayout(e).height>c.h||e.x+e.w>c.w||e.x<0||e.y<0||e.fontSize<24))?[i+1]:[]);
   const go=i=>dispatch({type:'set-active-canvas',id:project.canvases[Math.max(0,Math.min(project.canvases.length-1,i))].id});
   const download=async(format,pages=project.canvases)=>{setBusy(true);setError('');try{await exportCanvases(pages,format,project.name.replace(/[^\w-]/g,'_'));if(format!=='pdf'&&pages.length===project.canvases.length&&!project.finished)dispatch({type:'update-project',id:project.id,patch:{finished:true,finishedAt:now()}});}catch(e){setError(e.message||'Download failed');}finally{setBusy(false);}};
-  const exit = () => dispatch({type:'close-project'});
+  const fromRepurpose=state.view==='repurpose' && project.repurposeIdeaId;
+  const exit = () => {
+    dispatch({type:'close-project'});
+    if(fromRepurpose)openRepurposeIdea(dispatch,project.repurposeIdeaId);
+  };
   const backLabel = ({carousel:'Create', 'ready-content':'Content Library', history:'Saved writing', repurpose:'Reuse words'})[state.view] || 'Studio';
   const nav=<nav className="simple-nav final-progress" aria-label="Carousel workflow"><button onClick={exit}>← {backLabel}</button><button aria-current={step==='design'} onClick={()=>setStep('design')}>Design</button><button aria-current={step==='source'} onClick={()=>setStep('source')}>Source text</button><button aria-current={step==='preview'} onClick={()=>setStep('preview')}>Preview & Download</button></nav>;
   return <CanvasPasteProvider enabled={step==='design'}><div className="simple-workspace"><SimpleStudioStyles/><style>{`.final-progress{justify-content:flex-start!important;padding:6px!important;gap:2px!important}.final-progress button{padding:10px 8px!important;font-size:13px!important}.final-review{display:flex;flex-direction:column;align-items:center;gap:16px}.final-review button{min-height:44px}.final-review .preview-buttons{display:flex;align-items:center;gap:20px}.final-review .preview-image{max-width:100%;overflow:hidden;touch-action:pan-y pinch-zoom}@media(max-width:639px){.studio-section-header.preview-header .studio-section-icon{display:none}}`}</style>

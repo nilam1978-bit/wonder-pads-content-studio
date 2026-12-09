@@ -430,7 +430,7 @@ async function copyText(text) {
     ta.style.position = 'fixed'; ta.style.opacity = '0';
     document.body.appendChild(ta);
     ta.select();
-    try { document.execCommand('copy'); return true; }
+    try { return document.execCommand('copy'); }
     catch { return false; }
     finally { document.body.removeChild(ta); }
   }
