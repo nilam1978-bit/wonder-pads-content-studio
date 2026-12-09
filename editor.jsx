@@ -2,7 +2,7 @@
 const { useEffect: mE, useState: mS, useRef: mR } = React;
 
 // ---------- Menu primitive ----------
-function Menu({ label, children, minWidth = 220 }) {
+function Menu({ label, children, minWidth = 220, align = 'start', ariaLabel, triggerClassName }) {
   const [open, setOpen] = mS(false);
   const btnRef = mR(null);
   const menuRef = mR(null);
@@ -14,14 +14,14 @@ function Menu({ label, children, minWidth = 220 }) {
       setOpen(false);
     };
     window.addEventListener('pointerdown', onDown);
-    const onEsc = (e) => { if (e.key === 'Escape') setOpen(false); };
+    const onEsc = (e) => { if (e.key === 'Escape') { setOpen(false); if (ariaLabel) btnRef.current?.focus(); } };
     window.addEventListener('keydown', onEsc);
     return () => { window.removeEventListener('pointerdown', onDown); window.removeEventListener('keydown', onEsc); };
-  }, [open]);
+  }, [open, ariaLabel]);
   return (
     <div style={{ position: 'relative' }}>
-      <button ref={btnRef} onClick={() => setOpen(o => !o)} className="btn-ghost"
-        style={{ padding: '6px 10px', borderRadius: 8, fontSize: 13,
+      <button ref={btnRef} onClick={() => setOpen(o => !o)} className={triggerClassName || 'btn-ghost'} aria-label={ariaLabel} aria-expanded={open}
+        style={triggerClassName ? undefined : { padding: '6px 10px', borderRadius: 8, fontSize: 13,
           background: open ? 'var(--pink-100)' : 'transparent',
           color: open ? 'var(--ink)' : 'var(--ink-2)' }}>
         {label}
@@ -29,7 +29,7 @@ function Menu({ label, children, minWidth = 220 }) {
       {open && (
         <div ref={menuRef}
           onClick={(e) => { if (e.target.closest('[data-menu-item]')) setTimeout(() => setOpen(false), 0); }}
-          style={{ position: 'absolute', top: 'calc(100% + 4px)', left: 0, minWidth,
+          style={{ position: 'absolute', top: 'calc(100% + 4px)', [align==='end'?'right':'left']: 0, minWidth,
             background: 'white', borderRadius: 12, padding: 6,
             boxShadow: 'var(--shadow-lg)', border: '1px solid var(--line)', zIndex: 1000 }}>
           {children}

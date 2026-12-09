@@ -515,9 +515,7 @@ function BrandKitSection({ onOpenEditor }) {
 
       <div style={{
         display: 'grid', gridTemplateColumns: 'minmax(220px, 300px) 1fr auto',
-        gap: 20, alignItems: 'stretch',
-        background: 'white', borderRadius: 20, padding: 24,
-        boxShadow: 'var(--shadow-sm)', border: '1px solid var(--line)',
+        gap: 14, alignItems: 'stretch',
       }}>
         {/* Logo card */}
         <div style={{
