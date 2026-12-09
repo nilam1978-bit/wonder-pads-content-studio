@@ -113,7 +113,7 @@ function SaveErrorBanner() {
 }
 
 // ---------- Top bar ----------
-function TopBar({ onResize, onBulkCreate }) {
+function TopBar({ onResize, onBulkCreate, onBack, backLabel }) {
   const clipboard = React.useContext(CanvasPasteContext);
   const { state, dispatch } = useStore();
   const proj = activeProject(state);
@@ -207,12 +207,12 @@ function TopBar({ onResize, onBulkCreate }) {
       flexShrink: 0, zIndex: 100, position: 'relative',
     }}>
       {/* Home / brand */}
-      <button onClick={() => { dispatch({ type: 'close-project' }); studioShow(dispatch,'home'); }}
+      <button onClick={onBack || (() => { dispatch({ type: 'close-project' }); studioShow(dispatch,'home'); })}
         className="btn-ghost" style={{
           display: 'flex', alignItems: 'center', gap: 10, minWidth: 172,
           padding: '6px 10px 6px 6px', borderRadius: 10,
         }}
-        title="Back to studio home">
+        title={backLabel || "Back to studio home"} aria-label={backLabel || "Back to studio home"}>
         <div style={{
           width: 36, height: 36, borderRadius: 10,
           background: 'white', boxShadow: 'var(--shadow-sm)',
@@ -430,7 +430,7 @@ function ExportOption({ title, desc, icon, onClick, recommended }) {
 }
 
 // ---------- Editor screen ----------
-function EditorScreen({ progressNav, onResize, onBulkCreate }) {
+function EditorScreen({ progressNav, onResize, onBulkCreate, onBack, backLabel }) {
   const { state, dispatch } = useStore();
   const proj = activeProject(state);
 
@@ -496,7 +496,7 @@ function EditorScreen({ progressNav, onResize, onBulkCreate }) {
 
   return (
     <div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
-      <TopBar onResize={onResize} onBulkCreate={onBulkCreate} />
+      <TopBar onResize={onResize} onBulkCreate={onBulkCreate} onBack={onBack} backLabel={backLabel} />
       {progressNav}
       <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
         <LeftRail />

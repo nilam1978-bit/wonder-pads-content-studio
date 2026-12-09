@@ -2,9 +2,29 @@ function repurposeIdeaTitle(source) {
   return source.trim().split(/\r?\n/)[0].replace(/^#+\s*/, '').slice(0, 90) || 'Untitled idea';
 }
 
+function showRepurpose(dispatch, seed) {
+  sessionStorage.setItem(REPURPOSE_SEED_KEY, JSON.stringify(seed));
+  studioShow(dispatch, 'repurpose');
+}
+
 function openRepurposeIdea(dispatch, ideaId) {
-  sessionStorage.setItem(REPURPOSE_SEED_KEY, JSON.stringify({ ideaId }));
-  studioOpen(dispatch, 'repurpose', 'ready-content');
+  showRepurpose(dispatch, { ideaId, returnTo: { myIdeas: true } });
+}
+
+function showLibraryPost(dispatch, postId) {
+  if (postId) sessionStorage.setItem('wpr-ready-selected', postId);
+  sessionStorage.removeItem('wpr-library-my-ideas');
+  studioShow(dispatch, 'ready-content');
+}
+
+function returnToRepurposeFromCanvas(dispatch, project) {
+  let seed;
+  try { seed = JSON.parse(sessionStorage.getItem(REPURPOSE_CANVAS_RETURN_KEY) || 'null'); } catch {}
+  sessionStorage.removeItem(REPURPOSE_CANVAS_RETURN_KEY);
+  if (seed?.mode === 'formats' && !project.repurposeIdeaId) showRepurpose(dispatch, seed);
+  else if (seed?.ideaId && seed.ideaId === project.repurposeIdeaId) showRepurpose(dispatch, seed);
+  else if (project.repurposeIdeaId) openRepurposeIdea(dispatch, project.repurposeIdeaId);
+  else showRepurpose(dispatch, { mode: 'formats' });
 }
 
 function openRepurposeIdeasLibrary(dispatch) {
@@ -29,6 +49,39 @@ function RepurposeIdeasLibrary({ ideas, onOpen }) {
       })}
     </div>
   </section>;
+}
+
+function RepurposeLibraryPicker({ onClose, onPick }) {
+  const { state, dispatch } = useStore();
+  const [search, setSearch] = React.useState('');
+  const dialog = React.useRef(null);
+  React.useEffect(() => {
+    dispatch({ type: 'import-ready-posts', posts: window.WONDER_READY_POSTS || [] });
+    const node = dialog.current;
+    node.showModal();
+    return () => node.close();
+  }, []);
+  const posts = (state.calendar || []).filter(post => ['wp-weeks-1-8', 'user-uploads'].includes(post.packId));
+  const matches = filterReadyLibrary(posts, { search }).sort(compareReadyLibraryPosts);
+  return <dialog ref={dialog} className="cw-review" aria-labelledby="rp-library-picker-title"
+    onCancel={event => { event.preventDefault(); onClose(); }}>
+    <header className="cw-review-header">
+      <h2 id="rp-library-picker-title">Choose from Library</h2>
+      <label className="rp-library-search">Search posts<input type="search" value={search} onChange={event => setSearch(event.target.value)}/></label>
+    </header>
+    <div className="cw-review-body">
+      {matches.length ? <div className="rp-library-results">{matches.map(post =>
+        <button type="button" key={post.id} disabled={!libraryRepurposeSource(post)}
+          onClick={() => onPick(post)}>{post.title}</button>)}</div> : <p role="status">No matching posts.</p>}
+    </div>
+    <footer className="cw-review-footer"><button type="button" onClick={onClose}>Cancel</button></footer>
+    <style>{`
+      .rp-library-search{display:grid;gap:4px;font-size:14px;font-weight:600}
+      .rp-library-search input{width:100%;min-height:44px;box-sizing:border-box;border:1px solid #ddc5d6;border-radius:8px;padding:8px;font:16px Montserrat,sans-serif}
+      .rp-library-results{display:grid;gap:8px}
+      .rp-library-results button{text-align:left;overflow-wrap:anywhere}
+    `}</style>
+  </dialog>;
 }
 
 function RepurposeVersionCard({ version, number, newest, busy, onEdit, onCopy, onRegenerate, onMake, onEditOutput, onOpenEditor, projects }) {
@@ -70,9 +123,12 @@ function RepurposeScreen() {
     catch { return {}; }
   });
   const ideas = state.repurposeIdeas || [];
-  const [ideaId, setIdeaId] = React.useState(() => seed.input
-    ? uid() : ideas.find(idea => idea.id === seed.ideaId)?.id || ideas[0]?.id || uid());
-  const [mode, setMode] = React.useState('angles');
+  const [ideaId, setIdeaId] = React.useState(() => {
+    if (seed.input) return repurposeLibraryIdea(ideas, seed.postId)?.id || uid();
+    return ideas.find(idea => idea.id === seed.ideaId)?.id || ideas[0]?.id || uid();
+  });
+  const [mode, setMode] = React.useState(seed.mode === 'formats' ? 'formats' : 'angles');
+  const [pickingPost, setPickingPost] = React.useState(false);
   const [platformSeed, setPlatformSeed] = React.useState(null);
   const [busy, setBusy] = React.useState('');
   const [notice, setNotice] = React.useState('');
@@ -91,7 +147,9 @@ function RepurposeScreen() {
 
   React.useEffect(() => {
     try { sessionStorage.removeItem(REPURPOSE_SEED_KEY); } catch {}
-    if (typeof seed.input === 'string' && seed.input.trim()) patch({ source: seed.input });
+    if (!idea && typeof seed.input === 'string' && seed.input.trim()) {
+      patch({ source: seed.input, ...(seed.postId ? { libraryPostId: seed.postId } : {}) });
+    }
   }, []);
 
   React.useEffect(() => {
@@ -99,7 +157,24 @@ function RepurposeScreen() {
   }, [copyFallback]);
 
   const goLibrary = () => openRepurposeIdeasLibrary(dispatch);
-  const back = () => seed.ideaId ? goLibrary() : studioBack(dispatch, 'repurpose', 'words');
+  const back = () => {
+    if (seed.returnTo?.postId) showLibraryPost(dispatch, seed.returnTo.postId);
+    else if (seed.returnTo?.myIdeas) goLibrary();
+    else studioBack(dispatch, 'repurpose', 'words');
+  };
+  const backLabel = seed.returnTo?.postId ? 'Back to Library post'
+    : seed.returnTo?.myIdeas ? 'Back to My ideas' : studioBackLabel('repurpose', 'words');
+  const choosePost = post => {
+    const text = libraryRepurposeSource(post);
+    if (!text) return;
+    const existing = repurposeLibraryIdea(ideas, post.id);
+    const id = existing?.id || uid();
+    if (!existing) dispatch({ type: 'update-repurpose-idea', id, patch: { source: text, libraryPostId: post.id } });
+    setIdeaId(id); setPickingPost(false); setError(''); setCopyFallback(''); setNotice('');
+  };
+  const rememberCanvasReturn = (nextMode = 'angles') => {
+    sessionStorage.setItem(REPURPOSE_CANVAS_RETURN_KEY, JSON.stringify({ ideaId, returnTo: seed.returnTo, mode: nextMode }));
+  };
   const newIdea = () => {
     setIdeaId(uid()); setNotice(''); setError(''); setCopyFallback('');
   };
@@ -143,6 +218,7 @@ function RepurposeScreen() {
   const openEditor = (version, output) => run('Opening editor…', async () => {
     const existing = state.projects.find(project => project.id === output.projectId);
     if (existing) {
+      rememberCanvasReturn();
       dispatch({ type: 'open-project', id: existing.id });
       return;
     }
@@ -153,10 +229,12 @@ function RepurposeScreen() {
     await loadCarouselFonts(state.brand);
     const project = { ...contentProjectFromDraft(draft, state.brand), repurposeIdeaId: ideaId };
     update({ versionId: version.id, outputId: output.id, outputPatch: { projectId: project.id } });
+    rememberCanvasReturn();
     dispatch({ type: 'create-project', project });
   });
 
-  if (mode === 'formats') return <PlatformRepurposeScreen seedInput={platformSeed?.input} seedPlatforms={platformSeed?.platforms} onExploreAngles={() => setMode('angles')}/>;
+  if (mode === 'formats') return <PlatformRepurposeScreen seedInput={platformSeed?.input} seedPlatforms={platformSeed?.platforms} onExploreAngles={() => setMode('angles')} onBack={back} backLabel={backLabel}
+    onOpenCanvas={() => rememberCanvasReturn('formats')}/>;
 
   const versionGroups = Object.keys(REPURPOSE_ANGLES).map(angle => versions.filter(version => version.angle === angle));
   const numberedVersions = versionGroups.flatMap(group =>
@@ -165,9 +243,10 @@ function RepurposeScreen() {
   return <div className="simple-shell rp-angle-shell">
     <SimpleStudioStyles/>
     <StudioSectionHeader title="Repurpose" icon="sparkles" onBack={back} disabled={!!busy}
-      backLabel={seed.ideaId ? 'Back to My ideas' : studioBackLabel('repurpose', 'words')}
+      backLabel={backLabel}
       actions={<SaveIndicator/>}/>
     <StudioSourceTabs current="repurpose" disabled={!!busy}/>
+    {pickingPost && <RepurposeLibraryPicker onClose={() => setPickingPost(false)} onPick={choosePost}/>}
     <main className="simple-content"><div className="simple-inner rp-angle-main">
       <div className="rp-angle-actions">
         <button type="button" className="simple-action simple-secondary" disabled={!!busy} onClick={goLibrary}>My ideas</button>
@@ -177,6 +256,7 @@ function RepurposeScreen() {
         }}>Choose platform formats</button>
       </div>
       <section className="simple-card rp-angle-settings" aria-label="Explore angles">
+        <button type="button" className="simple-action simple-secondary" disabled={!!busy} onClick={() => setPickingPost(true)}>Choose from Library</button>
         <label>Your idea<textarea rows={4} value={source} disabled={!!busy} onChange={event => patch({ source: event.target.value })}/></label>
         <fieldset disabled={!!busy}><legend>Pick up to 3 angles</legend><div className="rp-angle-actions">
           {Object.entries(REPURPOSE_ANGLES).map(([key, option]) => <button type="button" key={key} className="simple-action simple-secondary"
