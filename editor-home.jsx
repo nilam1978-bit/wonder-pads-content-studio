@@ -136,35 +136,78 @@ function exportProjectFile(project) {
   downloadBlob(blob, `${(project.name || 'design').replace(/[^\w-]/g, '_')}.petal.json`);
 }
 
-// Show the next 7 days of queued content on the home page — turns a "generator" into a "workflow".
+function StudioRestoreReview({ backup, busy, error, onCancel, onDownload, onRestore }) {
+  const dialog = hR(null);
+  hE(() => {
+    const node = dialog.current;
+    node.showModal();
+    node.querySelector('h2')?.focus();
+    return () => node.close();
+  }, []);
+  const saved = backup.state;
+  const ideas = saved.repurposeIdeas || [];
+  const angles = ideas.reduce((total, idea) => total + (idea?.versions?.length || 0), 0);
+  const writing = (saved.savedRepurpose?.length || 0) + (saved.savedLaunches?.length || 0) +
+    (saved.contentDrafts?.length || 0) + (saved.contentDraft ? 1 : 0);
+  const exported = new Date(backup.exportedAt ?? NaN);
+  return <dialog ref={dialog} className="cw-review" aria-labelledby="studio-restore-title"
+    onCancel={event => { event.preventDefault(); if (!busy) onCancel(); }}>
+    <header className="cw-review-header">
+      <h2 id="studio-restore-title" tabIndex={-1}>Review backup</h2>
+      <p style={{ overflowWrap: 'anywhere' }}>{backup.name}
+        {Number.isFinite(exported.getTime()) && <> · {exported.toLocaleString()}</>}
+      </p>
+    </header>
+    <div className="cw-review-body">
+      <ul>
+        <li>{saved.projects.length} designs · {saved.projects.reduce((total, project) => total + project.canvases.length, 0)} slides</li>
+        <li>{(saved.calendar || []).filter(post => ['wp-weeks-1-8', 'user-uploads'].includes(post?.packId)).length} library posts</li>
+        <li>{ideas.length} Repurpose ideas · {angles} angle versions</li>
+        <li>{writing} writing drafts and history entries</li>
+        <li>{saved.savedBackgrounds?.length || 0} saved backgrounds{saved.brand && ' · Brand Kit included'}</li>
+      </ul>
+      <p><strong>Restoring replaces the work in this browser.</strong> You can download a copy of your current studio here first.</p>
+      <button type="button" disabled={busy} onClick={onDownload}>Download current backup</button>
+      {error && <p role="alert" className="cw-error">{error}</p>}
+      {busy && <p role="status">Saving the restored studio…</p>}
+    </div>
+    <footer className="cw-review-footer cw-choice-actions">
+      <button type="button" disabled={busy} onClick={onCancel}>Cancel</button>
+      <button type="button" className="cw-primary" disabled={busy} onClick={onRestore}>Restore backup</button>
+    </footer>
+  </dialog>;
+}
 
-
-// Petal — clearly visible Backup / Restore of the entire editable project.
-// The backup keeps every project, canvas, brand data, saved backgrounds, arrangements,
-// content library, writing history and relevant application state.
 function BackupRestoreCard() {
-  const { state, dispatch } = useStore();
+  const { state, restoreStudioBackup } = useStore();
   const fileRef = hR(null);
+  const [backup, setBackup] = hS(null);
+  const [busy, setBusy] = hS(false);
+  const [error, setError] = hS('');
+  const [notice, setNotice] = hS('');
 
-  const onRestore = (e) => {
-    const f = e.target.files?.[0];
-    if (!f) return;
-    const r = new FileReader();
-    r.onload = (ev) => {
-      try {
-        const restored = parseEditableProjectFile(ev.target.result);
-        const projectCount = restored.projects?.length || 0;
-        if (!confirm(
-          `Restore ${projectCount} project${projectCount === 1 ? '' : 's'} + all brand data, saved backgrounds, arrangements, library posts and writing history?\n\nThis replaces your current studio data.`
-        )) { e.target.value = ''; return; }
-        dispatch({ type: 'load-state', state: { ...restored, past: [], future: [], selection: [], saveStatus: 'idle' } });
-        alert('Backup restored successfully.');
-      } catch (err) {
-        alert('This is not a valid Wonder Pads Content Studio backup file.\n\n' + (err.message || ''));
-      }
-      e.target.value = '';
-    };
-    r.readAsText(f);
+  const onFile = async event => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setError('');
+    setNotice('');
+    setBusy(true);
+    try { setBackup({ ...readStudioBackup(await file.text()), name: file.name }); }
+    catch (err) { setError(err.message || 'Could not read this backup.'); }
+    finally { setBusy(false); }
+  };
+
+  const onRestore = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await restoreStudioBackup(backup.state);
+      setBackup(null);
+      setNotice('Backup restored and saved in this browser.');
+    } catch (err) {
+      setError((err.message || 'Could not restore this backup.') + ' Your current studio is still open.');
+    } finally { setBusy(false); }
   };
 
   const nProjects = state.projects.length;
@@ -193,7 +236,7 @@ function BackupRestoreCard() {
             Back up everything to a file
           </div>
           <div style={{ fontSize: 12, color: 'var(--ink-2)', marginTop: 4, lineHeight: 1.5 }}>
-            {nProjects} project{nProjects === 1 ? '' : 's'} · {nDesigns} canvas{nDesigns === 1 ? '' : 'es'} · {nBackgrounds} saved bg · {nArrangements} arrangement{nArrangements === 1 ? '' : 's'} · brand data · content history
+            {nProjects} project{nProjects === 1 ? '' : 's'} · {nDesigns} canvas{nDesigns === 1 ? '' : 'es'} · {nBackgrounds} saved bg · {nArrangements} arrangement{nArrangements === 1 ? '' : 's'} · Brand Kit · library and ideas
           </div>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -203,16 +246,22 @@ function BackupRestoreCard() {
               border: 'none', borderRadius: 10, cursor: 'pointer', fontSize: 13, fontWeight: 500,
               display: 'inline-flex', alignItems: 'center', gap: 6, fontFamily: 'inherit',
             }}>
-            <Icon name="upload" size={14} style={{ transform: 'rotate(180deg)' }} /> Backup editable project
+            <Icon name="upload" size={14} style={{ transform: 'rotate(180deg)' }} /> Download studio backup
           </button>
-          <button onClick={() => fileRef.current?.click()}
+          <button disabled={busy} onClick={() => fileRef.current?.click()}
             className="btn btn-tonal"
             style={{ padding: '10px 16px', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <Icon name="upload" size={14} /> Restore editable project
+            <Icon name="upload" size={14} /> Choose backup to restore
           </button>
-          <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={onRestore} />
+          <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={onFile} />
         </div>
       </div>
+      {busy && !backup && <p role="status">Reading backup…</p>}
+      {notice && <p role="status">{notice}</p>}
+      {!backup && error && <p role="alert" className="cw-error">{error}</p>}
+      {backup && <StudioRestoreReview backup={backup} busy={busy} error={error}
+        onCancel={() => { setError(''); setBackup(null); }}
+        onDownload={() => exportEditableProjectFile(state)} onRestore={onRestore}/>}
     </div>
   );
 }
