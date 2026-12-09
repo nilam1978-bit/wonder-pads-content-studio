@@ -15,6 +15,27 @@ const REPURPOSE_FORMATS = {
 const REPURPOSE_DEFAULT_ANGLES = ['educational', 'challenging', 'satire'];
 const REPURPOSE_SEED_KEY = 'simple-preview-repurpose-seed';
 
+const REPURPOSE_CANVAS_RETURN_KEY = 'wpr-repurpose-canvas-return';
+
+function libraryRepurposeSource(post) {
+  if (post.layout === 'source-draft') return post.sourceText?.trim() || '';
+  const slides = readyPostSlides(post).map(slide => [slide.title, slide.body].filter(Boolean).join('\n'));
+  const sections = [post.title, post.script, ...slides, post.imageText, post.caption];
+  return [...new Set(sections.filter(value => typeof value === 'string' && value.trim()).map(value => value.trim()))].join('\n\n');
+}
+
+function repurposeLibraryIdea(ideas, postId) {
+  return postId ? ideas.find(idea => idea.libraryPostId === postId) : undefined;
+}
+
+function canvasBackDestination(view, project) {
+  if (view === 'repurpose') return { view: 'repurpose', label: 'Back to Repurpose' };
+  if (view === 'ready-content' || (view === 'carousel' && project.contentEntryId)) {
+    return { view: 'ready-content', label: project.contentEntryId ? 'Back to Library post' : 'Back to Library' };
+  }
+  return { view: 'home', label: 'Back to studio' };
+}
+
 function parseRepurposeResponse(raw) {
   const text = String(raw ?? '').trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1');
   try { return JSON.parse(text); }

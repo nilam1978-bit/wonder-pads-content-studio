@@ -114,7 +114,7 @@ function SheetAction({ icon, label, onClick, danger }) {
   );
 }
 
-function MobileEditor({ onExit, onPreview, onSource, onResize, onBulkCreate }) {
+function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulkCreate }) {
   const { state, dispatch } = useStore();
   const proj = activeProject(state);
   const canvas = activeCanvas(state);
@@ -250,7 +250,7 @@ function MobileEditor({ onExit, onPreview, onSource, onResize, onBulkCreate }) {
       {/* Top bar */}
       <MobileEditorTopBar slideIndex={slideIndex} slideCount={proj.canvases.length} pagesOpen={openSheet==='pages'}
         onPages={() => openSheet==='pages' ? closeSheet() : openTool('pages')}
-        onBack={onExit}
+        onBack={onExit} backLabel={exitLabel}
         onDownload={() => onPreview ? onPreview() : openTool('download')}
         layersOpen={openSheet==='layers'}
         onLayers={() => openTool('layers')}
@@ -352,9 +352,9 @@ function MobileEditor({ onExit, onPreview, onSource, onResize, onBulkCreate }) {
   );
 }
 
-function MobileEditorTopBar({ slideIndex, slideCount, pagesOpen, onPages, onBack, onDownload, layersOpen, onLayers, onUndo, onRedo, canUndo, canRedo, onActions }) {
+function MobileEditorTopBar({ slideIndex, slideCount, pagesOpen, onPages, onBack, backLabel = 'Back to studio', onDownload, layersOpen, onLayers, onUndo, onRedo, canUndo, canRedo, onActions }) {
   return <header className="safe-top studio-editor-header">
-    <button type="button" className="icon-btn" aria-label="Back to studio" onClick={onBack}><Icon name="arrow_left" size={19}/></button>
+    <button type="button" className="icon-btn" aria-label={backLabel} title={backLabel} onClick={onBack}><Icon name="arrow_left" size={19}/></button>
     <button type="button" className="studio-page-count" aria-label={`Slides, ${slideIndex+1} of ${slideCount}`}
       aria-expanded={pagesOpen} onClick={onPages}>
       <Icon name="grid" size={15}/><span>{slideIndex+1} / {slideCount}</span>

@@ -48,6 +48,24 @@ async function main(){
   for(const width of [320,390,1280]){await page.setViewportSize({width,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'No horizontal overflow at '+width);}
   await page.setViewportSize({width:390,height:844});await preview.getByRole('button',{name:'Edit slide',exact:true}).click();await page.getByRole('button',{name:'Preview and download',exact:true}).waitFor();state=await saved();assert.equal(state.projects.find(p=>p.id===project.id).activeCanvasId,ids[1]);
   await page.reload();await page.getByRole('button',{name:'Preview and download',exact:true}).waitFor({timeout:60000});state=await saved();assert.equal(state.projects.find(p=>p.id===project.id).caption,'My revised caption.\n#WonderPads');
+  await page.getByRole('button',{name:'Back to Library post',exact:true}).click();
+  await page.getByRole('heading',{name:/Q&A 02/}).waitFor();
+  await page.getByRole('button',{name:'Back to all posts',exact:true}).click();
+  await page.getByRole('searchbox',{name:'Search posts',exact:true}).fill('disadvantages of cloth pads');
+  await page.locator('.ready-library-grid').getByRole('button',{name:/Q&A 37/}).click();
+  await page.getByRole('button',{name:'Repurpose this post',exact:true}).click();
+  const ideaField=page.getByRole('textbox',{name:'Your idea',exact:true});
+  assert.match(await ideaField.inputValue(),/What are the disadvantages of cloth pads/);
+  await page.getByRole('button',{name:'Back to Library post',exact:true}).click();
+  await page.getByRole('heading',{name:/Q&A 37/}).waitFor();
+  await page.getByRole('button',{name:'Back to all posts',exact:true}).click();
+  await page.getByRole('navigation',{name:'Starting point',exact:true}).getByRole('button',{name:'Repurpose',exact:true}).click();
+  await page.getByRole('button',{name:'Choose from Library',exact:true}).click();
+  const picker=page.getByRole('dialog',{name:'Choose from Library',exact:true});
+  await picker.getByRole('searchbox',{name:'Search posts',exact:true}).fill('disadvantages of cloth pads');
+  await picker.getByRole('button',{name:/Q&A 37/}).click();
+  assert.match(await ideaField.inputValue(),/What are the disadvantages of cloth pads/);
+  await poll(s=>s.repurposeIdeas?.filter(idea=>idea.libraryPostId==='wp-website-qa-37').length===1);
   assert.deepEqual(errors,[]);console.log('PASS: Home Create a post opens Library tab; Write draft preserved; inline library correction goes straight to canvas with exact Q&A slides; compact preview, All/current/custom scope across PNG/JPEG/PDF/SVG and Photos, caption copy/edit persistence, share and fallback, empty selection, Edit slide and 320/390/1280px fit.');
  }catch(error){console.error(errors);await page.screenshot({path:path.join(output,'library-preview-failure.png')});throw error;}finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 }
