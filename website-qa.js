@@ -1,4 +1,4 @@
-// One numbered catalogue feeds Library, Calendar and linked design/draft names.
+// One numbered catalogue feeds the Library and linked design/draft names.
 const WEBSITE_QA_REVISION = '2026-12-05-numbered';
 const WEBSITE_QA_SERIES = 'wonder-pads-pad-guide';
 const qaQuestionKey = value => String(value || '').replace(/^Q(?:\s*&\s*A)?\s*0*\d+\s*[:.\-–—]\s*/i,'')

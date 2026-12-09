@@ -72,6 +72,14 @@ function SimpleStudioStyles() {
     .simple-action{padding:12px 18px;border:0;border-radius:12px;background:#963d80;color:white;font:inherit}.simple-secondary{background:#f1e2ed;color:#653451}
     .simple-workspace{height:var(--studio-viewport-height,100dvh);display:flex;flex-direction:column;overflow:hidden;background:#fcf6fa}
     .simple-design{flex:1;min-height:0;overflow:hidden}.simple-design>div{height:100%!important;min-height:0}
+    .studio-resume-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:8px;width:100%;margin-top:12px}
+    .studio-resume-tile{display:flex;align-items:center;gap:8px;min-width:0;min-height:64px;padding:6px;border:1px solid #ecd3e6;border-radius:10px;background:#fff8fd;text-align:left;color:#361929}
+    .studio-resume-thumb{flex:0 0 44px;width:44px;height:55px;display:grid;place-items:center;border-radius:5px;overflow:hidden;background:#f7e1f0}
+    .studio-resume-thumb img{width:100%;height:100%;object-fit:contain}
+    .studio-resume-label{display:grid;gap:3px;min-width:0;font-size:12px;line-height:1.3}
+    .studio-resume-label strong{overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+    .studio-resume-label small{color:#65505f;font-size:11px}
+    .studio-resume-tile:focus-visible{outline:2px solid #78265f;outline-offset:2px}
     .simple-workspace .simple-nav{justify-content:center}.simple-step-end{padding:12px 20px calc(12px + env(safe-area-inset-bottom,0px));background:white;border-top:1px solid #efdfeb;display:flex;justify-content:flex-end;flex-shrink:0}
     @media(max-width:640px){.simple-header{padding:12px 16px}.simple-header strong{font-size:20px}.simple-nav{padding:6px}.simple-nav button{padding:10px;font-size:13px}.simple-content{padding:22px 16px}.simple-title{font-size:27px}.simple-grid{grid-template-columns:1fr;gap:12px}.simple-card{padding:18px}}
 
@@ -192,11 +200,21 @@ function SimpleStudioHome() {
     <main className="simple-content"><div className="simple-inner">
       {section==='home'&&<>
         <div className="studio-hero"><div><span className="studio-eyebrow">Welcome back</span><h1>Your studio, in bloom.</h1><p>Design social posts and carousels for Wonder Pads Reusables, all in one soft place.</p></div><div className="hero-count"><b>{projects.length}</b>Designs</div></div>
-        <button className="studio-banner" onClick={()=>go('carousel')}><div className="deco" aria-hidden="true"><i/><i/><i/></div><small>Create</small><h2>Paste my words. Make a post.</h2><p>Paste your text once and choose a carousel or single post, start from a ready-made template, or reuse older writing.</p><span className="go">Write ›</span></button>
+        <button className="studio-banner" aria-label="Create a post" onClick={()=>go('carousel')}><div className="deco" aria-hidden="true"><i/><i/><i/></div><h2>Create a post</h2><p>Choose from your library, write or paste new words, or repurpose something you’ve already written.</p><span className="go" aria-hidden="true">›</span></button>
         <div className="studio-row">
           <section className="feature" aria-label="Pick up where you left off" style={{flexDirection:'column'}}>
             <div style={{display:'flex',gap:14,alignItems:'flex-start',width:'100%',flexWrap:'wrap'}}><span className="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg></span><div style={{flex:1,minWidth:0}}><small>My work</small><h3>Pick up where you left off</h3><p>{projects.length} {projects.length===1?'design':'designs'} · {inProgress.length} in progress · {finishedList.length} finished</p><button className="open" onClick={()=>openWork()} style={{border:0,background:'transparent',padding:'8px 0',minHeight:44}}>View all →</button></div></div>
-            {projects.length>0&&<div style={{display:'flex',flexWrap:'wrap',gap:10,marginTop:12}}>{projects.slice(0,4).map(p=><button key={p.id} type="button" aria-label={`Continue ${p.name}, slide 1`} title={p.name} onClick={()=>dispatch(studioPreviewAction(p))} style={{width:58,minWidth:58,aspectRatio:'4/5',padding:0,border:'1px solid #ecd3e6',background:'#f7e1f0',borderRadius:8,overflow:'hidden',display:'grid',placeItems:'center'}}>{p.thumbnail?<img src={p.thumbnail} alt="" style={{width:'100%',height:'100%',objectFit:'contain'}}/>:<MiniPreview canvas={p.canvases[0]} maxW={58} maxH={72}/>}</button>)}</div>}
+            {projects.length>0&&<div className="studio-resume-grid">{projects.slice(0,4).map(p=>{
+              const action=studioPreviewAction(p);
+              const page=p.canvases.findIndex(c=>c.id===action.canvasId);
+              const slide=page>=0?`Slide ${page+1} of ${p.canvases.length}`:'';
+              return <button key={p.id} type="button" className="studio-resume-tile" onClick={()=>dispatch(action)}>
+                <span className="studio-resume-thumb" aria-hidden="true">
+                  {page===0&&p.thumbnail?<img src={p.thumbnail} alt=""/>:page>=0&&<MiniPreview canvas={p.canvases[page]} maxW={44} maxH={55}/>}
+                </span>
+                <span className="studio-resume-label"><strong>{p.name}</strong>{slide&&<small>{slide}</small>}</span>
+              </button>;
+            })}</div>}
           </section>
         </div>
         {textDrafts.map(d=><button className="studio-draft-card" key={d.id} onClick={()=>dispatch({type:'resume-content-draft',id:d.id})}><strong>Continue with your words</strong><span>{d.name||d.source?.split('\n')[0]?.replace(/^#+\s*/,'')||'Untitled draft'}</span><span>{d.slides?.length?d.slides.length+' slides prepared':'Words saved'} · Edited {timeAgo(d.updatedAt)}</span></button>)}
@@ -208,18 +226,6 @@ function SimpleStudioHome() {
       {section==='brand'&&<><div className="studio-hero"><div><span className="studio-eyebrow">My brand</span><h1>Your look, set once.</h1><p>Your logo, colours and handles are reused on every design.</p></div></div><BrandKitSection/></>}
       {section==='work' && workTab==='backup' && <p className="simple-muted">Your work saves automatically in this browser. Download an editable backup to keep a separate copy.</p>}
     </div></main>
-  </div>;
-}
-
-function SimpleCalendarWorkspace() {
-  const {dispatch}=useStore();
-  const openSection=section=>studioOpen(dispatch,section==='create'?'ready-content':section,'home');
-  return <div className="simple-shell"><SimpleStudioStyles/>
-    <header className="simple-header"><div><strong>Wonder Pads Content Studio</strong><small>Calendar workspace · plan what you will share</small></div><span className="simple-muted">Calendar</span></header>
-    <nav className="simple-nav" aria-label="Main navigation">
-      {[['home','Home'],['create','Create'],['work','My Work'],['calendar','Calendar'],['brand','My Brand']].map(([id,label])=><button key={id} aria-current={id==='calendar'} onClick={()=>id==='calendar'?null:openSection(id)}>{label}</button>)}
-    </nav>
-    <div style={{flex:1,minHeight:0,overflow:'hidden'}}><CalendarScreen embedded/></div>
   </div>;
 }
 

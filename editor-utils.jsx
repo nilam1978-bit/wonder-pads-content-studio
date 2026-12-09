@@ -1056,7 +1056,7 @@ function reducer(state, action) {
     case 'remove-launch':
       return { ...state, savedLaunches: state.savedLaunches.filter(e => e.id !== action.id) };
 
-    // ---------- Calendar ----------
+    // ---------- Content library ----------
     case 'add-content-batch': {
       const keys=new Set((state.calendar||[]).map(p=>p.uploadKey).filter(Boolean));
       const entries=action.entries.filter(p=>{if(!p.uploadKey||keys.has(p.uploadKey))return false;keys.add(p.uploadKey);return true;});
@@ -1064,12 +1064,8 @@ function reducer(state, action) {
     }
     case 'undo-content-batch':
       return {...state,calendar:(state.calendar||[]).filter(p=>p.importBatchId!==action.batchId)};
-    case 'add-calendar-entry':
-      return { ...state, calendar: [...(state.calendar || []), { id: 'c_' + uid(), status: 'queued', ...action.entry }] };
-    case 'update-calendar-entry':
+    case 'update-content-entry':
       return { ...state, calendar: (state.calendar || []).map(e => e.id === action.id ? { ...e, ...action.patch } : e) };
-    case 'remove-calendar-entry':
-      return { ...state, calendar: (state.calendar || []).filter(e => e.id !== action.id) };
 
     // ---------- Saved backgrounds (Petal — My Backgrounds) ----------
     // Stored as SNAPSHOTS. `bg` is deep-cloned on save so future edits to the source canvas
@@ -1301,7 +1297,7 @@ const defaultCarousel = () => ({
 });
 
 const initialState = () => ({
-  view: 'home',                 // 'home' | 'editor' | 'carousel' | 'repurpose' | 'launch' | 'history' | 'calendar'
+  view: 'home',                 // 'home' | 'editor' | 'carousel' | 'repurpose' | 'launch' | 'history'
   projects: [],
     contentDraft: null,
     contentDrafts: [],
@@ -1315,7 +1311,7 @@ const initialState = () => ({
   launchAngles: defaultLaunchAngles(),
   savedRepurpose: [],           // [{ id, sourceText, outputs, ts }]
   savedLaunches: [],            // [{ id, productId, angle, outputs, ts }]
-  calendar: typeof websiteQaInitialEntries==='function'?websiteQaInitialEntries():[], // [{ id, ts, platform, text, status: 'queued'|'posted', productId?, note? }]
+  calendar: typeof websiteQaInitialEntries==='function'?websiteQaInitialEntries():[], // Legacy storage key for library posts and existing backups.
   savedBackgrounds: [],         // [{ id, name, kind: 'bg-only' | 'complete', bg, elements?, w?, h?, createdAt }] — frozen snapshots
   uploads: [],
   activeProjectId: null,

@@ -550,7 +550,6 @@ function App() {
   if (state.view === 'repurpose') return <RepurposeScreen />;
   if (state.view === 'launch') return <LaunchScreen />;
   if (state.view === 'history') return <HistoryScreen />;
-  if (state.view === 'calendar') return <SimpleCalendarWorkspace />;
   return <SimpleStudioHome />;
 }
 

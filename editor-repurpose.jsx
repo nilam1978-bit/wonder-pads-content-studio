@@ -31,7 +31,7 @@ function useRpToast() {
 
 // ---- Output card ----
 function RpOutputCard({
-  title, platformKey, text, isLoading, onCopy, onRegen, onEdit, onSendToCarousel, onSendToCalendar,
+  title, platformKey, text, isLoading, onCopy, onRegen, onEdit, onSendToCarousel,
   variants = null, activeIdx = 0, onSwitchVariant,
 }) {
   const [editing, setEditing] = rpS(false);
@@ -72,11 +72,6 @@ function RpOutputCard({
                 style={{ padding: '6px 10px', fontSize: 11, background: 'var(--pink-100)', color: 'var(--pink-600)' }}
                 title="Open in Carousel maker">
                 <Icon name="carousel" size={12} /> To carousel
-              </button>
-            )}
-            {onSendToCalendar && (
-              <button className="icon-btn compact" title="Add to calendar" onClick={onSendToCalendar}>
-                <Icon name="history" size={14} />
               </button>
             )}
             <button className="icon-btn compact" title="Edit"
@@ -343,20 +338,6 @@ function RepurposeScreen() {
       setInput('');
       setOutputs({});
     }
-  };
-
-  const sendToCalendar = (platform) => {
-    const text = getActive(platform);
-    if (!text || text === '__LOADING__') return;
-    // Default to tomorrow 9am so it doesn't collide with 'now'.
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    d.setHours(9, 0, 0, 0);
-    dispatch({
-      type: 'add-calendar-entry',
-      entry: { ts: d.getTime(), platform, text, productId: linkedProductId || undefined },
-    });
-    toast('added to calendar');
   };
 
   const sendToCarousel = (platform) => {
@@ -700,7 +681,6 @@ function RepurposeScreen() {
                       return { ...prev, [p]: newText };
                     })}
                     onSendToCarousel={() => sendToCarousel(p)}
-                    onSendToCalendar={() => sendToCalendar(p)}
                   />
                 );
               })}
