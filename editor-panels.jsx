@@ -180,11 +180,11 @@ function PanelHeader({ title, subtitle }) {
   );
 }
 
-function SectionLabel({ children, action }) {
+function SectionLabel({ children, action, compact }) {
   return (
     <div style={{
       display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-      margin: '20px 0 10px', fontSize: 11, fontWeight: 600,
+      margin: compact ? '12px 0 6px' : '20px 0 10px', fontSize: 11, fontWeight: 600,
       color: 'var(--ink-3)', letterSpacing: '.08em', textTransform: 'uppercase',
     }}>
       <span>{children}</span>
