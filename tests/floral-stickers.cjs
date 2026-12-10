@@ -15,7 +15,13 @@ assert.equal(originals.filter(item=>item.highResOriginal && item.label.endsWith(
 assert.equal(originals.filter(item=>item.category==='fit').length,19);
 assert.equal(originals.filter(item=>item.category==='design').length,22);
 assert.equal(new Set(originals.map(item=>item.src)).size,132);
-for(const item of originals){
+const edited=items.filter(item=>item.id.startsWith('wp-standalone-'));
+assert.equal(edited.length,26,'All short-label, blank-tag and sheet-derived edits are registered.');
+assert.equal(new Set(edited.map(item=>item.src)).size,26);
+for(const [category,count] of Object.entries({design:17,orders:4,makers:3,care:1,nature:1})){
+  assert.equal(edited.filter(item=>item.category===category).length,count,category);
+}
+for(const item of [...originals,...edited]){
   assert(!item.crop&&!item.opaque,item.id);
   const b=fs.readFileSync(path.join(root,item.src));
   assert.equal(b.toString('ascii',12,16),'VP8X',item.id);
