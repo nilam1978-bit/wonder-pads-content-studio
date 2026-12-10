@@ -79,9 +79,12 @@
   .quick-brand-grid button:disabled { opacity: .5; cursor: default; }
   .quick-brand-grid .quick-brand-clear { align-content: center; color: #912957; }
   .quick-brand-preview { display: block; width: 100%; max-height: 70px; border: 1px solid var(--line); border-radius: 5px; background: white; overflow: hidden; }
-  .is-compact .quick-brand-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .is-compact .quick-brand-grid button { min-height: 42px; align-content: center; padding: 6px 8px; }
-  .is-compact .quick-brand-preview { display: none; }
+  .brand-summary { display: flex; align-items: center; gap: 10px; padding: 12px; margin-bottom: 8px; background: var(--pink-50); border-radius: 12px; }
+  .brand-summary-logo { width: 40px; height: 40px; border-radius: 10px; overflow: hidden; background: white; box-shadow: var(--shadow-sm); flex-shrink: 0; }
+  .brand-individual { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .brand-individual > :last-child { grid-column: span 2; }
+  .brand-color-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+  .brand-color-grid button { aspect-ratio: 1; }
   .mobile-library-strip .slide-scope-chip { position: sticky; left: 0; z-index: 1; }
   .mobile-library-drawer-body > .slide-scope-chip { margin-bottom: 8px; }
 
@@ -655,7 +658,7 @@
     // ONE version number for every app file. Change it each time you upload new files,
     // so phones and browsers fetch the fresh copies instead of reusing old ones.
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
-      const APP_VERSION = '2026-12-09-backup-review';
+      const APP_VERSION = '2026-12-10-mobile-brand-style';
     document.write('<link rel="stylesheet" href="content-workspace.css?v=' + APP_VERSION + '">');
     document.write('<link rel="stylesheet" href="mobile-ribbon.css?v=' + APP_VERSION + '">');
     // Files load in this order. The data file is plain JavaScript; the rest are React (.jsx).

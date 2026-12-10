@@ -307,7 +307,10 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
       </div>
 
       <BottomSheet open={openSheet === 'brand'} onClose={closeSheet} title="Brand">
-        <BrandPanel key={canvas.id} showHeading={false} /><section className="mobile-brand-typography" aria-label="Typography"><h3>Typography</h3><MobileSlideTextFonts/></section>
+        <div className="mobile-brand-content">
+          <BrandPanel key={canvas.id} showHeading={false} compact />
+          <section className="mobile-brand-typography" aria-label="Typography"><h3>Typography</h3><MobileSlideTextFonts/></section>
+        </div>
       </BottomSheet>
 
       <BottomSheet open={openSheet === 'more'} onClose={closeSheet} title="Design actions" height="auto">
@@ -1067,14 +1070,19 @@ function MobileSlideStyle({ canvas, project, onClose }) {
   const { dispatch } = useStore();
   const [allSlides,setAllSlides] = meS(false);
   const [section,setSection] = meS(null);
+  const [lookTab,setLookTab] = meS('slide');
   const text = canvas.elements.filter(el=>el.type==='text' && !el.hidden && !el.fromBrand);
   const heading = text.find(el=>slideFontRole(el,canvas)==='heading') || text[0];
   const body = text.find(el=>el!==heading && slideFontRole(el,canvas)==='body');
   const pick = id => setSection(value=>value===id ? null : id);
 
   return <div className="mobile-ribbon-context mobile-design-context">
-    {section && <MobileDesignPicker key={section} title={section==='slide' ? 'Slide styles' : section==='cover' ? 'Cover templates' : 'CTA templates'} onClose={()=>setSection(null)}>
-      {section==='slide' ? <div className="studio-colour-grid" aria-label="Slide style previews">
+    {section && <MobileDesignPicker key={section} title={section==='looks' ? 'Style & cover' : 'CTA templates'} onClose={()=>setSection(null)}>
+      {section==='looks' && <div className="mobile-style-tabs" role="group" aria-label="Style and cover choices">
+        <button type="button" aria-pressed={lookTab==='slide'} onClick={()=>setLookTab('slide')}>Slide style</button>
+        <button type="button" aria-pressed={lookTab==='cover'} onClick={()=>setLookTab('cover')}>Cover templates</button>
+      </div>}
+      {section==='looks' && lookTab==='slide' ? <div className="studio-colour-grid" aria-label="Slide style previews">
         {CONTENT_LOOKS.filter(look=>look.id!=='blank' && !look.background).map(look=>
           <button type="button" key={look.id} className="mobile-slide-style" aria-label={look.name}
             aria-pressed={canvas.colourLookId===look.id} style={{background:look.bg,color:look.ink}}
@@ -1083,17 +1091,16 @@ function MobileSlideStyle({ canvas, project, onClose }) {
             <strong style={{fontFamily:heading?.fontFamily}}>{heading?.text?.trim() || 'Your heading'}</strong>
             {body?.text?.trim() && <small style={{fontFamily:body.fontFamily}}>{body.text}</small>}
           </button>)}
-      </div> : <SlideLayoutsPanel canvas={canvas} mode={section==='cover' ? 'cover' : 'closing'} onApplied={()=>setSection(null)} allowPairs/>}
+      </div> : <SlideLayoutsPanel canvas={canvas} mode={section==='looks' ? 'cover' : 'closing'} onApplied={()=>setSection(null)} allowPairs/>}
     </MobileDesignPicker>}
     <MobileRibbon label="Style tools" end={<MobileRibbonClose onClose={onClose} label="Close Style"/>}>
+      <button type="button" className="mobile-ribbon-tool" aria-expanded={section==='looks'} onClick={()=>pick('looks')}>Style / Cover</button>
+      <button type="button" className="mobile-ribbon-tool" aria-expanded={section==='cta'} onClick={()=>pick('cta')}>CTA</button>
       <SlideScopeChip allSlides={allSlides} onToggle={()=>setAllSlides(value=>!value)} disabled={project.canvases.length<2}/>
-      <button type="button" className="mobile-ribbon-tool" aria-expanded={section==='slide'} onClick={()=>pick('slide')}>Slide style</button>
       <button type="button" className="mobile-ribbon-tool" onClick={()=>{
         onClose();
         dispatch({type:'open-copy-slide-style',id:canvas.id});
       }}>Copy style</button>
-      {[['cover','Cover'],['cta','CTA']].map(([id,label])=><button type="button" key={id} className="mobile-ribbon-tool"
-        aria-expanded={section===id} onClick={()=>pick(id)}>{label}</button>)}
     </MobileRibbon>
   </div>;
 }

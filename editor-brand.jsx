@@ -168,10 +168,10 @@ function placementElements(kind, canvas, brand) {
 }
 
 const PLACEMENTS = [
-  { id: 'corner-tl',     label: 'Corner · TL',   preview: 'corner-tl' },
-  { id: 'corner-tr',     label: 'Corner · TR',   preview: 'corner-tr' },
-  { id: 'corner-bl',     label: 'Corner · BL',   preview: 'corner-bl' },
-  { id: 'corner-br',     label: 'Corner · BR',   preview: 'corner-br' },
+  { id: 'corner-tl',     label: 'Corner · TL',   compactLabel: 'Top left',     preview: 'corner-tl' },
+  { id: 'corner-tr',     label: 'Corner · TR',   compactLabel: 'Top right',    preview: 'corner-tr' },
+  { id: 'corner-bl',     label: 'Corner · BL',   compactLabel: 'Bottom left',  preview: 'corner-bl' },
+  { id: 'corner-br',     label: 'Corner · BR',   compactLabel: 'Bottom right', preview: 'corner-br' },
   { id: 'watermark',     label: 'Watermark',     preview: 'watermark' },
   { id: 'centered',      label: 'Centered',      preview: 'centered' },
   { id: 'header-bar',    label: 'Header bar',    preview: 'header-bar' },
@@ -218,14 +218,17 @@ function QuickBrandPlacement({ compact = false }) {
     slide.elements.some(element => element.quickBrandPlacement));
 
   return <section className={'quick-brand-placement' + (compact ? ' is-compact' : '')} aria-label="Brand placement">
-    <SlideScopeChip allSlides={allSlides} onToggle={() => setAllSlides(value => !value)}
-      disabled={project.canvases.length < 2} />
+    <div className="quick-brand-controls">
+      {compact && <h3>1-Tap Brand</h3>}
+      <SlideScopeChip allSlides={allSlides} onToggle={() => setAllSlides(value => !value)}
+        disabled={project.canvases.length < 2} />
+    </div>
     <div className="quick-brand-grid">
       {PLACEMENTS.map(placement => <button type="button" key={placement.id} onClick={() => applyPlacement(placement.id)}>
-        <div className="quick-brand-preview" style={{ aspectRatio: canvas.w + ' / ' + canvas.h }} aria-hidden="true">
+        {!compact && <div className="quick-brand-preview" style={{ aspectRatio: canvas.w + ' / ' + canvas.h }} aria-hidden="true">
           <PlacementPreview id={placement.preview} />
-        </div>
-        <span>{placement.label}</span>
+        </div>}
+        <span>{(compact && placement.compactLabel) || placement.label}</span>
       </button>)}
       <button type="button" className="quick-brand-clear" onClick={() => applyPlacement(null)} disabled={!canClear}>
         Clear placement
@@ -235,7 +238,7 @@ function QuickBrandPlacement({ compact = false }) {
 }
 
 // -------------- EDITOR: BrandPanel --------------
-function BrandPanel({ showQuickPlacement = true, showHeading = true } = {}) {
+function BrandPanel({ showQuickPlacement = true, showHeading = true, compact = false } = {}) {
   const { state, dispatch } = useStore();
   const canvas = activeCanvas(state);
   const brand = state.brand;
@@ -308,12 +311,9 @@ function BrandPanel({ showQuickPlacement = true, showHeading = true } = {}) {
       {showHeading && <PanelHeader title="Brand" subtitle="One-click apply your brand" />}
 
       {/* Brand summary card */}
-      <div style={{
-        background: 'var(--pink-50)', borderRadius: 12, padding: 12,
-        display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8,
-      }}>
-        <div style={{ width: 40, height: 40, borderRadius: 10, overflow: 'hidden', background: 'white', boxShadow: 'var(--shadow-sm)', flexShrink: 0 }}>
-          {brand.logo && <img src={brand.logo} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />}
+      <div className="brand-summary">
+        <div className="brand-summary-logo">
+          {brand.logo && <img src={brand.logo} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />}
         </div>
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--ink)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{brand.shopName}</div>
@@ -321,24 +321,24 @@ function BrandPanel({ showQuickPlacement = true, showHeading = true } = {}) {
         </div>
       </div>
 
-      {showQuickPlacement && <><SectionLabel>1-Tap Brand</SectionLabel><QuickBrandPlacement /></>}
+      {showQuickPlacement && <>{!compact && <SectionLabel>1-Tap Brand</SectionLabel>}<QuickBrandPlacement compact={compact} /></>}
 
-      <SectionLabel>Add individually</SectionLabel>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+      <SectionLabel compact={compact}>Add individually</SectionLabel>
+      <div className="brand-individual">
         <button className="btn btn-tonal" style={{ justifyContent: 'flex-start', fontSize: 12 }} onClick={() => addSingle('logo')}>
           <Icon name="images" size={12} /> Logo
         </button>
         <button className="btn btn-tonal" style={{ justifyContent: 'flex-start', fontSize: 12 }} onClick={() => addSingle('shopName')}>
           <Icon name="text" size={12} /> Shop name
         </button>
-        <button className="btn btn-tonal" style={{ justifyContent: 'flex-start', fontSize: 12, gridColumn: 'span 2' }} onClick={() => addSingle('tagline')}>
+        <button className="btn btn-tonal" style={{ justifyContent: 'flex-start', fontSize: 12 }} onClick={() => addSingle('tagline')}>
           <Icon name="text" size={12} /> Tagline
         </button>
       </div>
 
       {brand.handles.length > 0 && (
         <>
-          <SectionLabel>Social handles</SectionLabel>
+          <SectionLabel compact={compact}>Social handles</SectionLabel>
           <div style={{ display: 'grid', gap: 6 }}>
             {brand.handles.map(h => {
               const p = platformById(h.platform);
@@ -356,14 +356,14 @@ function BrandPanel({ showQuickPlacement = true, showHeading = true } = {}) {
         </>
       )}
 
-      <SectionLabel action={state.selection.length ? <span style={{ fontSize: 10, color: 'var(--pink-500)' }}>tap to apply</span> : null}>Brand colors</SectionLabel>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 6 }}>
+      <SectionLabel compact={compact} action={state.selection.length ? <span style={{ fontSize: 10, color: 'var(--pink-500)' }}>tap to apply</span> : null}>Brand colors</SectionLabel>
+      <div className="brand-color-grid">
         {brand.colors.map((c, i) => (
           <button key={i}
             onClick={() => applyColorToSelection(c)}
             title={state.selection.length ? 'Apply to selection' : 'Select an element first'}
             style={{
-              aspectRatio: '1', background: c, borderRadius: 8,
+              background: c, borderRadius: 8,
               border: '1px solid var(--line)',
               cursor: state.selection.length ? 'pointer' : 'not-allowed',
               opacity: state.selection.length ? 1 : 0.85,

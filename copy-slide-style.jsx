@@ -12,7 +12,7 @@ function CopySlideStyleDialog({project,sourceId,onClose}){
     <fieldset><legend>Copy</legend><label><input type="checkbox" checked={text} onChange={event=>setText(event.target.checked)}/> Text styling</label><label><input type="checkbox" checked={background} onChange={event=>setBackground(event.target.checked)}/> Background</label>
       {source.bg?.type==='image'&&background&&<label><input type="checkbox" checked={photo} onChange={event=>setPhoto(event.target.checked)}/> Include background photo</label>}
     </fieldset>
-    <small>Keeps your words, photos and positions. Copies text styling to matching text boxes. Background replaces the selected slides’ backgrounds.</small>
+    <small>Background works on blank slides. Text styling needs matching text boxes, such as headings or body text. To reuse the full layout, duplicate the source slide.</small>
     <button type="button" className="btn btn-tonal" disabled={!others.length} onClick={()=>setIds(ids.length===others.length?[]:others.map(c=>c.id))}>{ids.length===others.length&&others.length?'Clear selection':'All other slides'}</button>
     {!others.length&&<p>Add another slide first to copy a style to it.</p>}
     <div className="copy-style-grid">{others.map(canvas=><label key={canvas.id} className="copy-style-tile" data-selected={ids.includes(canvas.id)}><input type="checkbox" aria-label={'Apply to slide '+(project.canvases.indexOf(canvas)+1)} checked={ids.includes(canvas.id)} onChange={()=>toggle(canvas.id)}/><MiniPreview canvas={canvas} maxW={115} maxH={125}/><span>Slide {project.canvases.indexOf(canvas)+1}</span></label>)}</div>
