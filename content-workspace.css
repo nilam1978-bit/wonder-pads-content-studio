@@ -419,6 +419,12 @@
 .library-edit-heading{align-items:center;padding-top:6px}
 .library-edit-heading h2{margin:0;font-size:17px}
 .library-edit-heading button{min-height:44px;padding:6px 10px;font-size:13px}
+.library-carousel-words>.library-edit-heading{position:sticky;top:0;z-index:2;background:#fffaf8;padding:6px 0;border-bottom:1px solid #eadbe6}
+.library-edit-actions,.library-edit-slide-heading{display:flex;align-items:center;gap:6px}
+.library-edit-slide-heading{justify-content:space-between;margin-bottom:4px}
+.library-edit-slide-heading h3{margin:0;font-size:14px;scroll-margin-top:64px}
+.library-edit-slide-heading [data-menu-item],.library-add-slide{min-height:44px}
+.library-add-slide{margin:4px 0 12px;font-size:13px}
 .rp-angle-settings{padding:0}
 .rp-angle-settings button,.rp-angle-main>.rp-angle-actions button{font-size:13px;padding:7px 10px}
 .rp-angle-card{padding:10px 12px}
