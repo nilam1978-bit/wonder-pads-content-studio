@@ -1,3 +1,91 @@
+function mergeLibrarySlideWords(first, second) {
+  return {
+    ...first,
+    body: [first.body, second.title, second.body].filter(text=>text?.trim()).join('\n\n'),
+    ...(second.photo ? {photo:second.photo} : {}),
+  };
+}
+
+function LibraryCarouselWords({ post, onChange, headingRef, onDone }) {
+  const [rows,setRows]=React.useState(()=>post.slides.map(slide=>({key:uid(),slide})));
+  const [history,setHistory]=React.useState([]);
+  const lastField=React.useRef(null);
+  const focusKey=React.useRef(null);
+  const section=React.useRef(null);
+  const undoButton=React.useRef(null);
+  const doneButton=React.useRef(null);
+  const kit=post.kitId&&CAROUSEL_STYLE_PAIRS.find(pair=>pair.id===post.kitId)?.kit;
+
+  React.useLayoutEffect(()=>{
+    if(!focusKey.current)return;
+    section.current.querySelector('#library-slide-'+focusKey.current)?.focus();
+    focusKey.current=null;
+  },[rows]);
+
+  const save=next=>{
+    setRows(next);
+    onChange(next.map(row=>row.slide));
+  };
+  const update=(next,{field=null,focus=null}={})=>{
+    if(!field||field!==lastField.current)setHistory(previous=>[...previous.slice(-29),rows]);
+    lastField.current=field;
+    focusKey.current=focus;
+    save(next);
+  };
+  const editField=(row,field,value)=>{
+    update(rows.map(item=>item.key===row.key?{...item,slide:{...item.slide,[field]:value}}:item),{field:row.key+'-'+field});
+  };
+  const insert=index=>{
+    const row={key:uid(),slide:{title:'',body:''}};
+    update([...rows.slice(0,index),row,...rows.slice(index)],{focus:row.key});
+  };
+  const merge=index=>{
+    const first=rows[index],second=rows[index+1];
+    const merged={...first,slide:mergeLibrarySlideWords(first.slide,second.slide)};
+    update([...rows.slice(0,index),merged,...rows.slice(index+2)],{focus:first.key});
+  };
+  const move=(index,direction)=>{
+    const next=rows.slice();
+    const row=next.splice(index,1)[0];
+    next.splice(index+direction,0,row);
+    update(next,{focus:row.key});
+  };
+  const undo=()=>{
+    if(!history.length)return;
+    lastField.current=null;
+    save(history.at(-1));
+    setHistory(history.slice(0,-1));
+    if(history.length===1&&document.activeElement===undoButton.current)doneButton.current.focus();
+  };
+
+  return <div ref={section} className="library-carousel-words">
+    <div className="library-edit-heading">
+      <h2 ref={headingRef} tabIndex={-1}>Edit words</h2>
+      <div className="library-edit-actions">
+        {history.length>0&&<button ref={undoButton} type="button" className="simple-action simple-secondary" onClick={undo}>Undo</button>}
+        <button ref={doneButton} type="button" className="simple-action simple-secondary" onClick={onDone}>Done</button>
+      </div>
+    </div>
+    {kit&&<p className="simple-muted">This template adds its own cover and closing slide on the canvas.</p>}
+    {rows.map((row,i)=><section className="library-edit-slide" key={row.key}>
+      <div className="library-edit-slide-heading">
+        <h3 id={'library-slide-'+row.key} tabIndex={-1}>Slide {i+1}</h3>
+        <Menu label="⋯" ariaLabel={'Slide '+(i+1)+' options'} align="end" minWidth={178} triggerClassName="library-post-menu">
+          <MenuItem label="Add slide above" onClick={()=>insert(i)}/>
+          <MenuItem label="Add slide below" onClick={()=>insert(i+1)}/>
+          {i>0&&<MenuItem label="Merge with previous" onClick={()=>merge(i-1)}/>}
+          {i<rows.length-1&&<MenuItem label="Merge with next" onClick={()=>merge(i)}/>}
+          {i>0&&<MenuItem label="Move up" onClick={()=>move(i,-1)}/>}
+          {i<rows.length-1&&<MenuItem label="Move down" onClick={()=>move(i,1)}/>}
+        </Menu>
+      </div>
+      <label>Heading<input aria-label={'Slide '+(i+1)+' heading'} value={row.slide.title||''} onFocus={()=>{lastField.current=null;}} onChange={e=>editField(row,'title',e.target.value)}/></label>
+      <label>Supporting text<textarea value={row.slide.body||''} onFocus={()=>{lastField.current=null;}} onChange={e=>editField(row,'body',e.target.value)}/></label>
+    </section>)}
+    <button type="button" className="simple-action simple-secondary library-add-slide" onClick={()=>insert(rows.length)}>+ Add slide</button>
+  </div>;
+}
+
 // Browse words first, then choose a design in the shared workspace.
 function ContentLibrary() {
   const {state,dispatch}=useStore();
@@ -33,7 +121,7 @@ function ContentLibrary() {
     if(readyPostHasPlaceholders(post)||/\[[^\]]+\]/.test(post.imageText||'')){setNotice('Replace the bracketed details in Edit words before opening the canvas.');setEdit('words');return;}
     if(post.confirmation&&!post.confirmed){setNotice('Check and confirm the product details below first.');return;}
     const draft=contentDraftFromPost(post);
-    if(!draft.slides[0]?.blocks.some(b=>b.text.trim())){setNotice('Add some image text first.');setEdit('words');return;}
+    if(!draft.slides.some(slide=>!slide.standardCta&&slide.blocks.some(block=>block.text.trim()))){setNotice('Add some image text first.');setEdit('words');return;}
     setOpening(true);setNotice('');
     try{await loadCarouselFonts(state.brand);if(!main.current)return;const project=contentProjectFromDraft(draft,state.brand);dispatch({type:'create-project',project});}
     catch(e){setNotice(e.message||'Could not open the canvas. Please try again.');}finally{setOpening(false);}
@@ -77,7 +165,10 @@ function ContentLibrary() {
       {notice&&<p role="alert" className="simple-muted">{notice}</p>}
       {post.confirmation&&<div className="cw-warning"><p>{post.confirmation}</p><label className="cw-check"><input type="checkbox" checked={!!post.confirmed} onChange={e=>patch({confirmed:e.target.checked})}/>I checked these details against my actual products and care instructions.</label></div>}
       <div className="library-reading">
-        {edit ? <>
+        {edit==='words'&&post.format==='Carousel'&&post.slides?.length ?
+          <LibraryCarouselWords key={post.id} post={post} headingRef={editHeading}
+            onDone={()=>setEdit(null)} onChange={slides=>patch({slides,confirmed:false})}/>
+        :edit ? <>
           <div className="library-edit-heading"><h2 ref={editHeading} tabIndex={-1}>{edit==='caption'?'Edit caption':'Edit words'}</h2><button type="button" className="simple-action simple-secondary" onClick={()=>setEdit(null)}>Done</button></div>
           {edit==='caption'?<label>Caption<textarea value={post.caption||''} onChange={e=>patch({caption:e.target.value})}/></label>
             :isDraft?<><label>Title<input aria-label="Draft library title" value={post.title} onChange={e=>patch({title:e.target.value})}/></label><label>Your saved writing<textarea aria-label="Saved writing" value={post.sourceText||''} onChange={e=>patch({sourceText:e.target.value})}/></label></>
