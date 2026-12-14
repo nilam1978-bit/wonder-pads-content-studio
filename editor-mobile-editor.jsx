@@ -1091,7 +1091,7 @@ function MobileSlideStyle({ canvas, project, onClose }) {
             <strong style={{fontFamily:heading?.fontFamily}}>{heading?.text?.trim() || 'Your heading'}</strong>
             {body?.text?.trim() && <small style={{fontFamily:body.fontFamily}}>{body.text}</small>}
           </button>)}
-      </div> : <SlideLayoutsPanel canvas={canvas} mode={section==='looks' ? 'cover' : 'closing'} onApplied={()=>setSection(null)} allowPairs/>}
+      </div> : <SlideLayoutsPanel canvas={canvas} mode={section==='looks' ? 'cover' : 'closing'} onApplied={kind=>kind==='cta-text-preset'?onClose():setSection(null)} allowPairs/>}
     </MobileDesignPicker>}
     <MobileRibbon label="Style tools" end={<MobileRibbonClose onClose={onClose} label="Close Style"/>}>
       <button type="button" className="mobile-ribbon-tool" aria-expanded={section==='looks'} onClick={()=>pick('looks')}>Style / Cover</button>

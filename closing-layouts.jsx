@@ -264,6 +264,7 @@ function SlideLayoutThumbnail({ canvas, brand, layout }) {
 function SlideLayoutsPanel({ canvas, mode, onApplied, allowPairs = false }) {
   const { state, dispatch } = useStore();
   const [selected, setSelected] = React.useState(null);
+  const [closingTab, setClosingTab] = React.useState('layouts');
   const [reel, setReel] = React.useState(false);
   const [grid, setGrid] = React.useState(false);
   const [pairError,setPairError] = React.useState(false);
@@ -311,7 +312,7 @@ function SlideLayoutsPanel({ canvas, mode, onApplied, allowPairs = false }) {
     onApplied?.();
   }
 
-  return selected ? (
+  const layoutPicker = selected ? (
     <section className="closing-layout-preview" aria-label={selected.name + ' preview'}>
       <button type="button" className="btn btn-tonal" onClick={() => { setSelected(null); setReel(false); setGrid(false); setPairError(false); }}>
         ← {name}
@@ -348,5 +349,13 @@ function SlideLayoutsPanel({ canvas, mode, onApplied, allowPairs = false }) {
       })}
     </div>
   );
+  return isCover ? layoutPicker : <>
+    <div className="mobile-style-tabs" role="group" aria-label="CTA choices">
+      <button type="button" aria-pressed={closingTab==='layouts'} onClick={()=>setClosingTab('layouts')}>Layouts</button>
+      <button type="button" aria-pressed={closingTab==='presets'} onClick={()=>setClosingTab('presets')}>Text presets</button>
+    </div>
+    {closingTab === 'layouts' ? layoutPicker :
+      <CtaTextPresetsPanel key={canvas.id} canvas={canvas} onApplied={onApplied}/>}
+  </>;
 }
 
