@@ -11,7 +11,15 @@ async function main(){
  await page.route('https://**',async route=>{const url=route.request().url();const file=url.includes('unpkg.com/react-dom@')?'react-dom.development.js':url.includes('unpkg.com/react@')?'react.development.js':url.includes('unpkg.com/@babel/standalone@')?'babel.min.js':null;return file?route.fulfill({contentType:'application/javascript',body:fs.readFileSync(path.join(vendor,file))}):route.abort();});
  try{
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
-  await page.getByRole('button',{name:'Brand Kit',exact:true}).waitFor({timeout:60000});
+  const brandKit=page.getByRole('button',{name:'Brand Kit',exact:true});
+  await brandKit.click({timeout:60000});
+  await page.getByRole('button',{name:'Edit brand kit',exact:true}).click();
+  assert.equal(await page.getByRole('button',{name:'250 px',exact:true}).getAttribute('aria-pressed'),'true');
+  await page.getByRole('tab',{name:'Custom size',exact:true}).click();
+  const defaultLogoInput=page.getByRole('spinbutton',{name:'Cover logo size',exact:true});
+  assert.equal(await defaultLogoInput.inputValue(),'250');
+  assert.equal(await defaultLogoInput.getAttribute('max'),'250');
+  await page.locator('.modal .icon-btn').first().click();
   await page.evaluate(()=>{
     document.getElementById('root').style.display='none';
     const root=document.createElement('div');Object.assign(root.style,{position:'fixed',inset:'0'});document.body.appendChild(root);
@@ -81,8 +89,28 @@ async function main(){
   await page.getByRole('textbox',{name:'Edit selected words',exact:true}).fill('Pads & care');
   await page.getByRole('button',{name:'Done',exact:true}).click();
   assert.equal((await state()).projects[0].canvases[0].elements.find(e=>e.id===badge.id).text,'Pads & care');
+  await tools.getByRole('button',{name:'Brand',exact:true}).tap();
+  await page.getByRole('button',{name:'Logo',exact:true}).tap();
+  await page.getByRole('button',{name:'Close',exact:true}).tap();
+  let [cover,inside]=(await state()).projects[0].canvases;
+  let logo=cover.elements.find(e=>e.role==='logo');
+  assert.equal(logo.w,250);assert.equal(logo.h,250);
+  assert.deepEqual(inside,initial.projects[0].canvases[1]);
+  const selected=page.getByRole('toolbar',{name:'Selected element tools',exact:true});
+  await selected.getByRole('button',{name:'Size',exact:true}).tap();
+  await page.getByRole('button',{name:'Increase Image size',exact:true}).tap();
+  assert.equal((await state()).projects[0].canvases[0].elements.find(e=>e.id===logo.id).w,252);
+  await selected.getByRole('button',{name:'Done selecting',exact:true}).tap();
+  await tools.getByRole('button',{name:'Brand',exact:true}).tap();
+  await page.getByRole('button',{name:'Top right',exact:true}).tap();
+  await page.getByRole('button',{name:'Close',exact:true}).tap();
+  [cover,inside]=(await state()).projects[0].canvases;
+  const corner=cover.elements.find(e=>e.quickBrandPlacement);
+  assert.equal(corner.w,250);assert.equal(corner.h,250);assert(corner.x>cover.w/2);
+  assert.equal(cover.elements.find(e=>e.id===logo.id).w,252,'Placement leaves previously sized artwork intact');
+  assert.deepEqual(inside,initial.projects[0].canvases[1]);
   assert.deepEqual(errors,[]);
-  console.log('PASS: 320/390px insertion from slide two, cover-only scope, repeat/undo, editable words, offline-pinned font and PNG/SVG rendering.');
+  console.log('PASS: 320/390px insertion from slide two, cover-only scope, repeat/undo, editable words, offline-pinned font and PNG/SVG rendering; new 250px cover logo, Brand Kit, top-right placement and size adjustment.');
  }catch(error){console.error(errors);await page.screenshot({path:path.join(output,'qa-cover-badge-failure.png')});throw error;}
  finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 }
