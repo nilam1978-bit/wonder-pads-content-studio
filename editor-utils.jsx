@@ -164,6 +164,12 @@ function photoImageStyle(el){
   return {width:'100%',height:'100%',display:'block',objectFit:contain?'contain':'cover',objectPosition:`${x}% ${y}%`,transform:`scale(${zoom})`,transformOrigin:`${x}% ${y}%`,pointerEvents:'none'};
 }
 
+const DEFAULT_COVER_LOGO_SIZE = 250;
+const MIN_COVER_LOGO_SIZE = 48;
+const MAX_COVER_LOGO_SIZE = 250;
+const coverLogoPixels = (brand = {}) => clamp(Number(brand.coverLogoSize) || DEFAULT_COVER_LOGO_SIZE, MIN_COVER_LOGO_SIZE, MAX_COVER_LOGO_SIZE);
+const coverLogoSizeOn = (canvas, brand) => coverLogoPixels(brand) * Math.min(canvas.w, canvas.h) / 1080;
+
 // Branded backgrounds use the short side for readable type and square logos.
 // Semantic slots let ratio changes reflow branding without resetting user edits.
 function brandBackgroundElements(kind, canvas, brand = defaultBrand()) {
@@ -184,7 +190,7 @@ function brandBackgroundElements(kind, canvas, brand = defaultBrand()) {
     text('website',website,x+col+gap,y+45*s,col,'left',tone);
     for(const el of els.filter(e=>e.type==='text'))el.h=50*s;
   };
-  if(kind==='content-cover'){const size=Math.max(48,Math.min(180,Number(brand.coverLogoSize)||88))*s;image(W-86*s-size,70*s,size);return els;}
+  if(kind==='content-cover'){const size=coverLogoSizeOn(canvas,brand);image(W-86*s-size,70*s,size);return els;}
   if(kind==='content-footer'){
     text('instagram',social,86*s,H-112*s,W-172*s,'left',ink);
     for(const el of els){el.fontSize=28*s;el.h=48*s;}
@@ -294,6 +300,15 @@ function newEyebrowText(canvas) {
   delete el.label;el.h=textLayout(el).height;
   return el;
 }
+function newQaCoverBadge(canvas) {
+  const s=Math.min(canvas.w,canvas.h)/1080;
+  const el=newElement('text',{text:'Q & A series',textStyle:'eyebrow',__role:'eyebrow',qaCoverBadge:true,
+    x:118*s,y:canvas.h*.085,w:306*s,fontSize:45*s,fontFamily:QA_COVER_BADGE_FONT,
+    fontWeight:400,lineHeight:1.42,align:'center',color:'#2A1F2A',
+    textEffect:'pill',textEffectColor:'#F1CFEA',locked:false});
+  el.h=textLayout(el).height;
+  return el;
+}
 function ctaEngagementElements(canvas,color='#2A1F2A') {
   const scale=Math.min(canvas.w,canvas.h)/1080;
   const ink=String(color).replace(/[^#a-zA-Z0-9(),.% -]/g,'');
@@ -322,7 +337,7 @@ function applyBrandSlideFonts(canvas, brand = {}) {
   let changed=false;
   const elements=canvas.elements.map(el=>{
     if(el.brandLayout==='content-cover'&&el.brandSlot==='logo'&&brand.coverLogoSize){
-      const size=Math.max(48,Math.min(180,Number(brand.coverLogoSize)||88))*Math.min(canvas.w,canvas.h)/1080;
+      const size=coverLogoSizeOn(canvas,brand);
       if(el.w===size&&el.h===size)return el;
       changed=true;return {...el,x:el.x+el.w-size,w:size,h:size};
     }
@@ -727,7 +742,7 @@ function reducer(state, action) {
         const placed = canvas.elements.filter(element => element.quickBrandPlacement);
         const unplaced = canvas.elements.filter(element => !element.quickBrandPlacement);
         if (!action.placement) return placed.length ? { ...canvas, elements: unplaced } : canvas;
-        const elements = placementElements(action.placement, canvas, state.brand)
+        const elements = placementElements(action.placement, canvas, state.brand, canvas.id === activeProject(state)?.canvases[0]?.id)
           .filter(element => element.type !== 'image' || element.src)
           .map(element => ({ ...element, quickBrandPlacement: true }));
         return elements.length ? { ...canvas, elements: [...unplaced, ...elements] } : canvas;
@@ -866,6 +881,16 @@ function reducer(state, action) {
         return patchCanvas(project,canvas.id,{elements:insertColorFade(canvas.elements,action.element)});
       });
       return {...next,selection:[action.element.id]};
+    }
+    case 'add-qa-cover-badge': {
+      const project=state.projects.find(p=>p.id===state.activeProjectId),cover=project?.canvases[0];
+      if(!cover)return state;
+      const existing=cover.elements.find(el=>el.qaCoverBadge&&!el.hidden);
+      if(existing)return {...state,selection:[existing.id],
+        projects:project.activeCanvasId===cover.id?state.projects:state.projects.map(p=>p.id===project.id?{...p,activeCanvasId:cover.id}:p)};
+      const badge=newQaCoverBadge(cover);
+      return {...activeProjectMutate(p=>({...patchCanvas(p,cover.id,{elements:[...cover.elements,badge]}),
+        activeCanvasId:cover.id})),selection:[badge.id]};
     }
     case 'add-element':
       return {

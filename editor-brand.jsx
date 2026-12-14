@@ -16,7 +16,7 @@ const platformById = (id) => HANDLE_PLATFORMS.find(p => p.id === id) || HANDLE_P
 
 // -------------- PLACEMENT GENERATORS --------------
 // Each returns an array of elements to add to the current canvas.
-function placementElements(kind, canvas, brand) {
+function placementElements(kind, canvas, brand, isCover = false) {
   const compactKinds={'header-bar':'header','footer-bar':'footer','handle-strip':'strip'};
   if(compactKinds[kind]) return brandBackgroundElements(compactKinds[kind],canvas,brand);
   const W = canvas.w, H = canvas.h;
@@ -69,7 +69,7 @@ function placementElements(kind, canvas, brand) {
     fromBrand: true, role: 'handleText',
   });
 
-  const logoSize = Math.round(W * 0.14);
+  const logoSize = isCover && kind.startsWith('corner-') ? coverLogoSizeOn(canvas, brand) : Math.round(W * 0.14);
   const margin = Math.round(W * 0.04);
 
   if (kind === 'corner-tl') {
@@ -250,7 +250,7 @@ function BrandPanel({ showQuickPlacement = true, showHeading = true, compact = f
     const w = canvas.w, h = canvas.h;
     let el;
     if (kind === 'logo') {
-      const s = Math.round(w * 0.2);
+      const s = canvas.id === activeProject(state)?.canvases[0]?.id ? coverLogoSizeOn(canvas, brand) : Math.round(w * 0.2);
       el = newElement('image', {
         src: brand.logo, x: (w - s) / 2, y: (h - s) / 2, w: s, h: s,
         radius: 9999, fromBrand: true, role: 'logo',
@@ -604,8 +604,8 @@ function BrandKitModal({ onClose }) {
   const fileRef = bR(null);
   const fontRequests = bR({});
   const [logoTab,setLogoTab]=React.useState('presets');
-  const [logoSizeDraft,setLogoSizeDraft]=React.useState(String(brand.coverLogoSize||88));
-  React.useEffect(()=>setLogoSizeDraft(String(brand.coverLogoSize||88)),[brand.coverLogoSize]);
+  const [logoSizeDraft,setLogoSizeDraft]=React.useState(String(coverLogoPixels(brand)));
+  React.useEffect(()=>setLogoSizeDraft(String(coverLogoPixels(brand))),[brand.coverLogoSize]);
 
   const update = (patch) => dispatch({ type: 'update-brand', patch });
   const handleLogoUpload = (e) => {
@@ -659,7 +659,7 @@ function BrandKitModal({ onClose }) {
 
         <ModalSection label="Cover logo size">
           <div role="tablist" aria-label="Cover logo sizing" style={{display:'flex',gap:8,marginBottom:10}}>{[['presets','Presets'],['custom','Custom size']].map(([id,label])=><button key={id} role="tab" aria-selected={logoTab===id} className={'btn '+(logoTab===id?'btn-primary':'btn-tonal')} onClick={()=>setLogoTab(id)}>{label}</button>)}</div>
-          {logoTab==='presets'?<div style={{display:'flex',gap:8}}>{[[64,'Small'],[88,'Medium'],[140,'Large']].map(([size,label])=><button key={size} className="btn btn-tonal" aria-pressed={(brand.coverLogoSize||88)===size} onClick={()=>update({coverLogoSize:size})}>{label}</button>)}</div>:<label style={{display:'grid',gap:6,fontSize:12}}>Logo size on a 1080px slide (48 to 180px)<input aria-label="Cover logo size" className="text-input" type="number" min="48" max="180" value={logoSizeDraft} onChange={e=>setLogoSizeDraft(e.target.value)} onBlur={()=>{const n=Math.max(48,Math.min(180,Number(logoSizeDraft)||88));setLogoSizeDraft(String(n));update({coverLogoSize:n});}} /></label>}
+          {logoTab==='presets'?<div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{[[64,'Small'],[88,'Medium'],[140,'Large'],[DEFAULT_COVER_LOGO_SIZE,'250 px']].map(([size,label])=><button key={size} className="btn btn-tonal" aria-pressed={coverLogoPixels(brand)===size} onClick={()=>update({coverLogoSize:size})}>{label}</button>)}</div>:<label style={{display:'grid',gap:6,fontSize:12}}>Logo size on a 1080px slide ({MIN_COVER_LOGO_SIZE} to {MAX_COVER_LOGO_SIZE}px)<input aria-label="Cover logo size" className="text-input" type="number" min={MIN_COVER_LOGO_SIZE} max={MAX_COVER_LOGO_SIZE} value={logoSizeDraft} onChange={e=>setLogoSizeDraft(e.target.value)} onBlur={()=>{const n=coverLogoPixels({coverLogoSize:logoSizeDraft});setLogoSizeDraft(String(n));update({coverLogoSize:n});}} /></label>}
           <p style={{fontSize:12,color:'var(--ink-3)'}}>Applies to editable cover logos in previews and saved designs. Logos built into floral artwork keep their original size.</p>
         </ModalSection>
 

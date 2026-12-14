@@ -399,6 +399,7 @@ function TextPanel() {
   const { state, dispatch } = useStore();
   const addText = (patch) => {
     const canvas = activeCanvas(state);
+    if(patch.textStyle==='qa-cover-badge'){dispatch({type:'add-qa-cover-badge'});return;}
     if(patch.textStyle==='eyebrow'){dispatch({type:'add-element',element:newEyebrowText(canvas)});return;}
     const el = newElement('text', {
       x: canvas.w / 2 - 300, y: canvas.h / 2 - 60,
@@ -409,6 +410,7 @@ function TextPanel() {
   };
 
   const presets = [
+    { fontFamily:QA_COVER_BADGE_FONT,fontSize:45,label:'Q & A series badge',textStyle:'qa-cover-badge' },
     { ...SLIDE_TEXT_STYLES.eyebrow, label:'Add eyebrow text', textStyle:'eyebrow', text:'Eyebrow text' },
     { ...SLIDE_TEXT_STYLES.h1, label: 'Add a heading', textStyle:'h1', text: 'Heading' },
     { ...SLIDE_TEXT_STYLES.h2, label: 'Add a subheading', textStyle:'h2', text: 'Subheading' },

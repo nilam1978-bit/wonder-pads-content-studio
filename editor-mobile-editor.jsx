@@ -1218,7 +1218,7 @@ function MobileSlideBackground({ canvas, project, onClose }) {
 
 function MobileTextPresets(){
   const {state,dispatch}=useStore(),canvas=activeCanvas(state);
-  return <div style={{display:'grid',gap:6}}>{[['eyebrow','eyebrow','Eyebrow'],['h1','heading','Heading'],['h2','sub','Subheading'],['body','body','Body text']].map(([style,role,label])=><button key={style} className="btn btn-tonal" style={{minHeight:44,padding:'10px 12px',textAlign:'left',justifyContent:'flex-start',fontSize:style==='h1'?23:style==='h2'?19:15}} onClick={()=>dispatch({type:'add-element',element:style==='eyebrow'?newEyebrowText(canvas):newElement('text',{...SLIDE_TEXT_STYLES[style],text:label,textStyle:style,__role:role,x:86,y:canvas.h*.35,w:canvas.w-172})})}>{label}</button>)}</div>;
+  return <div style={{display:'grid',gap:6}}>{[['qa-cover-badge','eyebrow','Q & A series badge'],['eyebrow','eyebrow','Eyebrow'],['h1','heading','Heading'],['h2','sub','Subheading'],['body','body','Body text']].map(([style,role,label])=><button key={style} className="btn btn-tonal" style={{minHeight:44,padding:'10px 12px',textAlign:'left',justifyContent:'flex-start',fontSize:style==='h1'?23:style==='h2'?19:15}} onClick={()=>dispatch(style==='qa-cover-badge'?{type:'add-qa-cover-badge'}:{type:'add-element',element:style==='eyebrow'?newEyebrowText(canvas):newElement('text',{...SLIDE_TEXT_STYLES[style],text:label,textStyle:style,__role:role,x:86,y:canvas.h*.35,w:canvas.w-172})})}>{label}</button>)}</div>;
 }
 
 function MobileAiTools({canvas,onClose}){
