@@ -1,5 +1,26 @@
 // Supplied Wonder Pads artwork. Optimised web copies retain source dimensions and transparency.
 const FLORAL_STICKERS = [
+  // Wordless care, fit and ordering illustrations. One finished version per concept.
+  {"id":"wp-wordless-time-to-change-reminder","label":"Time-to-change reminder","category":"care","src":"assets/stickers/wp-wordless-time-to-change-reminder.webp","width":1254,"height":1254},
+  {"id":"wp-wordless-folded-pads-in-drawer","label":"Folded pads in a drawer","category":"care","src":"assets/stickers/wp-wordless-folded-pads-in-drawer.webp","width":1254,"height":1254},
+  {"id":"wp-wordless-breathable-storage-pouch","label":"Breathable storage pouch","category":"care","src":"assets/stickers/wp-wordless-breathable-storage-pouch.webp","width":1254,"height":1254},
+  {"id":"wp-wordless-organised-storage-box","label":"Organised storage box","category":"care","src":"assets/stickers/wp-wordless-organised-storage-box.webp","width":1254,"height":1254},
+  {"id":"wp-wordless-no-damp-storage","label":"No damp pad storage","category":"care","src":"assets/stickers/wp-wordless-no-damp-storage.webp","width":1254,"height":1254},
+  {"id":"wp-wordless-overnight-protection","label":"Overnight protection · Stitched moon","category":"care","src":"assets/stickers/wp-wordless-overnight-protection.webp","width":1024,"height":1536},
+  {"id":"wp-wordless-comfortable-nights-sleep","label":"Comfortable night’s sleep","category":"care","src":"assets/stickers/wp-wordless-comfortable-nights-sleep.webp","width":1254,"height":1254},
+  {"id":"wp-wordless-extra-back-coverage","label":"Extra back coverage","category":"fit","src":"assets/stickers/wp-wordless-extra-back-coverage.webp","width":1254,"height":1254},
+  {"id":"wp-wordless-fresh-morning-pad","label":"Fresh morning pad","category":"care","src":"assets/stickers/wp-wordless-fresh-morning-pad.webp","width":1254,"height":1254},
+  {"id":"wp-wordless-school-backpack-period-kit","label":"School backpack with period kit","category":"care","src":"assets/stickers/wp-wordless-school-backpack-period-kit.webp","width":1254,"height":1254},
+  {"id":"wp-wordless-one-size-doesnt-fit-all","label":"One size doesn’t fit all","category":"fit","src":"assets/stickers/wp-wordless-one-size-doesnt-fit-all.webp","width":1536,"height":1024},
+  {"id":"wp-wordless-website-on-phone","label":"Website on phone · Handheld","category":"design","src":"assets/stickers/wp-wordless-website-on-phone.webp","width":1254,"height":1254},
+  {"id":"wp-wordless-design-your-pad","label":"Design Your Pad · Phone preview","category":"design","src":"assets/stickers/wp-wordless-design-your-pad.webp","width":1254,"height":1254},
+  {"id":"wp-wordless-ready-made-pads","label":"Ready-made pads · Wooden tray","category":"orders","src":"assets/stickers/wp-wordless-ready-made-pads.webp","width":1254,"height":1254},
+  {"id":"wp-wordless-shopping-basket","label":"Shopping basket · Reusable pads","category":"orders","src":"assets/stickers/wp-wordless-shopping-basket.webp","width":1254,"height":1254},
+  {"id":"wp-wordless-whatsapp-order-summary","label":"WhatsApp order summary","category":"orders","src":"assets/stickers/wp-wordless-whatsapp-order-summary.webp","width":1254,"height":1254},
+  {"id":"wp-wordless-order-confirmation","label":"Order confirmation · Clipboard","category":"orders","src":"assets/stickers/wp-wordless-order-confirmation.webp","width":1254,"height":1254},
+  {"id":"wp-wordless-sewing-in-progress","label":"Sewing in progress","category":"makers","src":"assets/stickers/wp-wordless-sewing-in-progress.webp","width":1254,"height":1254},
+  {"id":"wp-wordless-handmade-turnaround-time","label":"Handmade turnaround time · Calendar","category":"makers","src":"assets/stickers/wp-wordless-handmade-turnaround-time.webp","width":1254,"height":1254},
+  {"id":"wp-wordless-handmade-order-queue","label":"Handmade order queue","category":"makers","src":"assets/stickers/wp-wordless-handmade-order-queue.webp","width":1536,"height":1024},
   // Standalone short-label, blank-tag and sheet-derived edits.
   {"id":"wp-standalone-backers-waterproof-pad","label":"Backers · Waterproof pad","category":"design","src":"assets/stickers/wp-standalone-backers-waterproof-pad.webp","width":1536,"height":1024},
   {"id":"wp-standalone-sizes-pad-lineup","label":"Sizes · Pad lineup","category":"design","src":"assets/stickers/wp-standalone-sizes-pad-lineup.webp","width":1536,"height":1024},
