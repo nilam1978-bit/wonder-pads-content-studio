@@ -39,7 +39,8 @@ function textAppearancePlan(el){
   if(effect==='box')for(const line of lines)if(line.text.trim())plates.push({x:line.x-fs*.2,y:line.y-fs*.91,w:line.width+fs*.4,h:fs*1.18,r:fs*.12,color:effectColor,alpha:1});
   if(effect==='pill'&&lines.some(line=>line.text.trim())){
     const width=Math.max(...lines.map(line=>line.width)),x=el.align==='right'?el.w-4-width:el.align==='center'?(el.w-width)/2:4;
-    plates.push({x:x-fs*.35,y:lines[0].y-fs*.98,w:width+fs*.7,h:lines.at(-1).y-lines[0].y+fs*1.3,r:fs*.5,color:effectColor,alpha:1});
+    if(el.qaCoverBadge)plates.push({x:0,y:0,w:el.w,h:textLayout(el).height,r:fs*.29,color:effectColor,alpha:1});
+    else plates.push({x:x-fs*.35,y:lines[0].y-fs*.98,w:width+fs*.7,h:lines.at(-1).y-lines[0].y+fs*1.3,r:fs*.5,color:effectColor,alpha:1});
   }
   for(const line of lines){
     if(el.underline&&line.width)marks.push({x:line.x,y:line.y+fs*.1,w:line.width,h:Math.max(1,fs*.05),r:0,color,alpha:1});

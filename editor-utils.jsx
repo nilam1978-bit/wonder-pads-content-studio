@@ -294,6 +294,15 @@ function newEyebrowText(canvas) {
   delete el.label;el.h=textLayout(el).height;
   return el;
 }
+function newQaCoverBadge(canvas) {
+  const s=Math.min(canvas.w,canvas.h)/1080;
+  const el=newElement('text',{text:'Q & A series',textStyle:'eyebrow',__role:'eyebrow',qaCoverBadge:true,
+    x:118*s,y:canvas.h*.085,w:306*s,fontSize:45*s,fontFamily:QA_COVER_BADGE_FONT,
+    fontWeight:400,lineHeight:1.42,align:'center',color:'#2A1F2A',
+    textEffect:'pill',textEffectColor:'#F1CFEA',locked:false});
+  el.h=textLayout(el).height;
+  return el;
+}
 function ctaEngagementElements(canvas,color='#2A1F2A') {
   const scale=Math.min(canvas.w,canvas.h)/1080;
   const ink=String(color).replace(/[^#a-zA-Z0-9(),.% -]/g,'');
@@ -866,6 +875,16 @@ function reducer(state, action) {
         return patchCanvas(project,canvas.id,{elements:insertColorFade(canvas.elements,action.element)});
       });
       return {...next,selection:[action.element.id]};
+    }
+    case 'add-qa-cover-badge': {
+      const project=state.projects.find(p=>p.id===state.activeProjectId),cover=project?.canvases[0];
+      if(!cover)return state;
+      const existing=cover.elements.find(el=>el.qaCoverBadge&&!el.hidden);
+      if(existing)return {...state,selection:[existing.id],
+        projects:project.activeCanvasId===cover.id?state.projects:state.projects.map(p=>p.id===project.id?{...p,activeCanvasId:cover.id}:p)};
+      const badge=newQaCoverBadge(cover);
+      return {...activeProjectMutate(p=>({...patchCanvas(p,cover.id,{elements:[...cover.elements,badge]}),
+        activeCanvasId:cover.id})),selection:[badge.id]};
     }
     case 'add-element':
       return {

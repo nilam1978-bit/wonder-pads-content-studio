@@ -65,6 +65,7 @@ function ElementView({ el, selected, dispatch, scale, editing, setEditing }) {
             textDecoration: el.underline ? 'underline' : 'none',
             textAlign: el.align,
             color: el.color,
+            ...(el.qaCoverBadge&&el.textEffect==='pill'?{background:el.textEffectColor,borderRadius:el.fontSize*.29}:{}),
             letterSpacing: el.letterSpacing,
             lineHeight: el.lineHeight,
             display: 'block',

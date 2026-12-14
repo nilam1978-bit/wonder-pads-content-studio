@@ -39,6 +39,8 @@ function fitTextSize(el,maxH,maxSize=el.fontSize||48){
 // representation of the elements at their native size.
 function canvasToSVG(canvas, { embedImages = true } = {}) {
   const parts = [];
+  if(typeof QA_COVER_BADGE_FONT!=='undefined'&&canvas.elements.some(el=>!el.hidden&&el.type==='text'&&el.fontFamily===QA_COVER_BADGE_FONT))
+    parts.push('<defs><style>'+qaCoverBadgeFontCss+'</style></defs>');
   const w = canvas.w, h = canvas.h;
 
   // Background — opacity applies only to the background layer, never to elements above.
@@ -303,6 +305,8 @@ async function rasterizeSVG(svgString, w, h, mime = 'image/png', quality = 0.92,
 
 // ---------- Export orchestrator ----------
 async function rasterizeDesign(canvas,mime='image/png',scale=1,quality=.95){
+  if(typeof QA_COVER_BADGE_FONT!=='undefined'&&canvas.elements.some(el=>!el.hidden&&el.type==='text'&&el.fontFamily===QA_COVER_BADGE_FONT))
+    await document.fonts.load('400 45px "'+QA_COVER_BADGE_FONT+'"');
   await document.fonts.ready;
   const embed=async src=>{
     if(!src||src.startsWith('data:'))return src;
