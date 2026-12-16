@@ -19,6 +19,20 @@ for(const [effect] of context.window.TEXT_EFFECT_OPTIONS)for(const [highlight] o
  for(const rect of [...plan.plates,...plan.marks])assert(rect.w>=0&&rect.h>0);
  const layers=context.textEffectLayers(plan);assert(layers.every(layer=>Number.isFinite(layer.dx)&&layer.alpha>=0));
 }
+const multicolour={...base,highlightWords:['soft','café','pads'],keywordHighlightColor:'#C574A9',
+ keywordHighlightColors:[['soft','#78265F'],['café','#A8C3A0']]};
+const multiPlan=context.textAppearancePlan(multicolour);
+assert.deepEqual(Array.from(multiPlan.lines.flatMap(line=>line.runs).filter(run=>run.highlighted),run=>run.color),
+ ['#78265F','#C574A9','#78265F','#A8C3A0','#A8C3A0']);
+for(const style of ['underline','marker','pill']){
+ const el={...multicolour,keywordHighlightStyle:style};
+ const marks=context.textAppearancePlan(el).marks;
+ assert.deepEqual(Array.from(marks,mark=>mark.color),['#78265F','#C574A9','#78265F','#A8C3A0','#A8C3A0']);
+ const svg=context.textAppearanceSVG(el);
+ assert(svg.includes('fill="#78265F"')&&svg.includes('fill="#A8C3A0"'));
+}
+const removed=context.toggleHighlightWord(multicolour,'Soft');
+assert.deepEqual(Array.from(removed.keywordHighlightColors),[['café','#A8C3A0']]);
 for(const effect of ['shadow','lift','glow','neon']){
  const plan=context.textAppearancePlan({...base,textEffect:effect});
  assert.equal(context.textEffectLayers(plan).length,plan.passes.length,'Soft effects must use actual blur rather than a grid of letter copies');
@@ -43,6 +57,7 @@ const reopened=JSON.parse(JSON.stringify(styled));assert.equal(el(reopened).text
 const main=read('editor.jsx');vm.runInContext(main.slice(main.indexOf('function sigForThumb'),main.indexOf('function blobToDataURL')),context);
 assert.notEqual(context.sigForThumb({w:1080,h:1350,bg:{},elements:[base]}),context.sigForThumb({w:1080,h:1350,bg:{},elements:[{...base,textEffect:'shadow'}]}));
 assert.notEqual(context.sigForThumb({w:1080,h:1350,bg:{},elements:[base]}),context.sigForThumb({w:1080,h:1350,bg:{},elements:[{...base,highlightWords:['pads']}]}));
+assert.notEqual(context.sigForThumb({w:1080,h:1350,bg:{},elements:[multicolour]}),context.sigForThumb({w:1080,h:1350,bg:{},elements:[{...multicolour,keywordHighlightColors:[['soft','#FFFFFF']]}]}));
 assert.notEqual(context.sigForThumb({w:1080,h:1350,bg:{},elements:[{...base,type:'image',src:'before.png'}]}),context.sigForThumb({w:1080,h:1350,bg:{},elements:[{...base,type:'image',src:'after.png'}]}));
 assert.notEqual(context.sigForThumb({w:1080,h:1350,bg:{},elements:[{...base,textEffect:'outline',textOutlineThickness:1}]}),context.sigForThumb({w:1080,h:1350,bg:{},elements:[{...base,textEffect:'outline',textOutlineThickness:6}]}));
 console.log('PASS: all effect/highlight combinations, Unicode whole-word/repeated matching, safe SVG text, shared wrapping, non-destructive looks, appearance Undo/Redo/persistence and thumbnail refresh.');

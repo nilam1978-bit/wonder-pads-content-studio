@@ -20,6 +20,17 @@ async function main(){
   const selected=()=>page.evaluate(()=>activeCanvas(window.appearanceState).elements[0]);
   await page.getByRole('button',{name:'Text effects',exact:true}).click();await page.getByRole('button',{name:'Shadow',exact:true}).click();assert.equal((await selected()).textEffect,'shadow');
   await page.getByRole('button',{name:'Highlight words',exact:true}).click();await page.getByRole('button',{name:'pads',exact:true}).click();await page.getByRole('button',{name:'Marker',exact:true}).click();assert.deepEqual((await selected()).highlightWords,['pads']);
+  const highlightButton=name=>page.getByRole('button',{name,exact:true});
+  await highlightButton('Highlight colour #78265F').click();
+  await highlightButton('Soft').click();
+  await highlightButton('Highlight colour #A8C3A0').click();
+  assert.deepEqual((await selected()).keywordHighlightColors,[['pads','#78265F'],['soft','#A8C3A0']]);
+  const liveMarks=page.locator('[data-el-id="qa-text"] svg rect');
+  assert((await liveMarks.evaluateAll(nodes=>nodes.map(node=>node.getAttribute('fill')))).includes('#A8C3A0'));
+  assert((await liveMarks.evaluateAll(nodes=>nodes.map(node=>node.getAttribute('fill')))).includes('#78265F'));
+  await highlightButton('Remove highlight from “Soft”').click();
+  assert.deepEqual((await selected()).highlightWords,['pads']);
+  assert.deepEqual((await selected()).keywordHighlightColors,[['pads','#78265F']]);
   assert((await page.locator('[data-el-id="qa-text"] svg rect').count())>0);await page.screenshot({path:path.join(output,'mobile-highlight.png')});
   const original=await selected();await page.getByRole('button',{name:'Text style',exact:true}).click();await page.getByRole('button',{name:'Cream box',exact:true}).click();assert.equal((await selected()).textEffect,'box');await page.screenshot({path:path.join(output,'mobile-looks.png')});assert.equal((await selected()).text,original.text);assert.equal((await selected()).x,original.x);
   await page.getByRole('button',{name:'Undo',exact:true}).click();assert.equal((await selected()).textEffect,'shadow');await page.getByRole('button',{name:'Redo',exact:true}).click();assert.equal((await selected()).textEffect,'box');await page.evaluate(()=>window.appearanceDispatch({type:'set-selection',ids:['qa-text']}));
