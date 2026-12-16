@@ -12,7 +12,24 @@ function textWordTokens(text){return [...String(text||'').matchAll(/[\p{L}\p{N}]
 function textSelectedWords(el){return Array.isArray(el.highlightWords)?el.highlightWords.filter(word=>typeof word==='string'):[];}
 const textWordKey=word=>String(word).normalize('NFC').toLowerCase();
 function textHighlightWords(el){const unique=new Map();for(const token of textWordTokens(el.text))if(!unique.has(textWordKey(token.text)))unique.set(textWordKey(token.text),token.text);return [...unique.values()];}
-function toggleHighlightWord(el,word){const words=textSelectedWords(el),key=textWordKey(word),active=words.some(w=>textWordKey(w)===key);return {highlightWords:active?words.filter(w=>textWordKey(w)!==key):[...words,word],keywordHighlightStyle:el.keywordHighlightStyle&&el.keywordHighlightStyle!=='none'?el.keywordHighlightStyle:'color'};}
+function textHighlightColours(el){
+  return Array.isArray(el.keywordHighlightColors)
+    ? el.keywordHighlightColors.filter(entry=>Array.isArray(entry)&&typeof entry[0]==='string')
+    : [];
+}
+function textHighlightColour(el,word){
+  const key=textWordKey(word);
+  const fallback=textAppearanceColor(el.keywordHighlightColor,'#C574A9');
+  return textAppearanceColor(textHighlightColours(el).find(([wordKey])=>wordKey===key)?.[1],fallback);
+}
+function toggleHighlightWord(el,word){
+  const words=textSelectedWords(el),key=textWordKey(word),active=words.some(w=>textWordKey(w)===key);
+  const style=el.keywordHighlightStyle;
+  const patch={highlightWords:active?words.filter(w=>textWordKey(w)!==key):[...words,word]};
+  if(!active)patch.keywordHighlightStyle=style&&style!=='none'?style:'color';
+  if(active&&el.keywordHighlightColors)patch.keywordHighlightColors=textHighlightColours(el).filter(([wordKey])=>wordKey!==key);
+  return patch;
+}
 function hasTextAppearance(el){return el.type==='text'&&(TEXT_EFFECT_OPTIONS.some(([id])=>id===el.textEffect&&id!=='none')||Boolean(textSelectedWords(el).length&&el.keywordHighlightStyle!=='none'));}
 function textLookPatch(id){return {...(QUICK_TEXT_LOOKS.find(look=>look.id===id)||QUICK_TEXT_LOOKS[0]).patch};}
 function textContrastColor(color){const hex=String(color||'').replace('#','');if(!/^[0-9a-f]{3}$|^[0-9a-f]{6}$/i.test(hex))return '#FFFFFF';const full=hex.length===3?[...hex].map(c=>c+c).join(''):hex;const [r,g,b]=[0,2,4].map(i=>parseInt(full.slice(i,i+2),16));return (.299*r+.587*g+.114*b)>158?'#361929':'#FFFFFF';}
@@ -44,11 +61,13 @@ function textAppearancePlan(el){
   }
   for(const line of lines){
     if(el.underline&&line.width)marks.push({x:line.x,y:line.y+fs*.1,w:line.width,h:Math.max(1,fs*.05),r:0,color,alpha:1});
-    for(const run of line.runs){run.color=run.highlighted&&highlight==='color'?accent:run.highlighted&&highlight==='pill'?textContrastColor(accent):color;
+    for(const run of line.runs){
+      const wordColour=run.highlighted?textHighlightColour(el,run.text):accent;
+      run.color=run.highlighted&&highlight==='color'?wordColour:run.highlighted&&highlight==='pill'?textContrastColor(wordColour):color;
       if(!run.highlighted)continue;
-      if(highlight==='underline')marks.push({x:run.x,y:run.y+fs*.1,w:run.width,h:Math.max(2,fs*.07),r:0,color:accent,alpha:1});
-      if(highlight==='marker')marks.push({x:run.x-fs*.03,y:run.y-fs*.4,w:run.width+fs*.06,h:fs*.5,r:fs*.04,color:accent,alpha:.5});
-      if(highlight==='pill')marks.push({x:run.x-fs*.06,y:run.y-fs*.84,w:run.width+fs*.12,h:fs*1.04,r:fs*.2,color:accent,alpha:1});
+      if(highlight==='underline')marks.push({x:run.x,y:run.y+fs*.1,w:run.width,h:Math.max(2,fs*.07),r:0,color:wordColour,alpha:1});
+      if(highlight==='marker')marks.push({x:run.x-fs*.03,y:run.y-fs*.4,w:run.width+fs*.06,h:fs*.5,r:fs*.04,color:wordColour,alpha:.5});
+      if(highlight==='pill')marks.push({x:run.x-fs*.06,y:run.y-fs*.84,w:run.width+fs*.12,h:fs*1.04,r:fs*.2,color:wordColour,alpha:1});
     }
   }
   const passes=effect==='shadow'?[{dx:fs*.05,dy:fs*.07,blur:fs*.035,alpha:.4}]:effect==='lift'?[{dx:0,dy:fs*.08,blur:fs*.13,alpha:.4}]:effect==='echo'?[{dx:fs*.14,dy:fs*.14,blur:0,alpha:.22},{dx:fs*.07,dy:fs*.07,blur:0,alpha:.45}]:effect==='glow'?[{dx:0,dy:0,blur:fs*.14,alpha:.85}]:effect==='neon'?[{dx:0,dy:0,blur:fs*.2,alpha:.8},{dx:0,dy:0,blur:fs*.06,alpha:.95}]:[];
