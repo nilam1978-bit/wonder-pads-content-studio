@@ -1,0 +1,2435 @@
+diff --git a/server.ts b/server.ts
+index 7230c25..34b254d 100644
+--- a/server.ts
++++ b/server.ts
+@@ -626,6 +626,89 @@ Return JSON mapping each platform key to its complete, distinct post string.`;
+     }
+   });
+ 
++  app.post('/api/gemini/repurpose-tones', async (req: Request, res: Response) => {
++    try {
++      const { input, tones = [], product = null, variantIndex = 0 } = req.body ?? {};
++
++      if (typeof input !== 'string' || !input.trim()) {
++        return res.status(400).json({ error: 'Input copy is required.' });
++      }
++      const safeTones: string[] = Array.isArray(tones)
++        ? tones.filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
++        : [];
++      if (safeTones.length === 0) {
++        return res.status(400).json({ error: 'At least one tone is required.' });
++      }
++      const safeProduct = product && typeof product === 'object' ? (product as BrandProduct) : null;
++      const safeVariantIndex = Number(variantIndex) || 0;
++
++      const { VOICE_RULES } = await import('./src/data/repurposeTemplates.ts');
++      const guidanceMap = new Map(VOICE_RULES.map((r) => [r.label, r.guidance]));
++
++      const toneInstructions = safeTones
++        .map((t) => `- "${t}": ${guidanceMap.get(t) || `Write clearly in a ${t} tone.`}`)
++        .join('\n');
++
++      const productContext = safeProduct
++        ? `Linked product (mention only if it fits the source): "${safeProduct.name}" (${safeProduct.absorbency}) - ${safeProduct.description}.`
++        : 'Brand: Wonder Pads (handmade custom-fit reusable cloth pads made by a small solo maker in Singapore).';
++
++      const prompt = `You are a brand voice copywriter for Wonder Pads.
++Rewrite the Source Text once for EACH tone below (rewrite pass #${safeVariantIndex + 1}).
++
++RULES:
++- Keep the SAME message, facts and meaning in every version. Only the tone, wording and emphasis change.
++- Do NOT turn it into platform-specific formats: no slide labels, no video script cues, no hashtags unless the source already has them.
++- Keep roughly the same length and structure as the Source Text (about 0.8x to 1.3x).
++- Keep the first-person maker voice if the source uses it.
++- Do NOT invent personal stories, numbers, prices or facts that are not in the Source Text.
++- Each version must open differently and must not reuse the same joke or phrase as another version.
++- Warm, honest, zero shame around periods and bodies. No stiff corporate jargon.
++
++${productContext}
++
++Source Text:
++"""
++${input}
++"""
++
++Tones:
++${toneInstructions}
++
++Return JSON mapping each tone name exactly as written above to its rewritten text.`;
++
++      const schemaProperties: Record<string, { type: Type }> = {};
++      for (const t of safeTones) {
++        schemaProperties[t] = { type: Type.STRING };
++      }
++
++      const ai = getGeminiClient();
++      const response = await generateTextWithRetry(ai, {
++        contents: prompt,
++        config: {
++          responseMimeType: 'application/json',
++          responseSchema: {
++            type: Type.OBJECT,
++            properties: schemaProperties,
++            required: safeTones,
++          },
++        },
++      });
++
++      const json = JSON.parse(response.text || '{}');
++      const results: Record<string, string> = {};
++      for (const t of safeTones) {
++        if (typeof json[t] === 'string' && json[t].trim()) {
++          results[t] = json[t].trim();
++        }
++      }
++
++      return res.json({ results });
++    } catch (err) {
++      return handleGeminiError(err, res);
++    }
++  });
++
+   app.post('/api/gemini/ideas', async (_req: Request, res: Response) => {
+     try {
+       const ai = getGeminiClient();
+diff --git a/src/components/RepurposeScreen.tsx b/src/components/RepurposeScreen.tsx
+index b1b5d40..3bb1176 100644
+--- a/src/components/RepurposeScreen.tsx
++++ b/src/components/RepurposeScreen.tsx
+@@ -17,8 +17,6 @@ import {
+   BookOpen,
+   X,
+   History,
+-  Plus,
+-  Minus,
+   MessageSquare,
+   Sun,
+   Heart,
+@@ -27,9 +25,7 @@ import {
+   FileText,
+   ClipboardPaste,
+   FileSpreadsheet,
+-  Menu,
+-  ChevronDown,
+-  Shuffle
++  Menu
+ } from 'lucide-react';
+ import {
+   REPURPOSE_TEMPLATES,
+@@ -38,26 +34,23 @@ import {
+   DEFAULT_IDEAS,
+   VOICE_RULES,
+   DEFAULT_ACTIVE_TONES,
+-  assignTonesToPlatforms,
+   BrandProduct,
+   CopyBlock,
+   ContentIdea
+ } from '../data/repurposeTemplates';
++import { READY_POSTS, SG_CALENDAR_POSTS } from '../data/readyContent';
+ import {
+-  aiRepurposeAll,
+-  aiGenerateSingle,
++  aiRewriteInTones,
++  aiRewriteSingleTone,
+   aiGenerateIdeas
+ } from '../services/repurposeAi';
+ import { Slide } from '../types';
+-import { parseRepurposedCarouselToSlides } from '../utils/repurposeParser';
+ import { appendSavedWriting } from '../utils/studioStorage';
+ import {
+   toSimpleText,
+   compileWholeRepurposedText,
+   compileRepurposedSimpleText,
+-  copyTextToClipboard,
+-  buildCanvaBulkCsvForDeck,
+-  downloadCsvFile
++  copyTextToClipboard
+ } from '../utils/textFormatter';
+ 
+ // Platform Icon Renderer using Lucide icons
+@@ -542,6 +535,8 @@ export function HistoryCalendarModal({
+   );
+ }
+ 
++const LIBRARY_TOTAL = READY_POSTS.length + SG_CALENDAR_POSTS.length;
++
+ // ---- Main Repurpose Screen ----
+ interface RepurposeScreenProps {
+   onBackToStudio: () => void;
+@@ -553,28 +548,18 @@ interface RepurposeScreenProps {
+ 
+ export function RepurposeScreen({
+   onBackToStudio,
+-  onSendToCarousel,
+   onOpenContentLibrary,
+-  defaultInput = '',
+-  handle = '@wonderpads'
++  defaultInput = ''
+ }: RepurposeScreenProps) {
+   const { show: toast, Toast } = useRpToast();
+ 
+   const [input, setInput] = useState<string>(defaultInput);
+-  const [platforms, setPlatforms] = useState<string[]>([
+-    'instagram-caption',
+-    'instagram-carousel',
+-    'tiktok-hook',
+-    'story-frames'
+-  ]);
+   const [outputs, setOutputs] = useState<Record<string, string | string[]>>({});
+   const [loading, setLoading] = useState<boolean>(false);
+   const [showBlocks, setShowBlocks] = useState<boolean>(false);
+   const [showIdeas, setShowIdeas] = useState<boolean>(false);
+   const [showHistory, setShowHistory] = useState<boolean>(false);
+   const [menuOpen, setMenuOpen] = useState<boolean>(false);
+-  const [platformsOpen, setPlatformsOpen] = useState<boolean>(false);
+-  const [toneOpen, setToneOpen] = useState<boolean>(false);
+   const menuRef = useRef<HTMLDivElement>(null);
+   const [ideas, setIdeas] = useState<ContentIdea[]>(DEFAULT_IDEAS);
+   const [ideasLoading, setIdeasLoading] = useState<boolean>(false);
+@@ -582,22 +567,8 @@ export function RepurposeScreen({
+   const [variantCount, setVariantCount] = useState<number>(1);
+   const [aiProvider, setAiProvider] = useState<'built-in' | 'gemini'>('gemini');
+   const [selectedVoices, setSelectedVoices] = useState<string[]>(DEFAULT_ACTIVE_TONES);
+-  const [manualPlatformTones, setManualPlatformTones] = useState<Record<string, string>>({});
+-  const [toneRotation, setToneRotation] = useState<number>(0);
+   const [activeVariant, setActiveVariant] = useState<Record<string, number>>({});
+ 
+-  // Slide counts for platforms with variableCount
+-  const [counts, setCounts] = useState<Record<string, number>>(() => {
+-    const c: Record<string, number> = {};
+-    for (const [key, tmpl] of Object.entries(REPURPOSE_TEMPLATES)) {
+-      if (tmpl.variableCount) c[key] = tmpl.defaultCount || 6;
+-    }
+-    return c;
+-  });
+-  const [autoPlatforms, setAutoPlatforms] = useState<Record<string, boolean>>({
+-    'instagram-carousel': true
+-  });
+-
+   // History Storage
+   const [savedHistory, setSavedHistory] = useState<HistoryItem[]>(() => {
+     try {
+@@ -608,13 +579,11 @@ export function RepurposeScreen({
+   });
+ 
+   const linkedProduct = BRAND_PRODUCTS.find((p) => p.id === linkedProductId) || null;
+-  const effectivePlatformTones = assignTonesToPlatforms(
+-    platforms,
+-    selectedVoices,
+-    manualPlatformTones,
+-    true,
+-    toneRotation
+-  );
++
++  // Tones in a stable order (same order as the tone list), limited to the ones picked
++  const tones = VOICE_RULES.map((r) => r.label).filter((l) => selectedVoices.includes(l));
++  const outputKeys = Object.keys(outputs);
++  const labelFor = (key: string) => REPURPOSE_TEMPLATES[key]?.label || key;
+ 
+   useEffect(() => {
+     const handleClickOutside = (e: MouseEvent) => {
+@@ -623,11 +592,7 @@ export function RepurposeScreen({
+       }
+     };
+     const handleKeyDown = (e: KeyboardEvent) => {
+-      if (e.key === 'Escape') {
+-        setMenuOpen(false);
+-        setPlatformsOpen(false);
+-        setToneOpen(false);
+-      }
++      if (e.key === 'Escape') setMenuOpen(false);
+     };
+     document.addEventListener('mousedown', handleClickOutside);
+     document.addEventListener('keydown', handleKeyDown);
+@@ -642,25 +607,15 @@ export function RepurposeScreen({
+     try {
+       const draft = JSON.parse(sessionStorage.getItem('wpr-repurpose-draft') || '{}');
+       if (draft.input && !defaultInput) setInput(draft.input);
+-      if (draft.platforms) setPlatforms(draft.platforms);
+-      if (draft.outputs) setOutputs(draft.outputs);
+-      if (draft.counts) setCounts((prev) => ({ ...prev, ...draft.counts }));
+-      if (draft.autoPlatforms) setAutoPlatforms((prev) => ({ ...prev, ...draft.autoPlatforms }));
++      // Older drafts stored platform-based outputs, so only restore outputs from the tone-based version
++      if (draft.version >= 4 && draft.outputs) setOutputs(draft.outputs);
+       if (draft.linkedProductId) setLinkedProductId(draft.linkedProductId);
+       if (draft.variantCount) setVariantCount(draft.variantCount);
+-      if (draft.activeVariant) setActiveVariant(draft.activeVariant);
++      if (draft.version >= 4 && draft.activeVariant) setActiveVariant(draft.activeVariant);
+       if (draft.version >= 3 && Array.isArray(draft.selectedVoices) && draft.selectedVoices.length > 0) {
+         setSelectedVoices(draft.selectedVoices);
+       }
+-      if (draft.manualPlatformTones && typeof draft.manualPlatformTones === 'object') {
+-        setManualPlatformTones(draft.manualPlatformTones);
+-      }
+-      if (typeof draft.toneRotation === 'number') {
+-        setToneRotation(draft.toneRotation);
+-      }
+-      if (draft.version >= 2 && draft.aiProvider) {
+-        setAiProvider(draft.aiProvider);
+-      }
++      if (draft.version >= 2 && draft.aiProvider) setAiProvider(draft.aiProvider);
+     } catch {}
+   }, []);
+ 
+@@ -668,35 +623,17 @@ export function RepurposeScreen({
+     sessionStorage.setItem(
+       'wpr-repurpose-draft',
+       JSON.stringify({
+-        version: 3,
++        version: 4,
+         input,
+-        platforms,
+         outputs,
+-        counts,
+-        autoPlatforms,
+         linkedProductId,
+         variantCount,
+         activeVariant,
+         selectedVoices,
+-        manualPlatformTones,
+-        toneRotation,
+         aiProvider
+       })
+     );
+-  }, [
+-    input,
+-    platforms,
+-    outputs,
+-    counts,
+-    autoPlatforms,
+-    linkedProductId,
+-    variantCount,
+-    activeVariant,
+-    selectedVoices,
+-    manualPlatformTones,
+-    toneRotation,
+-    aiProvider
+-  ]);
++  }, [input, outputs, linkedProductId, variantCount, activeVariant, selectedVoices, aiProvider]);
+ 
+   const toggleVoice = (label: string) => {
+     setSelectedVoices((prev) => {
+@@ -707,19 +644,10 @@ export function RepurposeScreen({
+     });
+   };
+ 
+-  const handleShuffleTones = () => {
+-    setManualPlatformTones({});
+-    setToneRotation((r) => (r + 1) % Math.max(1, selectedVoices.length));
+-  };
+-
+-  const togglePlatform = (p: string) => {
+-    setPlatforms((prev) => (prev.includes(p) ? prev.filter((x) => x !== p) : [...prev, p]));
+-  };
+-
+-  const getActive = (platform: string): string => {
+-    const val = outputs[platform];
++  const getActive = (key: string): string => {
++    const val = outputs[key];
+     if (val === undefined || val === '__LOADING__') return (val as string) || '';
+-    if (Array.isArray(val)) return val[activeVariant[platform] || 0] || val[0] || '';
++    if (Array.isArray(val)) return val[activeVariant[key] || 0] || val[0] || '';
+     return val;
+   };
+ 
+@@ -728,28 +656,25 @@ export function RepurposeScreen({
+       toast('Write your idea first');
+       return;
+     }
+-    if (platforms.length === 0) {
+-      toast('Pick at least one platform');
++    if (tones.length === 0) {
++      toast('Pick at least one tone');
+       return;
+     }
+     setLoading(true);
+ 
+     const skel: Record<string, string> = {};
+-    platforms.forEach((p) => (skel[p] = '__LOADING__'));
++    tones.forEach((t) => (skel[t] = '__LOADING__'));
+     setOutputs(skel);
++    setActiveVariant({});
+ 
+     try {
+       // For variant count > 1, call multiple times
+       const runs: Array<Promise<Record<string, string>>> = [];
+       for (let i = 0; i < variantCount; i++) {
+         runs.push(
+-          aiRepurposeAll({
++          aiRewriteInTones({
+             input,
+-            platforms,
+-            counts,
+-            autoPlatforms,
+-            voices: selectedVoices,
+-            platformTones: effectivePlatformTones,
++            tones,
+             product: linkedProduct,
+             provider: aiProvider,
+             variantIndex: i
+@@ -760,15 +685,14 @@ export function RepurposeScreen({
+       const allResults = await Promise.all(runs);
+       const merged: Record<string, string | string[]> = {};
+ 
+-      for (const p of platforms) {
++      for (const t of tones) {
+         const variants = allResults
+-          .map((r) => r[p])
++          .map((r) => r[t])
+           .filter((v) => v !== undefined && v !== null);
+-        merged[p] = variants.length === 1 ? variants[0] : variants;
++        merged[t] = variants.length === 1 ? variants[0] : variants;
+       }
+ 
+       setOutputs(merged);
+-      setActiveVariant({});
+ 
+       const flatOutputs: Record<string, string> = {};
+       for (const [k, v] of Object.entries(merged)) {
+@@ -784,7 +708,7 @@ export function RepurposeScreen({
+         outputs: flatOutputs
+       });
+ 
+-      toast('Repurposed in distinct tones & saved! 🌸');
++      toast('Rewritten in your tones & saved! 🌸');
+     } catch (e: any) {
+       console.error(e);
+       toast(e.message || 'Generation failed — try again');
+@@ -793,63 +717,53 @@ export function RepurposeScreen({
+     setLoading(false);
+   };
+ 
+-  const regenerateOne = async (platform: string, toneOverride?: string) => {
+-    const currentIdx = activeVariant[platform] || 0;
+-    const prevValue = outputs[platform];
+-    const targetTone = toneOverride || effectivePlatformTones[platform];
++  const regenerateOne = async (tone: string) => {
++    const currentIdx = activeVariant[tone] || 0;
++    const prevValue = outputs[tone];
+     setOutputs((prev) => {
+-      const val = prev[platform];
++      const val = prev[tone];
+       if (Array.isArray(val)) {
+         const next = [...val];
+         next[currentIdx] = '__LOADING__';
+-        return { ...prev, [platform]: next };
++        return { ...prev, [tone]: next };
+       }
+-      return { ...prev, [platform]: '__LOADING__' };
++      return { ...prev, [tone]: '__LOADING__' };
+     });
+ 
+     try {
+-      const text = await aiGenerateSingle({
+-        platform,
++      const text = await aiRewriteSingleTone({
+         input,
++        tone,
+         product: linkedProduct,
+-        count: counts[platform],
+-        isAuto: Boolean(autoPlatforms[platform]),
+-        voices: selectedVoices,
+-        tone: targetTone,
+         provider: aiProvider,
+-        variantIndex: currentIdx
++        variantIndex: currentIdx + 1
+       });
+ 
+       setOutputs((prev) => {
+-        const val = prev[platform];
++        const val = prev[tone];
+         if (Array.isArray(val)) {
+           const next = [...val];
+           next[currentIdx] = text;
+-          return { ...prev, [platform]: next };
++          return { ...prev, [tone]: next };
+         }
+-        return { ...prev, [platform]: text };
++        return { ...prev, [tone]: text };
+       });
+-      toast(`Rewrote ${REPURPOSE_TEMPLATES[platform]?.shortLabel || platform} (${targetTone})`);
++      toast(`Rewrote in ${tone} tone`);
+     } catch (e: any) {
+       console.error(e);
+       toast(e?.message || 'Regeneration failed');
+       setOutputs((prev) => {
+         const n = { ...prev };
+         if (prevValue !== undefined) {
+-          n[platform] = prevValue;
++          n[tone] = prevValue;
+         } else {
+-          delete n[platform];
++          delete n[tone];
+         }
+         return n;
+       });
+     }
+   };
+ 
+-  const handleChangeCardTone = (platform: string, nextTone: string) => {
+-    setManualPlatformTones((prev) => ({ ...prev, [platform]: nextTone }));
+-    regenerateOne(platform, nextTone);
+-  };
+-
+   const saveAll = () => {
+     if (Object.keys(outputs).length === 0) {
+       toast('Nothing to save yet');
+@@ -924,52 +838,6 @@ export function RepurposeScreen({
+     toast('Press Ctrl+V (or ⌘V) to paste directly into the box');
+   };
+ 
+-  const handleSendToCarousel = (platform: string) => {
+-    const text = getActive(platform);
+-    if (!text || text === '__LOADING__') return;
+-
+-    // Parse into structured Slide deck
+-    const parsedSlides = parseRepurposedCarouselToSlides(
+-      text,
+-      handle,
+-      autoPlatforms[platform] ? undefined : counts['instagram-carousel'] || 6
+-    );
+-
+-    // Also pick up generated caption if available
+-    const possibleCaption = typeof outputs['instagram-caption'] === 'string'
+-      ? (outputs['instagram-caption'] as string)
+-      : Array.isArray(outputs['instagram-caption'])
+-      ? (outputs['instagram-caption'][0] as string)
+-      : undefined;
+-
+-    if (onSendToCarousel) {
+-      onSendToCarousel(parsedSlides, possibleCaption);
+-      toast('Loaded into Write! 🌸');
+-    }
+-  };
+-
+-  const handleExportCarouselCsv = (platform: string) => {
+-    const text = getActive(platform);
+-    if (!text || text === '__LOADING__') return;
+-    const parsedSlides = parseRepurposedCarouselToSlides(
+-      text,
+-      handle,
+-      autoPlatforms[platform] ? undefined : counts['instagram-carousel'] || 6
+-    );
+-    const possibleCaption = typeof outputs['instagram-caption'] === 'string'
+-      ? (outputs['instagram-caption'] as string)
+-      : Array.isArray(outputs['instagram-caption'])
+-      ? (outputs['instagram-caption'][0] as string)
+-      : '';
+-    const csv = buildCanvaBulkCsvForDeck(
+-      parsedSlides[0]?.title || 'Repurposed Carousel',
+-      parsedSlides,
+-      possibleCaption
+-    );
+-    downloadCsvFile(csv, `repurpose-carousel-canva.csv`);
+-    toast('Downloaded Canva Bulk Create CSV! ✓');
+-  };
+-
+   const copyOne = async (text: string) => {
+     try {
+       const ok = await copyTextToClipboard(text);
+@@ -991,40 +859,30 @@ export function RepurposeScreen({
+     }
+   };
+ 
++  const labelMap = (): Record<string, string> => {
++    const m: Record<string, string> = {};
++    outputKeys.forEach((k) => (m[k] = labelFor(k)));
++    return m;
++  };
++
+   const copyAllWholeText = async () => {
+-    const templateLabels: Record<string, string> = {};
+-    for (const [k, v] of Object.entries(REPURPOSE_TEMPLATES)) {
+-      templateLabels[k] = v.label;
+-    }
+-    const compiled = compileWholeRepurposedText(outputs, platforms, activeVariant, templateLabels);
++    const compiled = compileWholeRepurposedText(outputs, outputKeys, activeVariant, labelMap());
+     if (!compiled || !compiled.trim()) {
+       toast('No generated text to copy');
+       return;
+     }
+     const ok = await copyTextToClipboard(compiled);
+-    if (ok) {
+-      toast('Copied whole generated texts! ✓');
+-    } else {
+-      toast('Copy failed');
+-    }
++    toast(ok ? 'Copied all versions! ✓' : 'Copy failed');
+   };
+ 
+   const copyAllSimpleText = async () => {
+-    const templateLabels: Record<string, string> = {};
+-    for (const [k, v] of Object.entries(REPURPOSE_TEMPLATES)) {
+-      templateLabels[k] = v.label;
+-    }
+-    const compiled = compileRepurposedSimpleText(outputs, platforms, activeVariant, templateLabels);
++    const compiled = compileRepurposedSimpleText(outputs, outputKeys, activeVariant, labelMap());
+     if (!compiled || !compiled.trim()) {
+       toast('No generated text to copy');
+       return;
+     }
+     const ok = await copyTextToClipboard(compiled);
+-    if (ok) {
+-      toast('Copied all as simple text! ✓');
+-    } else {
+-      toast('Copy failed');
+-    }
++    toast(ok ? 'Copied all as simple text! ✓' : 'Copy failed');
+   };
+ 
+   return (
+@@ -1057,10 +915,10 @@ export function RepurposeScreen({
+               type="button"
+               onClick={onOpenContentLibrary}
+               className="h-9 px-3 rounded-xl bg-white hover:bg-[#F3D8E8] text-[#7A2359] border border-[#E8C5D8] flex items-center gap-1.5 transition cursor-pointer text-xs font-bold shadow-2xs whitespace-nowrap shrink-0"
+-              title="Browse 159 Wonder Pads posts"
++              title={`Browse ${LIBRARY_TOTAL} Wonder Pads posts`}
+             >
+               <BookOpen className="w-3.5 h-3.5 text-[#B85593]" />
+-              <span className="hidden sm:inline">Library (159)</span>
++              <span className="hidden sm:inline">{`Library (${LIBRARY_TOTAL})`}</span>
+               <span className="sm:hidden">Library</span>
+             </button>
+           )}
+@@ -1083,14 +941,14 @@ export function RepurposeScreen({
+             Repurpose Engine
+           </span>
+           <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-[#361929] tracking-tight">
+-            One idea, <span className="text-[#C574A9] italic font-serif">everywhere.</span>
++            One idea, <span className="text-[#C574A9] italic font-serif">every tone.</span>
+           </h2>
+           <p className="text-xs sm:text-sm text-[#8C5A78] max-w-xl leading-relaxed">
+-            Type your thought once. We shape it for every social platform in your authentic brand voice.
++            Type your thought once. We rewrite the same message in each tone you pick, in your brand voice.
+           </p>
+         </div>
+ 
+-        {/* Cardless Input Section */}
++        {/* Input Section */}
+         <div className="space-y-2">
+           <div className="flex items-center justify-between gap-2">
+             <label className="block text-xs font-extrabold text-[#7A2359] uppercase tracking-wider">
+@@ -1189,10 +1047,10 @@ export function RepurposeScreen({
+ 
+                   <div className="border-t border-[#F2E4EC]" />
+ 
+-                  {/* Variants per platform */}
++                  {/* Variants per tone */}
+                   <div className="space-y-1.5 px-1">
+                     <span className="text-[10px] font-extrabold text-[#7A2359] uppercase tracking-wider block">
+-                      Variants per platform
++                      Versions per tone
+                     </span>
+                     <div className="bg-[#FAF0F5] border border-[#E8C5D8] rounded-xl p-1 flex items-center gap-1">
+                       {[1, 2, 3].map((n) => {
+@@ -1223,7 +1081,7 @@ export function RepurposeScreen({
+             value={input}
+             onChange={(e) => setInput(e.target.value)}
+             onPaste={() => toast('Text pasted into box! ✓')}
+-            placeholder="e.g. New organic cotton day pad just dropped with bamboo charcoal core, dual leak-proof snap wings, zero plastic rash, breathable and washable..."
++            placeholder="Paste or type the content you want rewritten, e.g. New organic cotton day pad just dropped with bamboo charcoal core, dual leak-proof snap wings, breathable and washable..."
+             rows={5}
+             className="w-full p-3.5 sm:p-4 bg-white border border-[#E8C5D8] rounded-2xl text-sm sm:text-base text-[#361929] placeholder-[#8C5A78]/50 focus:outline-none focus:border-[#C574A9] shadow-2xs transition resize-y leading-relaxed"
+           />
+@@ -1284,54 +1142,54 @@ export function RepurposeScreen({
+           )}
+         </div>
+ 
+-        {/* Multiselect Platform Modal Trigger */}
++        {/* Tone chips: pick one or more, no platform needed */}
+         <div className="space-y-1.5">
+-          <span className="text-xs font-extrabold text-[#7A2359] uppercase tracking-wider block">
+-            Make it for…
+-          </span>
+-
+-          <button
+-            type="button"
+-            onClick={() => setPlatformsOpen(true)}
+-            className="w-full h-11 px-3.5 bg-white hover:bg-[#FAF0F5]/60 border border-[#E8C5D8] rounded-2xl flex items-center justify-between gap-2 text-left transition cursor-pointer shadow-2xs"
+-            aria-expanded={platformsOpen}
+-            aria-haspopup="dialog"
+-          >
+-            <div className="flex items-center gap-2 min-w-0 flex-1">
+-              <Layers className="w-4 h-4 text-[#B85593] shrink-0" />
+-              <span className="text-xs sm:text-sm font-bold text-[#361929] truncate">
+-                {platforms.length === 0
+-                  ? 'Select platforms…'
+-                  : platforms
+-                      .map((key) => {
+-                        const tmpl = REPURPOSE_TEMPLATES[key];
+-                        if (!tmpl) return key;
+-                        const label = tmpl.shortLabel || tmpl.label;
+-                        if (tmpl.variableCount) {
+-                          const isAuto = Boolean(tmpl.supportsAuto && autoPlatforms[key]);
+-                          const countLabel = isAuto
+-                            ? 'Auto'
+-                            : counts[key] || tmpl.defaultCount || 6;
+-                          return `${label} (${countLabel})`;
+-                        }
+-                        return label;
+-                      })
+-                      .join(', ')}
+-              </span>
+-            </div>
+-
+-            <div className="flex items-center gap-1.5 shrink-0">
+-              {platforms.length > 0 && (
+-                <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-[#361929] text-white tabular-nums">
+-                  {platforms.length}
+-                </span>
+-              )}
+-              <ChevronDown className="w-4 h-4 text-[#8C5A78]" />
++          <div className="flex items-center justify-between gap-2">
++            <span className="text-xs font-extrabold text-[#7A2359] uppercase tracking-wider block">
++              Rewrite it in…
++            </span>
++            <div className="flex items-center gap-2">
++              <button
++                type="button"
++                onClick={() => setSelectedVoices(VOICE_RULES.map((v) => v.label))}
++                className="text-[11px] font-bold text-[#7A2359] hover:underline cursor-pointer"
++              >
++                Select all
++              </button>
++              <button
++                type="button"
++                onClick={() => setSelectedVoices(DEFAULT_ACTIVE_TONES)}
++                className="text-[11px] font-bold text-[#8C5A78] hover:text-[#7A2359] cursor-pointer"
++              >
++                Reset
++              </button>
+             </div>
+-          </button>
++          </div>
++          <div className="flex flex-wrap gap-2">
++            {VOICE_RULES.map((r) => {
++              const active = selectedVoices.includes(r.label);
++              return (
++                <button
++                  key={r.label}
++                  type="button"
++                  onClick={() => toggleVoice(r.label)}
++                  aria-pressed={active}
++                  title={r.desc}
++                  className={`px-3 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer flex items-center gap-1.5 ${
++                    active
++                      ? 'bg-[#361929] text-white border-[#361929]'
++                      : 'bg-white text-[#7A2359] border-[#E8C5D8] hover:bg-[#FAF0F5]'
++                  }`}
++                >
++                  {active && <Check className="w-3 h-3 stroke-[3]" />}
++                  <span>{r.label}</span>
++                </button>
++              );
++            })}
++          </div>
+         </div>
+ 
+-        {/* Gemini Toggle + Tone Popup Trigger */}
++        {/* Gemini Toggle */}
+         <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-white border border-[#E8C5D8] rounded-2xl shadow-2xs">
+           <button
+             type="button"
+@@ -1367,68 +1225,59 @@ export function RepurposeScreen({
+               />
+             </span>
+           </button>
+-
+-          <button
+-            type="button"
+-            onClick={() => setToneOpen(true)}
+-            aria-expanded={toneOpen}
+-            aria-haspopup="dialog"
+-            className="h-8 px-3 rounded-xl bg-[#FAF0F5] hover:bg-[#F3D8E8] border border-[#E8C5D8] text-[#361929] text-xs font-bold flex items-center gap-1.5 transition cursor-pointer min-w-0 max-w-[65%]"
+-          >
+-            <span className="truncate">
+-              {selectedVoices.length === 1
+-                ? selectedVoices[0]
+-                : `Mix Tones (${selectedVoices.length})`}
+-            </span>
+-            <ChevronDown className="w-3.5 h-3.5 text-[#8C5A78] shrink-0" />
+-          </button>
++          <span className="text-[11px] font-bold text-[#8C5A78] tabular-nums">
++            {tones.length} {tones.length === 1 ? 'tone' : 'tones'} selected
++          </span>
+         </div>
+ 
+-        {/* Primary Repurpose Action Button */}
++        {/* Primary Action Button */}
+         <button
+           onClick={runRepurpose}
+           disabled={loading}
+           className="w-full py-3.5 px-6 rounded-2xl bg-[#C574A9] hover:bg-[#B35E96] active:bg-[#9E4D82] text-white font-extrabold text-base shadow-md transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-98 disabled:opacity-50"
+         >
+           <Sparkles className={`w-5 h-5 text-white ${loading ? 'animate-spin' : ''}`} />
+-          <span>{loading ? 'Writing posts in brand voice…' : 'Write it for me across platforms'}</span>
++          <span>
++            {loading
++              ? 'Rewriting in your tones…'
++              : tones.length === 1
++              ? `Rewrite in ${tones[0]} tone`
++              : `Rewrite in ${tones.length} tones`}
++          </span>
+         </button>
+ 
+         {/* Outputs Feed */}
+-        {Object.keys(outputs).length > 0 && (
++        {outputKeys.length > 0 && (
+           <div className="space-y-4 pt-2">
+             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-[#E8C5D8] p-3.5 sm:p-4 rounded-2xl shadow-xs">
+               <div className="flex items-center gap-2">
+                 <span className="text-xs font-extrabold text-[#7A2359] tracking-tight">
+-                  Repurposed Posts · <span className="font-mono tabular-nums">{platforms.filter((p) => outputs[p] !== undefined).length}</span>
++                  Rewritten Versions · <span className="font-mono tabular-nums">{outputKeys.length}</span>
+                 </span>
+               </div>
+               <div className="flex flex-wrap items-center gap-2">
+-                {/* Copy Whole Generated Texts */}
+                 <button
+                   onClick={copyAllWholeText}
+                   className="h-8 px-3 rounded-xl bg-[#F3D8E8] hover:bg-[#E8B8D8] text-[#7A2359] border border-[#D892C2] text-xs font-bold flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap shadow-2xs"
+-                  title="Copy whole generated texts across all platforms into one document"
++                  title="Copy every version into one document"
+                 >
+                   <Copy className="w-3.5 h-3.5 text-[#B85593]" />
+                   <span>Copy Whole Texts</span>
+                 </button>
+ 
+-                {/* Copy All as Simple Text */}
+                 <button
+                   onClick={copyAllSimpleText}
+                   className="h-8 px-3 rounded-xl bg-white hover:bg-[#FAF0F5] text-[#7A2359] border border-[#E8C5D8] text-xs font-bold flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap shadow-2xs"
+-                  title="Copy all generated posts as clean, simple text without markdown or cues"
++                  title="Copy all versions as clean, simple text"
+                 >
+                   <FileText className="w-3.5 h-3.5 text-[#8C5A78]" />
+                   <span>Simple Text</span>
+                 </button>
+ 
+-                {/* Save All */}
+                 <button
+                   onClick={saveAll}
+                   className="h-8 px-3 rounded-xl bg-white hover:bg-[#FAF0F5] text-[#8C5A78] hover:text-[#7A2359] border border-[#E8C5D8] text-xs font-bold flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap shadow-2xs"
+-                  title="Save all generated posts"
++                  title="Save all versions"
+                 >
+                   <Save className="w-3.5 h-3.5 text-[#8C5A78]" />
+                   <span>Save all</span>
+@@ -1436,365 +1285,57 @@ export function RepurposeScreen({
+               </div>
+             </div>
+ 
+-            {platforms
+-              .filter((p) => outputs[p] !== undefined)
+-              .map((p) => {
+-                const tmpl = REPURPOSE_TEMPLATES[p];
+-                const val = outputs[p];
+-                const variants = Array.isArray(val) ? val : [val];
+-                const activeIdx = activeVariant[p] || 0;
+-                const currentText = variants[activeIdx];
+-                const isLoading = currentText === '__LOADING__';
+-
+-                return (
+-                  <RpOutputCard
+-                    key={p}
+-                    platformKey={p}
+-                    title={tmpl?.label || p}
+-                    text={currentText}
+-                    isLoading={isLoading}
+-                    assignedTone={effectivePlatformTones[p]}
+-                    onChangeTone={(nextTone) => handleChangeCardTone(p, nextTone)}
+-                    variants={variants}
+-                    activeIdx={activeIdx}
+-                    onSwitchVariant={(i) => setActiveVariant((prev) => ({ ...prev, [p]: i }))}
+-                    onCopy={() => copyOne(currentText)}
+-                    onCopySimple={() => copyOneSimple(currentText)}
+-                    onRegen={() => regenerateOne(p)}
+-                    onEdit={(newText) =>
+-                      setOutputs((prev) => {
+-                        const v = prev[p];
+-                        if (Array.isArray(v)) {
+-                          const next = [...v];
+-                          next[activeIdx] = newText;
+-                          return { ...prev, [p]: next };
+-                        }
+-                        return { ...prev, [p]: newText };
+-                      })
+-                    }
+-                    onSendToCarousel={() => handleSendToCarousel(p)}
+-                    onExportCanvaCsv={
+-                      p === 'instagram-carousel' ? () => handleExportCarouselCsv(p) : undefined
+-                    }
+-                  />
+-                );
+-              })}
++            {outputKeys.map((k) => {
++              const val = outputs[k];
++              const variants = Array.isArray(val) ? val : [val];
++              const activeIdx = activeVariant[k] || 0;
++              const currentText = variants[activeIdx];
++              const isLoading = currentText === '__LOADING__';
++
++              return (
++                <RpOutputCard
++                  key={k}
++                  platformKey={k}
++                  title={labelFor(k)}
++                  text={currentText}
++                  isLoading={isLoading}
++                  variants={variants}
++                  activeIdx={activeIdx}
++                  onSwitchVariant={(i) => setActiveVariant((prev) => ({ ...prev, [k]: i }))}
++                  onCopy={() => copyOne(currentText)}
++                  onCopySimple={() => copyOneSimple(currentText)}
++                  onRegen={() => regenerateOne(k)}
++                  onEdit={(newText) =>
++                    setOutputs((prev) => {
++                      const v = prev[k];
++                      if (Array.isArray(v)) {
++                        const next = [...v];
++                        next[activeIdx] = newText;
++                        return { ...prev, [k]: next };
++                      }
++                      return { ...prev, [k]: newText };
++                    })
++                  }
++                />
++              );
++            })}
+           </div>
+         )}
+ 
+         {/* Empty State */}
+-        {Object.keys(outputs).length === 0 && !loading && (
++        {outputKeys.length === 0 && !loading && (
+           <div className="text-center py-12 px-4 bg-white border border-dashed border-[#E8C5D8] rounded-3xl space-y-2">
+             <span className="text-4xl">🌸</span>
+             <h3 className="text-base font-extrabold text-[#361929]">
+-              Your posts will bloom here.
++              Your rewrites will bloom here.
+             </h3>
+             <p className="text-xs text-[#8C5A78] max-w-sm mx-auto">
+-              Type an idea above, pick your favorite platforms, and tap "Write it for me" to craft viral copy tailored for each channel.
++              Add your content above, pick the tones you want, and tap the button to get the same message in each tone.
+             </p>
+           </div>
+         )}
+       </div>
+ 
+-      {/* Platforms Multiselect Modal */}
+-      {platformsOpen && (
+-        <div
+-          onClick={() => setPlatformsOpen(false)}
+-          className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center z-50 p-4 animate-in fade-in duration-150"
+-        >
+-          <div
+-            role="dialog"
+-            aria-modal="true"
+-            aria-label="Select platforms"
+-            onClick={(e) => e.stopPropagation()}
+-            className="bg-white rounded-3xl max-w-md w-full max-h-[85vh] flex flex-col shadow-2xl border border-[#E8C5D8] overflow-hidden"
+-          >
+-            {/* Header */}
+-            <div className="px-5 py-3.5 border-b border-[#E8C5D8] flex items-center justify-between gap-2 bg-[#FAF0F5]/60">
+-              <div>
+-                <h2 className="text-base font-extrabold text-[#361929]">Make it for…</h2>
+-                <p className="text-[11px] font-bold text-[#8C5A78]">
+-                  {platforms.length} of {Object.keys(REPURPOSE_TEMPLATES).length} selected
+-                </p>
+-              </div>
+-              <div className="flex items-center gap-2">
+-                <button
+-                  type="button"
+-                  onClick={() => setPlatforms(Object.keys(REPURPOSE_TEMPLATES))}
+-                  className="text-[11px] font-bold text-[#7A2359] hover:underline cursor-pointer"
+-                >
+-                  Select all
+-                </button>
+-                {platforms.length > 0 && (
+-                  <button
+-                    type="button"
+-                    onClick={() => setPlatforms([])}
+-                    className="text-[11px] font-bold text-[#8C5A78] hover:text-rose-600 cursor-pointer"
+-                  >
+-                    Clear
+-                  </button>
+-                )}
+-                <button
+-                  type="button"
+-                  onClick={() => setPlatformsOpen(false)}
+-                  className="w-8 h-8 rounded-xl bg-white hover:bg-[#FAF0F5] text-[#8C5A78] flex items-center justify-center transition cursor-pointer border border-[#E8C5D8]"
+-                  aria-label="Close platforms modal"
+-                >
+-                  <X className="w-4 h-4" />
+-                </button>
+-              </div>
+-            </div>
+-
+-            {/* Platform List */}
+-            <div className="flex-1 overflow-y-auto p-3 space-y-1">
+-              {Object.entries(REPURPOSE_TEMPLATES).map(([key, tmpl]) => {
+-                const active = platforms.includes(key);
+-                const hasStepper = Boolean(tmpl.variableCount);
+-                const supportsAuto = Boolean(tmpl.supportsAuto);
+-                const isAuto = supportsAuto && Boolean(autoPlatforms[key]);
+-                const n = counts[key] || tmpl.defaultCount || 6;
+-
+-                const bumpCount = (delta: number) => {
+-                  const min = tmpl.minCount || 2;
+-                  const max = tmpl.maxCount || 10;
+-                  const clamped = Math.max(min, Math.min(max, n + delta));
+-                  if (supportsAuto) {
+-                    setAutoPlatforms((prev) => ({ ...prev, [key]: false }));
+-                  }
+-                  setCounts((prev) => ({ ...prev, [key]: clamped }));
+-                };
+-
+-                return (
+-                  <div
+-                    key={key}
+-                    onClick={() => togglePlatform(key)}
+-                    role="option"
+-                    aria-selected={active}
+-                    className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl cursor-pointer transition border ${
+-                      active
+-                        ? 'bg-[#FAF0F5] border-[#E8C5D8]'
+-                        : 'bg-white border-transparent hover:bg-[#FAF0F5]/50'
+-                    }`}
+-                  >
+-                    <div className="flex items-center gap-2.5 min-w-0">
+-                      <span
+-                        className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 transition ${
+-                          active
+-                            ? 'bg-[#361929] border-[#361929] text-white'
+-                            : 'bg-white border-[#D8B6CB] text-transparent'
+-                        }`}
+-                      >
+-                        <Check className="w-3 h-3 stroke-[3]" />
+-                      </span>
+-                      <span className="text-[#B85593] shrink-0">
+-                        {renderPlatformIcon(key, 15)}
+-                      </span>
+-                      <span className="text-xs sm:text-sm font-bold text-[#361929] truncate">
+-                        {tmpl.label}
+-                      </span>
+-                    </div>
+-
+-                    {hasStepper && active && (
+-                      <div
+-                        className="flex items-center gap-1 shrink-0"
+-                        onClick={(e) => e.stopPropagation()}
+-                      >
+-                        {supportsAuto && !isAuto && (
+-                          <button
+-                            type="button"
+-                            onClick={() =>
+-                              setAutoPlatforms((prev) => ({ ...prev, [key]: true }))
+-                            }
+-                            className="text-[10px] font-bold bg-[#F3D8E8] hover:bg-[#E8B8D8] text-[#7A2359] rounded-full px-2 py-0.5 cursor-pointer transition"
+-                            title="Switch back to automatic slide count"
+-                          >
+-                            Auto
+-                          </button>
+-                        )}
+-                        <div className="flex items-center bg-[#361929] text-white rounded-full px-1.5 py-0.5 gap-1">
+-                          <button
+-                            type="button"
+-                            onClick={() => bumpCount(-1)}
+-                            disabled={!isAuto && n <= (tmpl.minCount || 2)}
+-                            className="w-4 h-4 rounded-full flex items-center justify-center hover:bg-white/25 cursor-pointer disabled:opacity-40"
+-                            title="Decrease count"
+-                          >
+-                            <Minus className="w-2.5 h-2.5" />
+-                          </button>
+-                          <span className="text-[11px] font-mono font-bold min-w-[18px] text-center px-0.5">
+-                            {isAuto ? 'Auto' : n}
+-                          </span>
+-                          <button
+-                            type="button"
+-                            onClick={() => bumpCount(1)}
+-                            disabled={!isAuto && n >= (tmpl.maxCount || 10)}
+-                            className="w-4 h-4 rounded-full flex items-center justify-center hover:bg-white/25 cursor-pointer disabled:opacity-40"
+-                            title="Increase count"
+-                          >
+-                            <Plus className="w-2.5 h-2.5" />
+-                          </button>
+-                        </div>
+-                      </div>
+-                    )}
+-
+-                    {hasStepper && !active && (
+-                      <span className="text-[10px] text-[#8C5A78] font-mono shrink-0">
+-                        {isAuto ? 'Auto' : `${n} slides`}
+-                      </span>
+-                    )}
+-                  </div>
+-                );
+-              })}
+-            </div>
+-
+-            {/* Footer */}
+-            <div className="px-5 py-3 border-t border-[#E8C5D8] bg-[#FAF0F5]/40 flex justify-end">
+-              <button
+-                type="button"
+-                onClick={() => setPlatformsOpen(false)}
+-                className="px-4 py-1.5 rounded-full bg-[#361929] text-white text-xs font-bold cursor-pointer hover:opacity-90 transition"
+-              >
+-                Done
+-              </button>
+-            </div>
+-          </div>
+-        </div>
+-      )}
+-
+-      {/* Tone Picker Modal */}
+-      {toneOpen && (
+-        <div
+-          onClick={() => setToneOpen(false)}
+-          className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center z-50 p-4 animate-in fade-in duration-150"
+-        >
+-          <div
+-            role="dialog"
+-            aria-modal="true"
+-            aria-label="Brand tone and voice"
+-            onClick={(e) => e.stopPropagation()}
+-            className="bg-white rounded-3xl max-w-md w-full max-h-[85vh] flex flex-col shadow-2xl border border-[#E8C5D8] overflow-hidden"
+-          >
+-            {/* Header */}
+-            <div className="px-5 py-3.5 border-b border-[#E8C5D8] flex items-center justify-between gap-2 bg-[#FAF0F5]/60">
+-              <div>
+-                <h2 className="text-base font-extrabold text-[#361929]">Tone Mix Across Platforms</h2>
+-                <p className="text-[11px] font-bold text-[#8C5A78]">
+-                  Each platform gets its own tone ({selectedVoices.length} in rotation)
+-                </p>
+-              </div>
+-              <div className="flex items-center gap-1.5">
+-                <button
+-                  type="button"
+-                  onClick={handleShuffleTones}
+-                  className="h-8 px-2.5 rounded-xl bg-white hover:bg-[#FAF0F5] text-[#7A2359] text-[11px] font-bold border border-[#E8C5D8] inline-flex items-center gap-1 cursor-pointer transition"
+-                  title="Shuffle which tone goes to which platform"
+-                >
+-                  <Shuffle className="w-3 h-3" />
+-                  <span>Shuffle</span>
+-                </button>
+-                <button
+-                  type="button"
+-                  onClick={() => setToneOpen(false)}
+-                  className="w-8 h-8 rounded-xl bg-white hover:bg-[#FAF0F5] text-[#8C5A78] flex items-center justify-center transition cursor-pointer border border-[#E8C5D8]"
+-                  aria-label="Close tone modal"
+-                >
+-                  <X className="w-4 h-4" />
+-                </button>
+-              </div>
+-            </div>
+-
+-            {/* Live Platform -> Tone Pairing Strip */}
+-            {platforms.length > 0 && (
+-              <div className="px-4 py-2.5 bg-[#FAF0F5]/50 border-b border-[#F2E4EC] space-y-1.5">
+-                <div className="flex items-center justify-between">
+-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#7A2359]">
+-                    Next Run Pairings
+-                  </span>
+-                  <button
+-                    type="button"
+-                    onClick={() => {
+-                      setManualPlatformTones({});
+-                      setSelectedVoices(VOICE_RULES.map((v) => v.label));
+-                    }}
+-                    className="text-[10px] font-bold text-[#7A2359] hover:underline cursor-pointer"
+-                  >
+-                    Select all tones
+-                  </button>
+-                </div>
+-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-32 overflow-y-auto">
+-                  {platforms.map((p) => {
+-                    const tmpl = REPURPOSE_TEMPLATES[p];
+-                    const toneVal = effectivePlatformTones[p] || selectedVoices[0] || 'Relatable';
+-                    return (
+-                      <div
+-                        key={p}
+-                        className="flex items-center justify-between gap-1.5 bg-white border border-[#E8C5D8] rounded-xl px-2 py-1"
+-                      >
+-                        <span className="text-[11px] font-bold text-[#361929] truncate">
+-                          {tmpl?.shortLabel || tmpl?.label || p}
+-                        </span>
+-                        <select
+-                          aria-label={`Assign tone for ${tmpl?.label || p}`}
+-                          value={toneVal}
+-                          onChange={(e) =>
+-                            setManualPlatformTones((prev) => ({
+-                              ...prev,
+-                              [p]: e.target.value
+-                            }))
+-                          }
+-                          className="text-[11px] font-extrabold text-[#7A2359] bg-[#FAF0F5] rounded-lg px-1.5 py-0.5 border border-[#E8C5D8] cursor-pointer focus:outline-none"
+-                        >
+-                          {VOICE_RULES.map((r) => (
+-                            <option key={r.label} value={r.label}>
+-                              {r.label}
+-                            </option>
+-                          ))}
+-                        </select>
+-                      </div>
+-                    );
+-                  })}
+-                </div>
+-              </div>
+-            )}
+-
+-            {/* Tappable Tone Cards */}
+-            <div className="flex-1 overflow-y-auto p-4 space-y-2">
+-              {VOICE_RULES.map((r) => {
+-                const active = selectedVoices.includes(r.label);
+-                return (
+-                  <button
+-                    key={r.label}
+-                    type="button"
+-                    onClick={() => toggleVoice(r.label)}
+-                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl border text-left transition cursor-pointer ${
+-                      active
+-                        ? 'bg-[#FAF0F5] border-[#C574A9] shadow-2xs'
+-                        : 'bg-white border-[#E8C5D8] hover:bg-[#FAF0F5]/50'
+-                    }`}
+-                  >
+-                    <span
+-                      className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 transition ${
+-                        active
+-                          ? 'bg-[#361929] border-[#361929] text-white'
+-                          : 'bg-white border-[#D8B6CB] text-transparent'
+-                      }`}
+-                    >
+-                      <Check className="w-3 h-3 stroke-[3]" />
+-                    </span>
+-                    <div className="min-w-0 flex-1">
+-                      <div className="text-xs sm:text-sm font-extrabold text-[#361929]">
+-                        {r.label}
+-                      </div>
+-                      <div className="text-[11px] text-[#8C5A78]">{r.desc}</div>
+-                    </div>
+-                  </button>
+-                );
+-              })}
+-            </div>
+-          </div>
+-        </div>
+-      )}
+-
+       {/* Ideas Modal */}
+       {showIdeas && (
+         <IdeasModal
+@@ -1814,6 +1355,7 @@ export function RepurposeScreen({
+         onLoadHistory={(item) => {
+           setInput(item.sourceText);
+           setOutputs(item.outputs);
++          setActiveVariant({});
+           toast('Loaded saved session! ✨');
+         }}
+         onDeleteHistory={(id) => {
+diff --git a/src/data/readyContent.json b/src/data/readyContent.json
+index 476c89b..33aaa48 100644
+--- a/src/data/readyContent.json
++++ b/src/data/readyContent.json
+@@ -1177,129 +1177,6 @@
+     "defaultSize": "portrait",
+     "footerLine": ""
+   },
+-  {
+-    "id": "wp-library-outside",
+-    "ideaId": 2002,
+-    "librarySection": "start",
+-    "priority": 2,
+-    "format": "Carousel",
+-    "title": "Do I have to wash a cloth pad in a public toilet?",
+-    "hook": "Do I have to wash a cloth pad in a public toilet?",
+-    "slides": [
+-      {
+-        "title": "Wash my cloth pad in a public toilet?",
+-        "body": "No. Change it, fold it and take it home."
+-      },
+-      {
+-        "title": "Change into a fresh pad",
+-        "body": "Unfasten your used pad and replace it with a clean one. Keep the fresh spare in a separate clean pouch or compartment."
+-      },
+-      {
+-        "title": "Fold the used pad inward",
+-        "body": "Fold the soiled side inward and secure the snaps. The used pad stays separate from your clean spare."
+-      },
+-      {
+-        "title": "Store it for the journey home",
+-        "body": "Put it in a waterproof wet bag or leak-resistant pouch. Empty the bag when you get home and follow your supplied washing instructions."
+-      },
+-      {
+-        "title": "Change. Fold. Store. Wash later.",
+-        "body": "Save this for your next day out. Share it with a friend who has the same question."
+-      }
+-    ],
+-    "caption": "Do I have to wash a cloth pad in a public toilet?\n\nNo. Carry a clean spare in its own pouch or compartment, and a wet bag for the used pad.\n\nChange into the fresh pad, fold the used one inward and take it home in the wet bag. When you get home, empty the bag and follow your Wonder Pads care instructions.\n\nSave this for your next day out. Would you feel comfortable trying cloth pads outside?",
+-    "hashtags": "#WonderPadsSG #ClothPadsSingapore #ReusablePads #PeriodCare #Ecoclothpad",
+-    "notes": "Show a clean demonstration pad and separate clean and used-pad pouches. Do not use real soiled items in the photo.",
+-    "confirmation": "",
+-    "imageText": "Do I have to wash a cloth pad in a public toilet?",
+-    "script": "Slide 1: Wash my cloth pad in a public toilet?\nNo. Change it, fold it and take it home.\n\nSlide 2: Change into a fresh pad\nUnfasten your used pad and replace it with a clean one. Keep the fresh spare in a separate clean pouch or compartment.\n\nSlide 3: Fold the used pad inward\nFold the soiled side inward and secure the snaps. The used pad stays separate from your clean spare.\n\nSlide 4: Store it for the journey home\nPut it in a waterproof wet bag or leak-resistant pouch. Empty the bag when you get home and follow your supplied washing instructions.\n\nSlide 5: Change. Fold. Store. Wash later.\nSave this for your next day out. Share it with a friend who has the same question.",
+-    "cta": "save",
+-    "stylePair": "clear",
+-    "defaultSize": "portrait",
+-    "footerLine": ""
+-  },
+-  {
+-    "id": "wp-library-wash",
+-    "ideaId": 2003,
+-    "librarySection": "start",
+-    "priority": 3,
+-    "format": "Carousel",
+-    "title": "How do you wash cloth pads?",
+-    "hook": "How do you wash cloth pads?",
+-    "slides": [
+-      {
+-        "title": "Washing cloth pads: where do I start?",
+-        "body": "Rinse. Wash. Dry completely."
+-      },
+-      {
+-        "title": "Start with a cool rinse",
+-        "body": "Cool water helps with rinsing blood from the fabric. Follow the care instructions supplied with your pad."
+-      },
+-      {
+-        "title": "Wash thoroughly",
+-        "body": "Use the detergent and washing method recommended in your care instructions. Rinsing alone is not the full washing routine for a used pad."
+-      },
+-      {
+-        "title": "Dry completely",
+-        "body": "Follow your pad instructions for drying. In humid weather, allow enough time and airflow before putting clean pads away."
+-      },
+-      {
+-        "title": "Save your wash-day reminder",
+-        "body": "Rinse, wash and dry completely. Keep your Wonder Pads care instructions handy, and ask @ecoclothpad if you are unsure."
+-      }
+-    ],
+-    "caption": "How do you wash cloth pads?\n\nRinsing is the first step, not the whole routine. Follow the care instructions supplied with your Wonder Pads for washing and drying, and put clean pads away only once they are completely dry.\n\nA breezy drying space can be helpful in humid weather. There is no need to invent a complicated routine or use a method your care card does not recommend.\n\nSave this as a reminder and message @ecoclothpad with your care questions.",
+-    "hashtags": "#WonderPadsSG #ClothPadsSingapore #ReusablePads #PeriodCare #Ecoclothpad",
+-    "notes": "Use the current Wonder Pads care card when adding demonstrations. Do not infer tumble-dryer suitability, water temperature for the main wash, bleach use or a drying-time guarantee.",
+-    "confirmation": "",
+-    "imageText": "How do you wash cloth pads?",
+-    "script": "Slide 1: Washing cloth pads: where do I start?\nRinse. Wash. Dry completely.\n\nSlide 2: Start with a cool rinse\nCool water helps with rinsing blood from the fabric. Follow the care instructions supplied with your pad.\n\nSlide 3: Wash thoroughly\nUse the detergent and washing method recommended in your care instructions. Rinsing alone is not the full washing routine for a used pad.\n\nSlide 4: Dry completely\nFollow your pad instructions for drying. In humid weather, allow enough time and airflow before putting clean pads away.\n\nSlide 5: Save your wash-day reminder\nRinse, wash and dry completely. Keep your Wonder Pads care instructions handy, and ask @ecoclothpad if you are unsure.",
+-    "cta": "save",
+-    "stylePair": "gentle",
+-    "defaultSize": "portrait",
+-    "footerLine": ""
+-  },
+-  {
+-    "id": "wp-library-leaks",
+-    "ideaId": 2004,
+-    "librarySection": "care",
+-    "priority": 4,
+-    "format": "Carousel",
+-    "title": "Can cloth pads leak? Here is what matters.",
+-    "hook": "Can cloth pads leak? Here is what matters.",
+-    "slides": [
+-      {
+-        "title": "But will cloth pads leak?",
+-        "body": "They can. Just as disposable pads can. Here is what to check."
+-      },
+-      {
+-        "title": "Match absorbency to your flow",
+-        "body": "A light liner is not designed for a heavy-flow day. Choose absorbency suited to your flow, rather than relying on a pretty print or extra length."
+-      },
+-      {
+-        "title": "Check coverage and fit",
+-        "body": "A pad that is too short, poorly positioned or shifting may not catch your flow where you need it. Length, shape and fit matter too."
+-      },
+-      {
+-        "title": "Change before it is saturated",
+-        "body": "Every pad has a limit. Change regularly, and sooner when your flow needs it. Notice where and when a leak happens so you can adjust one thing at a time."
+-      },
+-      {
+-        "title": "Save your leak checklist",
+-        "body": "Check absorbency, coverage, fit and timing. Message @ecoclothpad for help choosing your next pad."
+-      }
+-    ],
+-    "caption": "Can cloth pads leak? Yes, and so can disposable pads.\n\nAbsorbency, coverage, fit and changing frequency all matter. A longer pad is not automatically a more absorbent pad, and a liner is not a heavy-flow pad.\n\nIf something leaks, notice where and when it happens. Adjusting one thing at a time can help you work out what suits you.\n\nSave this checklist, or message @ecoclothpad for help choosing.",
+-    "hashtags": "#WonderPadsSG #ClothPadsSingapore #ReusablePads #PeriodCare #Ecoclothpad",
+-    "notes": "Shorter alternative to the older eight-slide leak guide. No leakproof guarantee.",
+-    "confirmation": "",
+-    "imageText": "Can cloth pads leak? Here is what matters.",
+-    "script": "Slide 1: But will cloth pads leak?\nThey can. Just as disposable pads can. Here is what to check.\n\nSlide 2: Match absorbency to your flow\nA light liner is not designed for a heavy-flow day. Choose absorbency suited to your flow, rather than relying on a pretty print or extra length.\n\nSlide 3: Check coverage and fit\nA pad that is too short, poorly positioned or shifting may not catch your flow where you need it. Length, shape and fit matter too.\n\nSlide 4: Change before it is saturated\nEvery pad has a limit. Change regularly, and sooner when your flow needs it. Notice where and when a leak happens so you can adjust one thing at a time.\n\nSlide 5: Save your leak checklist\nCheck absorbency, coverage, fit and timing. Message @ecoclothpad for help choosing your next pad.",
+-    "cta": "save",
+-    "stylePair": "informative",
+-    "defaultSize": "portrait",
+-    "footerLine": ""
+-  },
+   {
+     "id": "wp-library-sizes",
+     "ideaId": 2005,
+@@ -2903,5 +2780,806 @@
+     "stylePair": "handmade",
+     "defaultSize": "portrait",
+     "footerLine": ""
++  },
++  {
++    "id": "wp-fresh-01",
++    "ideaId": 9001,
++    "librarySection": "brand",
++    "priority": 99,
++    "format": "Carousel",
++    "title": "How it started. How it's going.",
++    "hook": "How it started. How it's going.",
++    "slides": [
++      {
++        "title": "How it started. How it's going.",
++        "body": ""
++      },
++      {
++        "title": "How it started",
++        "body": "A needle, a thread and my daughter's old cotton frocks. My first cloth pads were wonky, and I made them with what I had at home."
++      },
++      {
++        "title": "Then I taught myself to sew",
++        "body": "I learned the sewing machine the slow way, one seam at a time. I'm still learning."
++      },
++      {
++        "title": "About ten years later",
++        "body": "Every Wonder Pad is now cut, layered, stitched, checked and packed by me, made to suit the person it's for."
++      },
++      {
++        "title": "Still handmade",
++        "body": "The seams are neater now. The care behind each pad is the same."
++      },
++      {
++        "title": "What did you start with?",
++        "body": "Tell me about your first attempt at making something. I'd love to hear it. @ecoclothpad"
++      }
++    ],
++    "caption": "How it started: a needle, a thread and my daughter's old cotton frocks.\n\nHow it's going: about ten years of learning, a sewing machine I mostly get along with, and custom pads made by hand in Singapore.\n\nWhat was your first attempt at making something? Tell me in the comments.",
++    "hashtags": "#WonderPadsSG #ClothPadsSingapore #ReusablePads #MakerStory #HandmadeInSingapore #SmallBusinessSG",
++    "notes": "These details come from you: first pads from your daughter's old cotton frocks, started with needle and thread, then taught yourself the machine, about ten years. Please confirm 'wonky' is how you'd describe your first pad. Best image: a photo of an early pad next to a recent finished one, or the Year 1 / Year 10 cartoon.",
++    "confirmation": "",
++    "imageText": "",
++    "script": "Slide 1: How it started. How it's going.\nSlide 2: How it started — A needle, a thread and my daughter's old cotton frocks. My first cloth pads were wonky, and I made them with what I had at home.\nSlide 3: Then I taught myself to sew — I learned the sewing machine the slow way, one seam at a time. I'm still learning.\nSlide 4: About ten years later — Every Wonder Pad is now cut, layered, stitched, checked and packed by me, made to suit the person it's for.\nSlide 5: Still handmade — The seams are neater now. The care behind each pad is the same.\nSlide 6: What did you start with? — Tell me about your first attempt at making something. I'd love to hear it. @ecoclothpad",
++    "cta": "share",
++    "stylePair": "handmade",
++    "defaultSize": "portrait",
++    "footerLine": ""
++  },
++  {
++    "id": "wp-fresh-02",
++    "ideaId": 9002,
++    "librarySection": "brand",
++    "priority": 99,
++    "format": "Carousel",
++    "title": "Topper, core, backing: what each layer of a pad does.",
++    "hook": "Topper, core, backing: what each layer of a pad does.",
++    "slides": [
++      {
++        "title": "Topper, core, backing: what each layer of a pad does.",
++        "body": ""
++      },
++      {
++        "title": "Topper",
++        "body": "The fabric that sits against your skin. It's the layer you see and feel first, so I give it a lot of thought."
++      },
++      {
++        "title": "Core",
++        "body": "The absorbent middle. It decides how much a pad can hold, so it's what changes between a light pad and an overnight one."
++      },
++      {
++        "title": "Backing",
++        "body": "The layer on the underside that works with the core to help protect your clothes."
++      },
++      {
++        "title": "Put together",
++        "body": "How the layers are built changes how a pad feels, washes and dries. That's why AIO and exposed-core pads aren't quite the same."
++      },
++      {
++        "title": "Curious about a particular pad?",
++        "body": "Message @ecoclothpad and I'll explain how it's made."
++      }
++    ],
++    "caption": "Topper, core, backing: what each layer of a pad does.\n\nThe names sound technical, but each layer has one job. Save this, and message me if you'd like to know how a particular pad is built.",
++    "hashtags": "#WonderPadsSG #ClothPadsSingapore #ReusablePads #PadConstruction #HowItsMade #HandmadeInSingapore",
++    "notes": "IMPORTANT: confirm the layer names and what each does match how YOU make your pads, especially the backing slide. Change slide 3 if you build them differently.",
++    "confirmation": "",
++    "imageText": "",
++    "script": "Slide 1: Topper, core, backing: what each layer of a pad does.\nSlide 2: Topper — The fabric that sits against your skin. It's the layer you see and feel first, so I give it a lot of thought.\nSlide 3: Core — The absorbent middle. It decides how much a pad can hold, so it's what changes between a light pad and an overnight one.\nSlide 4: Backing — The layer on the underside that works with the core to help protect your clothes.\nSlide 5: Put together — How the layers are built changes how a pad feels, washes and dries. That's why AIO and exposed-core pads aren't quite the same.\nSlide 6: Curious about a particular pad? — Message @ecoclothpad and I'll explain how it's made.",
++    "cta": "save",
++    "stylePair": "informative",
++    "defaultSize": "portrait",
++    "footerLine": ""
++  },
++  {
++    "id": "wp-fresh-03",
++    "ideaId": 9003,
++    "librarySection": "care",
++    "priority": 99,
++    "format": "Carousel",
++    "title": "Stains happen. Here's a calm, cold-water routine.",
++    "hook": "Stains happen. Here's a calm, cold-water routine.",
++    "slides": [
++      {
++        "title": "Stains happen. Here's a calm, cold-water routine.",
++        "body": ""
++      },
++      {
++        "title": "First, no panic",
++        "body": "A little staining over time is part of life with reusable pads, especially on lighter fabrics."
++      },
++      {
++        "title": "Rinse in cold water",
++        "body": "As soon as you can, rinse until the water runs mostly clear. Warm or hot water can set stains in."
++      },
++      {
++        "title": "Then wash as instructed",
++        "body": "Follow the care instructions that came with your pad."
++      },
++      {
++        "title": "Dry completely",
++        "body": "Fresh air and a breeze help. Make sure the pad is fully dry before you store it."
++      },
++      {
++        "title": "Prints are forgiving",
++        "body": "A busier print can make light staining less noticeable than a pale solid fabric."
++      },
++      {
++        "title": "Stuck on a stain?",
++        "body": "Message @ecoclothpad with what you're seeing and I'll help."
++      }
++    ],
++    "caption": "Stains happen. Here's a calm, cold-water routine.\n\nRinse soon in cold water, wash as instructed, dry completely. That's the whole idea.\n\nSave this for wash day, and message me if something isn't behaving.",
++    "hashtags": "#WonderPadsSG #ClothPadsSingapore #ReusablePads #PadCare #WashDay #HowToWashClothPads",
++    "notes": "Keeps to the same care guidance as your other posts. Please add anything specific to your pads. Do not promise that a stain will come out.",
++    "confirmation": "",
++    "imageText": "",
++    "script": "Slide 1: Stains happen. Here's a calm, cold-water routine.\nSlide 2: First, no panic — A little staining over time is part of life with reusable pads, especially on lighter fabrics.\nSlide 3: Rinse in cold water — As soon as you can, rinse until the water runs mostly clear. Warm or hot water can set stains in.\nSlide 4: Then wash as instructed — Follow the care instructions that came with your pad.\nSlide 5: Dry completely — Fresh air and a breeze help. Make sure the pad is fully dry before you store it.\nSlide 6: Prints are forgiving — A busier print can make light staining less noticeable than a pale solid fabric.\nSlide 7: Stuck on a stain? — Message @ecoclothpad with what you're seeing and I'll help.",
++    "cta": "save",
++    "stylePair": "gentle",
++    "defaultSize": "portrait",
++    "footerLine": ""
++  },
++  {
++    "id": "wp-fresh-04",
++    "ideaId": 9004,
++    "librarySection": "care",
++    "priority": 99,
++    "format": "Static post",
++    "title": "Two places: one for clean pads, one for used pads.",
++    "hook": "Two places: one for clean pads, one for used pads.",
++    "slides": [],
++    "caption": "A small habit that makes cloth pads easier: give them two homes.\n\nClean, fully dry pads go somewhere breathable and dry, like a drawer or a fabric pouch. Used pads wait in an airy spot, such as an open container or a wet bag you empty often, until wash day.\n\nWhere do you keep yours? Share your best storage idea in the comments.",
++    "hashtags": "#WonderPadsSG #ClothPadsSingapore #ReusablePads #PadCare #StorageIdeas #MakerLife",
++    "notes": "Use a photo of your own storage, or a simple flat lay of a folded pad and a pouch.",
++    "confirmation": "",
++    "imageText": "Two homes for your pads. / Clean and dry here. Used and rinsed there.",
++    "script": "Image text: Two homes for your pads. / Clean and dry here. Used and rinsed there.",
++    "cta": "share",
++    "stylePair": "clear",
++    "defaultSize": "portrait",
++    "footerLine": ""
++  },
++  {
++    "id": "wp-fresh-05",
++    "ideaId": 9005,
++    "librarySection": "orders",
++    "priority": 99,
++    "format": "Carousel",
++    "title": "Five questions I ask before I make your custom pad.",
++    "hook": "Five questions I ask before I make your custom pad.",
++    "slides": [
++      {
++        "title": "Five questions I ask before I make your custom pad.",
++        "body": ""
++      },
++      {
++        "title": "How heavy is your flow?",
++        "body": "It helps me suggest the right absorbency, and it can change from day to day."
++      },
++      {
++        "title": "Where does it usually leak?",
++        "body": "Front, back or through the middle? Each one points to something different to change."
++      },
++      {
++        "title": "What length feels right?",
++        "body": "Length is coverage. I'll talk it through with you."
++      },
++      {
++        "title": "Which fabric do you love?",
++        "body": "Printed cotton or organic solid cotton. Pick the one you'd enjoy reaching for."
++      },
++      {
++        "title": "Anything else I should know?",
++        "body": "A shape, a fit or a detail you've always wished for. Tell me."
++      },
++      {
++        "title": "Ready to start yours?",
++        "body": "Message @ecoclothpad and we'll go through them together."
++      }
++    ],
++    "caption": "Five questions I ask before I make your custom pad.\n\nThere are no wrong answers. Your answers just help me make something that suits you.\n\nWant to start yours? Message @ecoclothpad.",
++    "hashtags": "#WonderPadsSG #ClothPadsSingapore #ReusablePads #CustomPads #HowItsMade #HandmadeSG",
++    "notes": "Please check these five questions match what you actually ask when you take a custom order, and edit any that don't.",
++    "confirmation": "",
++    "imageText": "",
++    "script": "Slide 1: Five questions I ask before I make your custom pad.\nSlide 2: How heavy is your flow? — It helps me suggest the right absorbency, and it can change from day to day.\nSlide 3: Where does it usually leak? — Front, back or through the middle? Each one points to something different to change.\nSlide 4: What length feels right? — Length is coverage. I'll talk it through with you.\nSlide 5: Which fabric do you love? — Printed cotton or organic solid cotton. Pick the one you'd enjoy reaching for.\nSlide 6: Anything else I should know? — A shape, a fit or a detail you've always wished for. Tell me.\nSlide 7: Ready to start yours? — Message @ecoclothpad and we'll go through them together.",
++    "cta": "message",
++    "stylePair": "handmade",
++    "defaultSize": "portrait",
++    "footerLine": ""
++  },
++  {
++    "id": "wp-fresh-06",
++    "ideaId": 9006,
++    "librarySection": "brand",
++    "priority": 99,
++    "format": "Static post",
++    "title": "Meet the team. (It is all the same person.)",
++    "hook": "Meet the team. (It is all the same person.)",
++    "slides": [],
++    "caption": "Production is stitching. Marketing keeps interrupting. Customer Service is answering messages. Shipping is wrapping parcels. Accounting is hiding under a pile of receipts. The CEO is making tea.\n\nThey are all the same person.\n\nWhich department are you in your day job?",
++    "hashtags": "#WonderPadsSG #ClothPadsSingapore #ReusablePads #SoloMaker #WomanOwned #MakerLife #SmallBusinessSG",
++    "notes": "Use the 'One-woman company' cartoon from the Cartoon Prompts document. Keep all text in the image in English.",
++    "confirmation": "",
++    "imageText": "Meet the team. / (It is all the same person.)",
++    "script": "Image text: Meet the team. / (It is all the same person.)",
++    "cta": "share",
++    "stylePair": "playful",
++    "defaultSize": "portrait",
++    "footerLine": ""
++  },
++  {
++    "id": "wp-fresh-07",
++    "ideaId": 9007,
++    "librarySection": "start",
++    "priority": 99,
++    "format": "Carousel",
++    "title": "Myth: cloth pads are bulky.",
++    "hook": "Myth: cloth pads are bulky.",
++    "slides": [
++      {
++        "title": "Myth: cloth pads are bulky.",
++        "body": ""
++      },
++      {
++        "title": "The myth",
++        "body": "Cloth pads are thick, bulky and obvious."
++      },
++      {
++        "title": "What's true",
++        "body": "Thickness depends on the absorbency you choose. A light pad or liner can be slim. An overnight pad is thicker because it holds more."
++      },
++      {
++        "title": "The same goes for disposables",
++        "body": "A pad that holds more is usually thicker, whatever it's made of."
++      },
++      {
++        "title": "Shape matters too",
++        "body": "A pad that fits your body and your underwear sits flatter and feels less noticeable."
++      },
++      {
++        "title": "Try one",
++        "body": "Start with a light day at home and see how it feels."
++      },
++      {
++        "title": "Want a slimmer option?",
++        "body": "Message @ecoclothpad and I'll help you choose."
++      }
++    ],
++    "caption": "Myth: cloth pads are bulky.\n\nThe truth is that thickness depends on how much a pad is built to hold. A light pad can be slim. An overnight pad is thicker, as it is with disposables.\n\nWant help finding the slimmest option for your flow? Message me.",
++    "hashtags": "#WonderPadsSG #ClothPadsSingapore #ReusablePads #MythBusting #ClothPadFAQ",
++    "notes": "Please check this matches how your light and overnight pads actually compare in thickness, and add real examples if you like.",
++    "confirmation": "",
++    "imageText": "",
++    "script": "Slide 1: Myth: cloth pads are bulky.\nSlide 2: The myth — Cloth pads are thick, bulky and obvious.\nSlide 3: What's true — Thickness depends on the absorbency you choose. A light pad or liner can be slim. An overnight pad is thicker because it holds more.\nSlide 4: The same goes for disposables — A pad that holds more is usually thicker, whatever it's made of.\nSlide 5: Shape matters too — A pad that fits your body and your underwear sits flatter and feels less noticeable.\nSlide 6: Try one — Start with a light day at home and see how it feels.\nSlide 7: Want a slimmer option? — Message @ecoclothpad and I'll help you choose.",
++    "cta": "message",
++    "stylePair": "clear",
++    "defaultSize": "portrait",
++    "footerLine": ""
++  },
++  {
++    "id": "wp-fresh-08",
++    "ideaId": 9008,
++    "librarySection": "fit",
++    "priority": 99,
++    "format": "Carousel",
++    "title": "Printed or solid? A quick way to choose your topper.",
++    "hook": "Printed or solid? A quick way to choose your topper.",
++    "slides": [
++      {
++        "title": "Printed or solid? A quick way to choose your topper.",
++        "body": ""
++      },
++      {
++        "title": "Love a pattern?",
++        "body": "Printed cotton. Pick a print that makes you smile."
++      },
++      {
++        "title": "Prefer calm and simple?",
++        "body": "Organic solid cotton. Clean, plain and easy to match with anything."
++      },
++      {
++        "title": "Worried about stains?",
++        "body": "A busier print can make light staining less noticeable than a pale solid."
++      },
++      {
++        "title": "Can't decide?",
++        "body": "Choose one of each, use them for a cycle and see which one you reach for."
++      },
++      {
++        "title": "Need help choosing?",
++        "body": "Send me a colour or a mood and I'll suggest options. @ecoclothpad"
++      }
++    ],
++    "caption": "Printed or solid? A quick way to choose your topper.\n\nThere's no wrong answer. Pick what you'd enjoy reaching for.\n\nSend me a colour or a mood, and I'll suggest a few options.",
++    "hashtags": "#WonderPadsSG #ClothPadsSingapore #ReusablePads #FabricLove #ChooseYourPad #PrintedCotton",
++    "notes": "Matches the topper options in your other posts (printed cotton and organic solid cotton). Add photos of your real fabrics for the cover.",
++    "confirmation": "",
++    "imageText": "",
++    "script": "Slide 1: Printed or solid? A quick way to choose your topper.\nSlide 2: Love a pattern? — Printed cotton. Pick a print that makes you smile.\nSlide 3: Prefer calm and simple? — Organic solid cotton. Clean, plain and easy to match with anything.\nSlide 4: Worried about stains? — A busier print can make light staining less noticeable than a pale solid.\nSlide 5: Can't decide? — Choose one of each, use them for a cycle and see which one you reach for.\nSlide 6: Need help choosing? — Send me a colour or a mood and I'll suggest options. @ecoclothpad",
++    "cta": "message",
++    "stylePair": "colourful",
++    "defaultSize": "portrait",
++    "footerLine": ""
++  },
++  {
++    "id": "wp-fresh-09",
++    "ideaId": 9009,
++    "librarySection": "brand",
++    "priority": 99,
++    "format": "Static post",
++    "title": "Which sewing tool are you today?",
++    "hook": "Which sewing tool are you today?",
++    "slides": [],
++    "caption": "Scissors: sharp and in charge.\nSeam ripper: quietly fixing everyone's mistakes.\nMeasuring tape: nervous about every number.\nSewing machine: dramatic, but gets there.\nPins: small and everywhere.\n\nTell me which one you are today. Mine changes by the hour.",
++    "hashtags": "#WonderPadsSG #ClothPadsSingapore #ReusablePads #SewingHumour #MakerLife #HandmadeInSingapore",
++    "notes": "Pair with the 'Meet the team' cartoon characters from the Cartoon Prompts document. Keep all text in English.",
++    "confirmation": "",
++    "imageText": "Which sewing tool are you today?",
++    "script": "Image text: Which sewing tool are you today?",
++    "cta": "share",
++    "stylePair": "playful",
++    "defaultSize": "portrait",
++    "footerLine": ""
++  },
++  {
++    "id": "wp-fresh-10",
++    "ideaId": 9010,
++    "librarySection": "orders",
++    "priority": 99,
++    "format": "Static post",
++    "title": "If your pad could be made exactly your way, what would you ask for first?",
++    "hook": "If your pad could be made exactly your way, what would you ask for first?",
++    "slides": [],
++    "caption": "Longer at the back? A softer fabric? A print that makes you smile?\n\nIf your pad could be made exactly your way, what would you ask for first? Tell me in the comments. I read every one, and it helps me understand what people are really looking for.",
++    "hashtags": "#WonderPadsSG #ClothPadsSingapore #ReusablePads #CustomPads #HandmadeSG",
++    "notes": "An engagement post. Use a simple photo of fabrics laid out, or a plain colour background.",
++    "confirmation": "",
++    "imageText": "Made exactly your way. / What would you ask for first?",
++    "script": "Image text: Made exactly your way. / What would you ask for first?",
++    "cta": "share",
++    "stylePair": "gentle",
++    "defaultSize": "portrait",
++    "footerLine": ""
++  },
++  {
++    "id": "wp-ask-01",
++    "ideaId": 9101,
++    "librarySection": "questions",
++    "priority": 99,
++    "format": "Carousel",
++    "title": "Do cloth pads need a plastic layer to stop leaks?",
++    "hook": "Do cloth pads need a plastic layer to stop leaks?",
++    "slides": [
++      {
++        "title": "Do cloth pads need a plastic layer to stop leaks?",
++        "body": ""
++      },
++      {
++        "title": "Short answer: not always.",
++        "body": "It depends on how the pad is built and what you need from it."
++      },
++      {
++        "title": "Some pads have a waterproof backing.",
++        "body": "A thin laminated layer on the underside adds a barrier. Many people like it for nights and long days out."
++      },
++      {
++        "title": "Some rely on thick absorbent layers.",
++        "body": "With no waterproof layer, a pad can feel more breathable, but you may need to change a little sooner and watch your flow more closely."
++      },
++      {
++        "title": "Backings can wear over time.",
++        "body": "Years of washing, or the wrong wash or dry settings, can gradually reduce a waterproof layer. It's worth checking an older pad now and then."
++      },
++      {
++        "title": "So which is for you?",
++        "body": "Think about when you'll wear it. Heavy days, nights and long outings often suit extra protection. Lighter everyday days may not need it."
++      },
++      {
++        "title": "Not sure what your pad has?",
++        "body": "Ask your maker how it's built. If it's one of mine, message @ecoclothpad and I'll tell you."
++      }
++    ],
++    "caption": "Do cloth pads need a plastic layer to stop leaks?\n\nNot always. Some pads have a waterproof backing, some rely on thick absorbent layers, and each has trade-offs. Save this, and message me if you want to know how a particular pad is built.",
++    "hashtags": "#WonderPadsSG #ClothPadsSingapore #ReusablePads #PadConstruction #ClothPadFAQ",
++    "notes": "IMPORTANT: tell people exactly how YOUR pads are built (waterproof backing or not, and which layers) on the last slide or in the caption before posting. This post is written in general terms because I can't see how your pads are made.",
++    "confirmation": "",
++    "imageText": "",
++    "script": "Slide 1: Do cloth pads need a plastic layer to stop leaks?\nSlide 2: Short answer: not always. — It depends on how the pad is built and what you need from it.\nSlide 3: Some pads have a waterproof backing. — A thin laminated layer on the underside adds a barrier. Many people like it for nights and long days out.\nSlide 4: Some rely on thick absorbent layers. — With no waterproof layer, a pad can feel more breathable, but you may need to change a little sooner and watch your flow more closely.\nSlide 5: Backings can wear over time. — Years of washing, or the wrong wash or dry settings, can gradually reduce a waterproof layer. It's worth checking an older pad now and then.\nSlide 6: So which is for you? — Think about when you'll wear it. Heavy days, nights and long outings often suit extra protection. Lighter everyday days may not need it.\nSlide 7: Not sure what your pad has? — Ask your maker how it's built. If it's one of mine, message @ecoclothpad and I'll tell you.",
++    "cta": "save",
++    "stylePair": "informative",
++    "defaultSize": "portrait",
++    "footerLine": ""
++  },
++  {
++    "id": "wp-ask-02",
++    "ideaId": 9102,
++    "librarySection": "questions",
++    "priority": 99,
++    "format": "Carousel",
++    "title": "My pads never smell fresh and still feel soapy. What's going on?",
++    "hook": "My pads never smell fresh and still feel soapy. What's going on?",
++    "slides": [
++      {
++        "title": "My pads never smell fresh and still feel soapy. What's going on?",
++        "body": ""
++      },
++      {
++        "title": "First, it's usually fixable.",
++        "body": "Pads that never smell fresh or feel soapy are most often a washing or drying issue, not a problem with the pad."
++      },
++      {
++        "title": "Too much detergent.",
++        "body": "Extra soap can stay in thick cotton and leave pads feeling soapy or irritating. Use a little less and add an extra rinse."
++      },
++      {
++        "title": "A machine that's too full.",
++        "body": "Pads need room to move and rinse. Give them space instead of packing the drum."
++      },
++      {
++        "title": "Not fully dry.",
++        "body": "A pad that feels dry on top can still be damp inside. Give it extra time with good airflow, such as a breezy spot or a fan."
++      },
++      {
++        "title": "Skip the fabric softener.",
++        "body": "It can coat the fibres and make pads less absorbent."
++      },
++      {
++        "title": "Still not right?",
++        "body": "Check your pad's care instructions, or message @ecoclothpad with what you're noticing."
++      }
++    ],
++    "caption": "My pads never smell fresh and still feel soapy. What's going on?\n\nMost of the time it's one of four things: too much detergent, a full machine, pads that aren't completely dry, or fabric softener. Try one change at a time.\n\nSave this for wash day, and message me if it still isn't right.",
++    "hashtags": "#WonderPadsSG #ClothPadsSingapore #ReusablePads #PadCare #WashDay #Troubleshooting",
++    "notes": "Check these tips against the care instructions you give with your pads, especially the detergent and extra-rinse advice.",
++    "confirmation": "",
++    "imageText": "",
++    "script": "Slide 1: My pads never smell fresh and still feel soapy. What's going on?\nSlide 2: First, it's usually fixable. — Pads that never smell fresh or feel soapy are most often a washing or drying issue, not a problem with the pad.\nSlide 3: Too much detergent. — Extra soap can stay in thick cotton and leave pads feeling soapy or irritating. Use a little less and add an extra rinse.\nSlide 4: A machine that's too full. — Pads need room to move and rinse. Give them space instead of packing the drum.\nSlide 5: Not fully dry. — A pad that feels dry on top can still be damp inside. Give it extra time with good airflow, such as a breezy spot or a fan.\nSlide 6: Skip the fabric softener. — It can coat the fibres and make pads less absorbent.\nSlide 7: Still not right? — Check your pad's care instructions, or message @ecoclothpad with what you're noticing.",
++    "cta": "save",
++    "stylePair": "gentle",
++    "defaultSize": "portrait",
++    "footerLine": ""
++  },
++  {
++    "id": "wp-ask-03",
++    "ideaId": 9103,
++    "librarySection": "questions",
++    "priority": 99,
++    "format": "Static post",
++    "title": "A stain is not the same as dirty.",
++    "hook": "A stain is not the same as dirty.",
++    "slides": [],
++    "caption": "A little colour left in the fabric does not mean a pad isn't clean.\n\nBlood can leave a light mark on cotton even after a good wash, especially on lighter fabrics. What matters is that the pad is rinsed, washed as instructed and dried completely. If it smells fresh and feels clean, it's clean.\n\nDo stains worry you? Tell me what bothers you most.",
++    "hashtags": "#WonderPadsSG #ClothPadsSingapore #ReusablePads #StainsHappen #PadCare",
++    "notes": "Don't promise that stains will come out. A busy print or darker fabric is a helpful tip you can add if it's true for your own pads.",
++    "confirmation": "",
++    "imageText": "A stain is not dirt. / Clean and lightly stained can be the same pad.",
++    "script": "Image text: A stain is not dirt. / Clean and lightly stained can be the same pad.",
++    "cta": "share",
++    "stylePair": "clear",
++    "defaultSize": "portrait",
++    "footerLine": ""
++  },
++  {
++    "id": "wp-ask-04",
++    "ideaId": 9104,
++    "librarySection": "questions",
++    "priority": 99,
++    "format": "Carousel",
++    "title": "Soak or no soak? An honest answer.",
++    "hook": "Soak or no soak? An honest answer.",
++    "slides": [
++      {
++        "title": "Soak or no soak? An honest answer.",
++        "body": ""
++      },
++      {
++        "title": "A quick cold rinse is enough for most.",
++        "body": "Rinsing soon after use removes most of the blood and helps prevent staining."
++      },
++      {
++        "title": "Soaking is optional.",
++        "body": "Some people like a short cold soak to loosen stains. It isn't needed to get a pad clean."
++      },
++      {
++        "title": "If you soak, keep it short.",
++        "body": "Don't leave pads sitting in water for days. Damp, still water can lead to a musty smell or mould."
++      },
++      {
++        "title": "Then wash as instructed.",
++        "body": "Follow the care instructions that came with your pad, and dry it completely."
++      },
++      {
++        "title": "Find what works for you.",
++        "body": "Everyone ends up with a routine that suits their home. There isn't one perfect way."
++      },
++      {
++        "title": "Questions about your routine?",
++        "body": "Message @ecoclothpad and I'll help."
++      }
++    ],
++    "caption": "Soak or no soak? An honest answer.\n\nA cold rinse is enough for most pads. Soaking is optional, and if you do it, keep it short. Then wash as instructed and dry completely.\n\nWhat does your routine look like? I'd love to hear.",
++    "hashtags": "#WonderPadsSG #ClothPadsSingapore #ReusablePads #PadCare #WashDay",
++    "notes": "Make sure this matches the care instructions you give with your pads.",
++    "confirmation": "",
++    "imageText": "",
++    "script": "Slide 1: Soak or no soak? An honest answer.\nSlide 2: A quick cold rinse is enough for most. — Rinsing soon after use removes most of the blood and helps prevent staining.\nSlide 3: Soaking is optional. — Some people like a short cold soak to loosen stains. It isn't needed to get a pad clean.\nSlide 4: If you soak, keep it short. — Don't leave pads sitting in water for days. Damp, still water can lead to a musty smell or mould.\nSlide 5: Then wash as instructed. — Follow the care instructions that came with your pad, and dry it completely.\nSlide 6: Find what works for you. — Everyone ends up with a routine that suits their home. There isn't one perfect way.\nSlide 7: Questions about your routine? — Message @ecoclothpad and I'll help.",
++    "cta": "save",
++    "stylePair": "gentle",
++    "defaultSize": "portrait",
++    "footerLine": ""
++  },
++  {
++    "id": "wp-ask-05",
++    "ideaId": 9105,
++    "librarySection": "questions",
++    "priority": 99,
++    "format": "Static post",
++    "title": "Do I wash a new cloth pad before I use it?",
++    "hook": "Do I wash a new cloth pad before I use it?",
++    "slides": [],
++    "caption": "Yes. Wash a new cloth pad once, following its care instructions, before you wear it for the first time.\n\nI wash all my topper fabrics at least once, with water only, before I sew them into pads. A wash at home is a good fresh start for the finished pad.\n\nNot sure how? Message @ecoclothpad.",
++    "hashtags": "#WonderPadsSG #ClothPadsSingapore #ReusablePads #NewToClothPads #PadCare",
++    "notes": "Please check this matches the first-wash instruction you actually give with your pads. The water-only topper wash comes from your earlier confirmed post.",
++    "confirmation": "",
++    "imageText": "New pad? / Wash it once before the first wear.",
++    "script": "Image text: New pad? / Wash it once before the first wear.",
++    "cta": "save",
++    "stylePair": "informative",
++    "defaultSize": "portrait",
++    "footerLine": ""
++  },
++  {
++    "id": "wp-ask-06",
++    "ideaId": 9106,
++    "librarySection": "questions",
++    "priority": 99,
++    "format": "Carousel",
++    "title": "Can I swim or work out in a cloth pad?",
++    "hook": "Can I swim or work out in a cloth pad?",
++    "slides": [
++      {
++        "title": "Can I swim or work out in a cloth pad?",
++        "body": ""
++      },
++      {
++        "title": "Swimming: not with a pad.",
++        "body": "A pad isn't made to be worn in water. Many people use a cup or a tampon for swimming instead."
++      },
++      {
++        "title": "Gentle exercise: often fine.",
++        "body": "Walking, yoga and light workouts feel comfortable for many people in a snug, well-fitted pad."
++      },
++      {
++        "title": "High-impact days: check the fit.",
++        "body": "A pad that shifts or bunches can be distracting. Snug underwear, snapped wings and the right length help."
++      },
++      {
++        "title": "Plan ahead.",
++        "body": "For a busy sport day, wear what you trust most, or keep a backup with you."
++      },
++      {
++        "title": "Want help with fit?",
++        "body": "Message @ecoclothpad and I'll help you choose a length and shape."
++      }
++    ],
++    "caption": "Can I swim or work out in a cloth pad?\n\nFor swimming, a pad isn't the right choice. For gentle exercise it's often fine with a good fit. Save this, and tell me which sport you're thinking about.",
++    "hashtags": "#WonderPadsSG #ClothPadsSingapore #ReusablePads #ActiveLife #ClothPadFAQ",
++    "notes": "Written in general terms. Add anything you've heard from customers who exercise in your pads.",
++    "confirmation": "",
++    "imageText": "",
++    "script": "Slide 1: Can I swim or work out in a cloth pad?\nSlide 2: Swimming: not with a pad. — A pad isn't made to be worn in water. Many people use a cup or a tampon for swimming instead.\nSlide 3: Gentle exercise: often fine. — Walking, yoga and light workouts feel comfortable for many people in a snug, well-fitted pad.\nSlide 4: High-impact days: check the fit. — A pad that shifts or bunches can be distracting. Snug underwear, snapped wings and the right length help.\nSlide 5: Plan ahead. — For a busy sport day, wear what you trust most, or keep a backup with you.\nSlide 6: Want help with fit? — Message @ecoclothpad and I'll help you choose a length and shape.",
++    "cta": "message",
++    "stylePair": "clear",
++    "defaultSize": "portrait",
++    "footerLine": ""
++  },
++  {
++    "id": "wp-ask-07",
++    "ideaId": 9107,
++    "librarySection": "questions",
++    "priority": 99,
++    "format": "Carousel",
++    "title": "Five things not to do when washing your cloth pads.",
++    "hook": "Five things not to do when washing your cloth pads.",
++    "slides": [
++      {
++        "title": "Five things not to do when washing your cloth pads.",
++        "body": ""
++      },
++      {
++        "title": "Skip fabric softener.",
++        "body": "It can coat the fibres and make pads less absorbent over time."
++      },
++      {
++        "title": "Avoid hot water at first.",
++        "body": "Heat can set blood stains in. Start with a cold rinse."
++      },
++      {
++        "title": "Don't use bleach or harsh antiseptics.",
++        "body": "They can be rough on cotton and elastic, and may shorten a pad's life. Follow your care instructions."
++      },
++      {
++        "title": "Don't scrub or brush hard.",
++        "body": "Rough scrubbing wears the fabric. A gentle hand rub is enough."
++      },
++      {
++        "title": "Don't store them damp.",
++        "body": "Let pads dry completely before putting them away."
++      },
++      {
++        "title": "A care question?",
++        "body": "Message @ecoclothpad. I'm happy to help."
++      }
++    ],
++    "caption": "Five things not to do when washing your cloth pads.\n\nSkip the softener, start cold, avoid bleach and harsh antiseptics, don't scrub hard, and never store damp.\n\nSave this for wash day.",
++    "hashtags": "#WonderPadsSG #ClothPadsSingapore #ReusablePads #PadCare #WashDay #HowToWashClothPads",
++    "notes": "IMPORTANT: check each point against YOUR care instructions, especially bleach, hot water and tumble drying, and change any that differ.",
++    "confirmation": "",
++    "imageText": "",
++    "script": "Slide 1: Five things not to do when washing your cloth pads.\nSlide 2: Skip fabric softener. — It can coat the fibres and make pads less absorbent over time.\nSlide 3: Avoid hot water at first. — Heat can set blood stains in. Start with a cold rinse.\nSlide 4: Don't use bleach or harsh antiseptics. — They can be rough on cotton and elastic, and may shorten a pad's life. Follow your care instructions.\nSlide 5: Don't scrub or brush hard. — Rough scrubbing wears the fabric. A gentle hand rub is enough.\nSlide 6: Don't store them damp. — Let pads dry completely before putting them away.\nSlide 7: A care question? — Message @ecoclothpad. I'm happy to help.",
++    "cta": "save",
++    "stylePair": "informative",
++    "defaultSize": "portrait",
++    "footerLine": ""
++  },
++  {
++    "id": "wp-ask-08",
++    "ideaId": 9108,
++    "librarySection": "questions",
++    "priority": 99,
++    "format": "Static post",
++    "title": "Can cloth pads be used for light bladder leaks?",
++    "hook": "Can cloth pads be used for light bladder leaks?",
++    "slides": [],
++    "caption": "Some people do use pads and liners for light leaks, and cotton can feel soft and breathable. But my pads are made for periods, and I can't promise how they'll work for bladder leaks. Wetness from urine also needs a different wash routine.\n\nIf leaks are new or happen often, it's a good idea to talk to a doctor.\n\nIf you'd like to talk through what might suit you, message @ecoclothpad.",
++    "hashtags": "#WonderPadsSG #ClothPadsSingapore #ReusablePads #ClothPadFAQ #HonestAnswers",
++    "notes": "Optional. Only post this if you are comfortable answering the question. It is kept cautious on purpose. Do not make health claims.",
++    "confirmation": "",
++    "imageText": "Light bladder leaks? / Ask first, then choose what feels right.",
++    "script": "Image text: Light bladder leaks? / Ask first, then choose what feels right.",
++    "cta": "message",
++    "stylePair": "gentle",
++    "defaultSize": "portrait",
++    "footerLine": ""
++  },
++  {
++    "id": "wp-ask-09",
++    "ideaId": 9109,
++    "librarySection": "questions",
++    "priority": 99,
++    "format": "Carousel",
++    "title": "Cloth pads or a menstrual cup: which is better?",
++    "hook": "Cloth pads or a menstrual cup: which is better?",
++    "slides": [
++      {
++        "title": "Cloth pads or a menstrual cup: which is better?",
++        "body": ""
++      },
++      {
++        "title": "Neither wins for everyone.",
++        "body": "They work in different ways and suit different days."
++      },
++      {
++        "title": "A cloth pad sits outside.",
++        "body": "Nothing to insert. It's easy to see when to change, and you choose the fabric and size."
++      },
++      {
++        "title": "A cup sits inside.",
++        "body": "It collects flow instead of absorbing it, and many people prefer it for swimming and sport."
++      },
++      {
++        "title": "Plenty of people use both.",
++        "body": "Pads at home, a cup for swimming or long days, or the other way round."
++      },
++      {
++        "title": "Choose by comfort.",
++        "body": "Start with what feels easiest. You can change your mind whenever you like."
++      },
++      {
++        "title": "Curious about pads?",
++        "body": "Message @ecoclothpad and I'll help you choose."
++      }
++    ],
++    "caption": "Cloth pads or a menstrual cup: which is better?\n\nNeither wins for everyone. Plenty of people use both. Choose by comfort, and change your mind whenever you like.\n\nWhich do you reach for? Tell me in the comments.",
++    "hashtags": "#WonderPadsSG #ClothPadsSingapore #ReusablePads #PeriodCareChoices #ClothPadFAQ",
++    "notes": "A balanced comparison. Keep it friendly to cups, since many of your followers may use them.",
++    "confirmation": "",
++    "imageText": "",
++    "script": "Slide 1: Cloth pads or a menstrual cup: which is better?\nSlide 2: Neither wins for everyone. — They work in different ways and suit different days.\nSlide 3: A cloth pad sits outside. — Nothing to insert. It's easy to see when to change, and you choose the fabric and size.\nSlide 4: A cup sits inside. — It collects flow instead of absorbing it, and many people prefer it for swimming and sport.\nSlide 5: Plenty of people use both. — Pads at home, a cup for swimming or long days, or the other way round.\nSlide 6: Choose by comfort. — Start with what feels easiest. You can change your mind whenever you like.\nSlide 7: Curious about pads? — Message @ecoclothpad and I'll help you choose.",
++    "cta": "share",
++    "stylePair": "colourful",
++    "defaultSize": "portrait",
++    "footerLine": ""
++  },
++  {
++    "id": "wp-ask-10",
++    "ideaId": 9110,
++    "librarySection": "questions",
++    "priority": 99,
++    "format": "Static post",
++    "title": "What if I try cloth pads and don't like them?",
++    "hook": "What if I try cloth pads and don't like them?",
++    "slides": [],
++    "caption": "Then that's useful to know.\n\nMaybe the length wasn't right, or the fabric, or the absorbency. Try one or two before a full set, and keep a few disposables for days out while you decide.\n\nTell me what didn't work, and we can talk through what might. Not everyone ends up loving cloth, and that's okay.",
++    "hashtags": "#WonderPadsSG #ClothPadsSingapore #ReusablePads #NewToClothPads #HonestAnswers",
++    "notes": "Add your own exchange or return policy here if you have one. I haven't stated any policy.",
++    "confirmation": "",
++    "imageText": "Not sure you'll like them? / Start with one or two.",
++    "script": "Image text: Not sure you'll like them? / Start with one or two.",
++    "cta": "message",
++    "stylePair": "handmade",
++    "defaultSize": "portrait",
++    "footerLine": ""
++  },
++  {
++    "id": "wp-ask-11",
++    "ideaId": 9111,
++    "librarySection": "questions",
++    "priority": 99,
++    "format": "Carousel",
++    "title": "Can I make my own cloth pads?",
++    "hook": "Can I make my own cloth pads?",
++    "slides": [
++      {
++        "title": "Can I make my own cloth pads?",
++        "body": ""
++      },
++      {
++        "title": "Yes, you can.",
++        "body": "I did. I started with a needle, thread and my daughter's old cotton frocks."
++      },
++      {
++        "title": "Use soft, absorbent cotton.",
++        "body": "Old cotton clothing or flannel is a good place to begin. The layers do the absorbing."
++      },
++      {
++        "title": "Wash the fabric first.",
++        "body": "Wash it before you cut and sew, so it's clean and ready to use."
++      },
++      {
++        "title": "Test at home first.",
++        "body": "Try your first pad on a light day at home before you rely on it."
++      },
++      {
++        "title": "Expect a learning curve.",
++        "body": "Mine were far from perfect at first. I taught myself the sewing machine later, and about ten years on I'm still learning."
++      },
++      {
++        "title": "Would you rather skip the sewing?",
++        "body": "Message @ecoclothpad for a custom pad made for you."
++      }
++    ],
++    "caption": "Can I make my own cloth pads?\n\nYes. That's how I started: a needle, thread and my daughter's old cotton frocks. Use soft cotton, wash it first, test at home, and be patient.\n\nIf you'd rather skip the sewing, message me.",
++    "hashtags": "#WonderPadsSG #ClothPadsSingapore #ReusablePads #MakeYourOwn #HandmadeInSingapore #MakerStory",
++    "notes": "Story details are yours: needle and thread, your daughter's old cotton frocks, teaching yourself the machine, about ten years. The practical tips are general. Please make sure you're comfortable with them.",
++    "confirmation": "",
++    "imageText": "",
++    "script": "Slide 1: Can I make my own cloth pads?\nSlide 2: Yes, you can. — I did. I started with a needle, thread and my daughter's old cotton frocks.\nSlide 3: Use soft, absorbent cotton. — Old cotton clothing or flannel is a good place to begin. The layers do the absorbing.\nSlide 4: Wash the fabric first. — Wash it before you cut and sew, so it's clean and ready to use.\nSlide 5: Test at home first. — Try your first pad on a light day at home before you rely on it.\nSlide 6: Expect a learning curve. — Mine were far from perfect at first. I taught myself the sewing machine later, and about ten years on I'm still learning.\nSlide 7: Would you rather skip the sewing? — Message @ecoclothpad for a custom pad made for you.",
++    "cta": "message",
++    "stylePair": "handmade",
++    "defaultSize": "portrait",
++    "footerLine": ""
++  },
++  {
++    "id": "wp-ask-12",
++    "ideaId": 9112,
++    "librarySection": "questions",
++    "priority": 99,
++    "format": "Static post",
++    "title": "Do cloth pads shorten periods or ease cramps?",
++    "hook": "Do cloth pads shorten periods or ease cramps?",
++    "slides": [],
++    "caption": "People tell very different stories. Some say their periods feel lighter or more comfortable after switching, and others notice no change at all.\n\nI can't promise a shorter period or fewer cramps, and I'd be wary of anyone who does. What I can say is that many people find cotton soft and breathable.\n\nIf cramps or heavy bleeding worry you, it's worth talking to a doctor.",
++    "hashtags": "#WonderPadsSG #ClothPadsSingapore #ReusablePads #MythBusting #HonestAnswers",
++    "notes": "Keep this honest. Do not claim cloth pads change period length or cramps.",
++    "confirmation": "",
++    "imageText": "Do cloth pads shorten periods? / Honest answer: it varies.",
++    "script": "Image text: Do cloth pads shorten periods? / Honest answer: it varies.",
++    "cta": "share",
++    "stylePair": "clear",
++    "defaultSize": "portrait",
++    "footerLine": ""
+   }
+ ]
+\ No newline at end of file
+diff --git a/src/data/readyContent.ts b/src/data/readyContent.ts
+index de8b347..d47dd5f 100644
+--- a/src/data/readyContent.ts
++++ b/src/data/readyContent.ts
+@@ -11,6 +11,7 @@ export const READY_CONTENT_SECTIONS: Array<{ id: string; label: string }> = [
+   { id: 'start', label: 'Starting Cloth' },
+   { id: 'fit', label: 'Fit & Flow' },
+   { id: 'care', label: 'Washing & Care' },
++  { id: 'questions', label: 'Most Asked' },
+   { id: 'small', label: 'Small Switches' },
+   { id: 'orders', label: 'Custom Orders' },
+   { id: 'events', label: 'Pop-Ups & Events' },
+@@ -19,7 +20,7 @@ export const READY_CONTENT_SECTIONS: Array<{ id: string; label: string }> = [
+ ];
+ 
+ export const SG_CALENDAR_PARTS: Array<{ id: string; label: string }> = [
+-  { id: 'all', label: 'All (66)' },
++  { id: 'all', label: `All (${SG_CALENDAR_POSTS.length})` },
+   { id: 'Month 2: Singapore-Flavoured Calendar', label: 'SG 30-Day Calendar' },
+   { id: 'Month 1', label: 'Month 1 Foundation' },
+   { id: 'Bonus: Customer-Story Inspired Posts', label: 'Customer Stories' }
+diff --git a/src/data/sgCalendarPack.json b/src/data/sgCalendarPack.json
+index 948f1d6..1b578a7 100644
+--- a/src/data/sgCalendarPack.json
++++ b/src/data/sgCalendarPack.json
+@@ -832,38 +832,6 @@
+     "hashtags": "#wonderpadssg #clothpadcaresg #familylaundry sg #periodcaresg",
+     "hook": ""
+   },
+-  {
+-    "id": "wpr_day_17_m2",
+-    "kind": "Day",
+-    "num": 17,
+-    "title": "How long does a cloth pad need to last to be worth it environmentally?",
+-    "part": "Month 2: Singapore-Flavoured Calendar",
+-    "week": "Week 3 — Myths, Comparisons & Honesty",
+-    "audience": "Eco-conscious",
+-    "format": "Infographic",
+-    "caption": "Making anything reusable has a production cost — energy, water, materials. That's true and worth acknowledging.\n\nBut cloth pads tend to break even on environmental impact fairly quickly when compared to the ongoing waste of disposables — and the longer you use one, the better that trade-off gets.\n\nThe honest caveat: how you wash matters too. Cold rinses, full loads, and air-drying (skip the dryer, our weather's warm enough!) keep the footprint even smaller.",
+-    "slides": [],
+-    "visualBrief": "Clean data-style graphic, simple line showing break-even point, muted earthy palette.",
+-    "cta": "Save this for the next time someone asks if reusables are 'actually' better.",
+-    "hashtags": "#wonderpadssg #sustainablesg #ecoclothpadssg #periodimpact sg",
+-    "hook": ""
+-  },
+-  {
+-    "id": "wpr_day_18_m2",
+-    "kind": "Day",
+-    "num": 18,
+-    "title": "How do I talk to my teen about cloth pads without it feeling like A Big Talk?",
+-    "part": "Month 2: Singapore-Flavoured Calendar",
+-    "week": "Week 3 — Myths, Comparisons & Honesty",
+-    "audience": "Parents / teens",
+-    "format": "Q&A post",
+-    "caption": "A parent in our community asked this, and it's such a relatable worry.\n\nHere's what tends to work:\n\n→ Show, don't lecture. Let her hold one and ask her own questions.\n→ Frame it as an option, not a directive. \"This exists, if you ever want to try it.\"\n→ Let her read about it herself first — sometimes that's less awkward than a face-to-face chat.\n→ Start with home use only, zero pressure for school right away.\n→ Keep disposables around too. Backup = less anxiety for everyone.\n\nThe goal isn't to convert her on day one. It's just to open the door. 💜",
+-    "slides": [],
+-    "visualBrief": "Warm illustrated style, parent and teen reading together, soft natural light, non-clinical feel.",
+-    "cta": "Share this with a parent who might appreciate the script.",
+-    "hashtags": "#wonderpadssg #parentingteenssg #firstperiodsg #periodtalksg",
+-    "hook": ""
+-  },
+   {
+     "id": "wpr_day_19_m2",
+     "kind": "Day",
+@@ -887,22 +855,6 @@
+     "hashtags": "#wonderpadssg #workdaysg #periodatworksg #clothpadssg",
+     "hook": ""
+   },
+-  {
+-    "id": "wpr_day_20_m2",
+-    "kind": "Day",
+-    "num": 20,
+-    "title": "What's YOUR biggest worry about trying cloth pads in our climate?",
+-    "part": "Month 2: Singapore-Flavoured Calendar",
+-    "week": "Week 3 — Myths, Comparisons & Honesty",
+-    "audience": "Beginner-friendly",
+-    "format": "Engagement post",
+-    "caption": "Before trying something new, the worry usually isn't about the thing itself — it's the what-ifs.\n\nWhat if it doesn't dry in time?\nWhat if it feels too hot to wear?\nWhat if I just can't make the routine work with my schedule?\n\nWe've heard all of these from people right here in Singapore. And we've got honest answers for all of them.\n\nDrop your biggest hesitation below. We'll reply to every single one — no sales pitch, just real answers. 👇",
+-    "slides": [],
+-    "visualBrief": "Bold simple text post, question in large type, warm background, minimal design.",
+-    "cta": "Nothing is too small or silly. Ask away.",
+-    "hashtags": "#wonderpadssg #askus sg #periodtalksg #clothpadssg",
+-    "hook": ""
+-  },
+   {
+     "id": "wpr_day_21_m2",
+     "kind": "Day",
+@@ -967,38 +919,6 @@
+     "hashtags": "#postpartumsg #confinementsg #wonderpadssg #newmumsg",
+     "hook": ""
+   },
+-  {
+-    "id": "wpr_day_25_m2",
+-    "kind": "Day",
+-    "num": 25,
+-    "title": "Cloth pads aren't for everyone. Here's what we've learned from people who went back to disposables.",
+-    "part": "Month 2: Singapore-Flavoured Calendar",
+-    "week": "Week 4 — Going Deeper",
+-    "audience": "Skeptics / curious",
+-    "format": "Honest post",
+-    "caption": "We're going to say something unusual for a brand post: cloth pads are not for everyone, even here.\n\nSome people try them and love them. Some try them and decide disposables work better for their season of life. Both are okay.\n\nWhat we've heard from people who went back:\n→ Didn't have the right absorbency for their flow yet\n→ Washing felt like one task too many in a busy period of life\n→ Needed more guidance figuring out fit early on\n\nIf you've tried cloth pads and it didn't click, we'd genuinely like to know why. It helps us, and it might help someone else in the same boat. DM us. 💬",
+-    "slides": [],
+-    "visualBrief": "Simple text-heavy post, conversational tone, no bright promotional colours.",
+-    "cta": "Tell us your experience, good or not-so-good. We read every comment.",
+-    "hashtags": "#wonderpadssg #honestperiodtalksg #clothpadssg #periodchoicessg",
+-    "hook": ""
+-  },
+-  {
+-    "id": "wpr_day_26_m2",
+-    "kind": "Day",
+-    "num": 26,
+-    "title": "What happens to a worn-out cloth pad in Singapore? Here's how to dispose of it responsibly",
+-    "part": "Month 2: Singapore-Flavoured Calendar",
+-    "week": "Week 4 — Going Deeper",
+-    "audience": "Eco-conscious",
+-    "format": "Educational post",
+-    "caption": "One thing we don't talk about enough — what to do once a cloth pad is finally worn out.\n\n🚫 Most can't be recycled as a whole product — mixed materials make that tricky\n✅ Some natural fibre sections may be compostable depending on what you have access to\n✅ For general disposal, regular household waste channels here are the practical option\n✅ If parts are still good (like snaps), consider repurposing before tossing\n\nGood news: a well-cared-for cloth pad should last years before you ever reach this question. 🌿",
+-    "slides": [],
+-    "visualBrief": "Clean infographic, simple flow chart, earthy palette, SG-relevant waste icons.",
+-    "cta": "Save this for when you eventually need it — hopefully not for a while.",
+-    "hashtags": "#wonderpadssg #zerowastesg #sustainablesg #clothpaddisposalsg",
+-    "hook": ""
+-  },
+   {
+     "id": "wpr_day_27_m2",
+     "kind": "Day",
+@@ -1015,38 +935,6 @@
+     "hashtags": "#wonderpadssg #periodonthego sg #clothpadssg #sglifestyle",
+     "hook": ""
+   },
+-  {
+-    "id": "wpr_day_28_m2",
+-    "kind": "Day",
+-    "num": 28,
+-    "title": "What to look for before buying ANY cloth pad brand in Singapore (not just ours)",
+-    "part": "Month 2: Singapore-Flavoured Calendar",
+-    "week": "Week 4 — Going Deeper",
+-    "audience": "Beginner-friendly",
+-    "format": "Product highlight",
+-    "caption": "We'd rather you buy the RIGHT pad than just buy from us. Here's what actually matters, from any maker:\n\n✅ Even, tight stitching — no loose threads at the edges\n✅ Snaps that click firmly, not flimsy\n✅ Clear care instructions included\n✅ Layers described clearly (what's the top? what's inside?)\n✅ Reviews mentioning durability after multiple washes, not just first impressions\n\nA low price isn't always bad. But very cheap + vague description usually means it won't last. Choose a maker who tells you exactly what's inside. 🌿",
+-    "slides": [],
+-    "visualBrief": "Close-up product photography, labelled quality features, clean and informative.",
+-    "cta": "Any brands (ours or others) you've loved or been disappointed by? Share honestly below.",
+-    "hashtags": "#wonderpadssg #buyingguidesg #clothpadqualitysg #periodproductssg",
+-    "hook": ""
+-  },
+-  {
+-    "id": "wpr_day_29_m2",
+-    "kind": "Day",
+-    "num": 29,
+-    "title": "What does your period routine say about what you value?",
+-    "part": "Month 2: Singapore-Flavoured Calendar",
+-    "week": "Week 4 — Going Deeper",
+-    "audience": "Eco-conscious",
+-    "format": "Reflection post",
+-    "caption": "We spend money every month on period products. Most of us never stop to think about it.\n\nBut those small, repeated choices — over a lifetime — add up to a lot of waste, a lot of cost, and a lot of contact with materials your body never really asked for.\n\nSwitching to reusables isn't just a lifestyle choice. For a lot of women, it's a quiet, private act of taking back a little control over one of the most ordinary parts of life.\n\nYou don't have to make it a big deal. But if it feels meaningful to you — it is. 💜",
+-    "slides": [],
+-    "visualBrief": "Soft editorial image, calm and reflective, minimal text, natural light and linen textures.",
+-    "cta": "Drop a 💜 if your period routine feels like something you chose, not just something that happened.",
+-    "hashtags": "#wonderpadssg #periodvaluessg #consciouslivingsg #reusableperiodsg\n\nWrap-Up",
+-    "hook": ""
+-  },
+   {
+     "id": "wpr_day_30_m2",
+     "kind": "Day",
+diff --git a/src/services/repurposeAi.ts b/src/services/repurposeAi.ts
+index 5b72509..ebba205 100644
+--- a/src/services/repurposeAi.ts
++++ b/src/services/repurposeAi.ts
+@@ -168,6 +168,95 @@ export async function aiGenerateSingle(params: {
+   );
+ }
+ 
++export interface ToneRewriteRequest {
++  input: string;
++  tones: string[];
++  product?: BrandProduct | null;
++  provider?: 'built-in' | 'gemini';
++  variantIndex?: number;
++}
++
++/**
++ * Rewrites the SAME content once per selected tone. No platform needed.
++ * Returns a map of tone label -> rewritten text.
++ */
++export async function aiRewriteInTones(params: ToneRewriteRequest): Promise<Record<string, string>> {
++  const { input, tones, product, provider = 'gemini', variantIndex = 0 } = params;
++  if (!input.trim() || tones.length === 0) return {};
++
++  if (provider === 'gemini') {
++    const response = await fetch('/api/gemini/repurpose-tones', {
++      method: 'POST',
++      headers: { 'Content-Type': 'application/json' },
++      body: JSON.stringify({ input, tones, product: product ?? null, variantIndex })
++    });
++
++    const data = await response.json().catch(() => ({}));
++    if (!response.ok) {
++      throw new Error(
++        typeof data?.error === 'string' && data.error
++          ? data.error
++          : 'Gemini AI could not rewrite this right now.'
++      );
++    }
++
++    const results = (data?.results && typeof data.results === 'object'
++      ? data.results
++      : {}) as Record<string, string>;
++
++    if (Object.keys(results).length === 0) {
++      throw new Error('Gemini AI returned empty results. Please try again.');
++    }
++
++    const completed: Record<string, string> = {};
++    for (const t of tones) {
++      completed[t] =
++        typeof results[t] === 'string' && results[t].trim()
++          ? results[t].trim()
++          : rewriteBuiltIn(input, t, product);
++    }
++    return completed;
++  }
++
++  const outputs: Record<string, string> = {};
++  for (const t of tones) outputs[t] = rewriteBuiltIn(input, t, product);
++  return outputs;
++}
++
++/**
++ * Rewrites the same content in one tone only (used by the per-card regenerate button).
++ */
++export async function aiRewriteSingleTone(params: {
++  input: string;
++  tone: string;
++  product?: BrandProduct | null;
++  provider?: 'built-in' | 'gemini';
++  variantIndex?: number;
++}): Promise<string> {
++  const { input, tone, product, provider = 'gemini', variantIndex = 0 } = params;
++  const result = await aiRewriteInTones({
++    input,
++    tones: [tone],
++    product,
++    provider,
++    variantIndex
++  });
++  return result[tone] || rewriteBuiltIn(input, tone, product);
++}
++
++/**
++ * Simple offline fallback: wraps the original text with a tone-specific opener and closer.
++ */
++function rewriteBuiltIn(input: string, tone: string, product?: BrandProduct | null): string {
++  const clean = input.trim();
++  const theme = detectTheme(clean);
++  const { lead } = extractSentencesAndPoints(clean);
++  const prodDetail = product ? `${product.name} (${product.absorbency})` : 'custom-fit handmade cloth pads';
++  const tp = buildToneProfile(tone, lead, prodDetail, theme);
++  const rest = clean.startsWith(lead) ? clean.slice(lead.length).trim() : clean;
++  return [tp.hookPrefix, rest, tp.outroQuestion].filter(Boolean).join('\n\n');
++}
++
+ type TopicTheme = 'maker' | 'sizing' | 'care' | 'comfort' | 'eco' | 'general';
+ 
+ function detectTheme(text: string): TopicTheme {
