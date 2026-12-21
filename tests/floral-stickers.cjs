@@ -37,4 +37,27 @@ for(const item of [...originals,...edited,...wordless]){
 }
 const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
 assert(html.indexOf("'floral-stickers.js'")<html.indexOf("'editor-panels.jsx'"));
+assert(html.indexOf("'floral-stickers.js'")<html.indexOf("'illustration-search.js'"));
+assert(html.indexOf("'illustration-search.js'")<html.indexOf("'editor-panels.jsx'"));
+vm.runInContext(fs.readFileSync(path.join(root,'illustration-search.js'),'utf8'),ctx);
+const search=ctx.searchIllustrations;
+const hidden=items.filter(item=>item.hiddenFromGallery);
+assert.equal(hidden.length,36);
+assert(hidden.every(item=>/^watercolor-/.test(item.id)));
+assert.equal(search('').length,items.length-hidden.length);
+assert.equal(search('watercolor wash').length,65,'Style search should find both new Watercolour Wash packs');
+assert(search('wash').every(item=>/wash/i.test(item.label.replace(/ · Watercolour Wash$/,''))));
+const washer='wp-watercolour-wash-gentle-wash-basin-and-machine';
+assert(search('laundry').some(item=>item.id===washer));
+assert(search('washing machine').some(item=>item.id===washer));
+assert(!search('washing machine').some(item=>/sewing|^Gentle Wash Basin ·/.test(item.label)));
+assert.equal(search('swipe arrow')[0].id,'wp-watercolour-wash-botanical-swipe-arrow');
+assert(search('swipe arrow').some(item=>item.id==='wp-watercolour-wash-hand-swiping-arrow'));
+assert(search('Q&A').some(item=>item.id==='wp-watercolour-wash-faq-size-guide-booklet'));
+assert.equal(search('floral corner','nature','corners').length,2);
+assert.equal(search('','nature','dividers').length,4);
+assert(search('','fit','absorbency').some(item=>item.id==='wp-standalone-absorbency-layered-pad'));
+assert(!search('','fit','shapes').some(item=>item.id==='plush-tag-shapes-ready-stock'));
+assert(!search('save','social').some(item=>item.id==='watercolor-save'));
+assert(search('save','social').some(item=>item.id==='wp-watercolour-wash-save-this'));
 console.log(`PASS: ${items.length} unique bundled illustrations, image metadata, WebP assets and script loading order.`);
