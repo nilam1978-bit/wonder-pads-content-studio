@@ -27,7 +27,10 @@ assert.equal(new Set(wordless.map(item=>item.src)).size,20);
 for (const [category,count] of Object.entries({care:9,fit:2,design:2,orders:4,makers:3})) {
   assert.equal(wordless.filter(item=>item.category===category).length,count,category);
 }
-for(const item of [...originals,...edited,...wordless]){
+const reviewed=items.filter(item=>item.id.startsWith('wp-reviewed-'));
+assert.equal(reviewed.length,34);
+assert.equal(new Set(reviewed.map(item=>item.src)).size,34);
+for(const item of [...originals,...edited,...wordless,...reviewed]){
   assert(!item.crop&&!item.opaque,item.id);
   const b=fs.readFileSync(path.join(root,item.src));
   assert.equal(b.toString('ascii',12,16),'VP8X',item.id);
@@ -64,4 +67,7 @@ assert(search('save','engagement').some(item=>item.id==='wp-watercolour-wash-sav
 assert(search('','storefronts').some(item=>item.id==='pink-corner-boutique'));
 assert(search('','sewing').some(item=>item.id==='wp-wordless-sewing-in-progress'));
 assert(search('','fabrics').some(item=>item.id==='wp-standalone-backers-fleece-swatches'));
+assert(search('storybook','storefronts').some(item=>item.id==='wp-reviewed-storybook-market-van'));
+assert(search('like heart','engagement').some(item=>item.id==='wp-reviewed-like-heart'));
+assert(search('school backpack','storage').some(item=>item.id==='wp-reviewed-pink-school-backpack-period-kit'));
 console.log(`PASS: ${items.length} unique bundled illustrations, image metadata, WebP assets and script loading order.`);
