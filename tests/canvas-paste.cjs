@@ -53,15 +53,26 @@ async function runCanvasPasteControllerChecks(make,assert){
     useEffect:(effect,deps)=>{const i=index++,old=hooks[i];if(!old||deps.some((value,n)=>value!==old.deps[n])){old?.cleanup?.();hooks[i]={deps};effects.push(()=>{hooks[i].cleanup=effect();});}}};
   const Reader=class{readAsDataURL(file){this.result=file.data;if(file.delay)pendingReaders.push(()=>this.onload());else Promise.resolve().then(()=>this.onload());}};
   const Img=class{set src(value){this.naturalWidth=1200;this.naturalHeight=600;Promise.resolve().then(()=>this.onload());}};
-  const api=make({React,window,document:doc,navigator,FileReader:Reader,Image:Img,useStore:()=>({state:current,dispatch:action=>{current=api.reducer(current,action);render();}})});
+  const timers=new Map();let timerId=0;
+  const api=make({React,window,document:doc,navigator,FileReader:Reader,Image:Img,
+    setTimeout:(callback,delay)=>{const id=++timerId;timers.set(id,{callback,delay});return id;},
+    clearTimeout:id=>timers.delete(id),
+    useStore:()=>({state:current,dispatch:action=>{current=api.reducer(current,action);render();}})});
   function render(){index=0;tree=api.CanvasPasteProvider({enabled,children:null});while(effects.length)effects.shift()();return tree;}
   const flush=async()=>{for(let i=0;i<12;i++)await Promise.resolve();render();};
   const event=payload=>({target:{closest:()=>null},clipboardData:{items:payload.files?.map(file=>({kind:'file',type:file.type,getAsFile:()=>file}))||[],getData:type=>type==='text/plain'?(payload.text||''):payload.internal||''},preventDefault(){this.prevented=true;}});
   render();assert(listeners.paste);assert(listeners.copy);
   const form={...event({text:'Typed words'}),target:{closest:()=>({})}};listeners.paste(form);await flush();assert(!form.prevented);assert.equal(current.projects[0].canvases[0].elements.length,0);
   const native=event({text:'A pasted quote'});listeners.paste(native);await flush();assert(native.prevented);assert.equal(current.projects[0].canvases[0].elements[0].text,'A pasted quote');assert.equal(current.past.length,1);
+  const notice=()=>tree.children.find(item=>item?.props?.role==='status');
+  assert.equal(notice().children[0],'Pasted onto this slide.');
+  const [firstTimer]=timers.values();assert.equal(firstTimer.delay,3000);
   const copied={...event({}),clipboardData:{setData(type,value){this[type]=value;}}};listeners.copy(copied);assert(copied.prevented);assert(copied.clipboardData['application/x-wpr-elements']);
   await tree.props.value.paste();await flush();assert.equal(current.projects[0].canvases[0].elements.at(-1).text,'Words from outside the studio','An earlier internal copy must not hijack external text');
+  assert.equal(timers.size,1);
+  const [secondTimer]=timers.values();assert.notEqual(secondTimer,firstTimer);assert.equal(secondTimer.delay,3000);
+  firstTimer.callback();render();assert.equal(notice().children[0],'Pasted onto this slide.');
+  secondTimer.callback();render();assert.equal(notice(),undefined);assert.equal(timers.size,0);
   navigator.clipboard.readText=async()=>{throw Error('Permission denied');};
   await tree.props.value.paste();render();assert(hooks[4],'Blocked clipboard reading opens the explicit paste fallback');
   const before=current.projects[0].canvases[0].elements.length;
