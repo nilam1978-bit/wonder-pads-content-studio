@@ -1,5 +1,13 @@
 // Supplied Wonder Pads artwork. Optimised web copies retain source dimensions and transparency.
 const FLORAL_STICKERS = [
+  // Recovered artwork supplied as JPEGs, prepared as transparent stickers.
+  {"id":"wp-recovered-period-wash-schedule-calendar","label":"Period and Cloth Pad Wash Schedule Calendar","category":"care","src":"assets/stickers/wp-recovered-period-wash-schedule-calendar.webp","width":1305,"height":1206},
+  {"id":"wp-recovered-pad-size-lineup-sage-floral","label":"Pad Size Lineup with Sage Floral and Measuring Tape","category":"fit","src":"assets/stickers/wp-recovered-pad-size-lineup-sage-floral.webp","width":1536,"height":1024},
+  {"id":"wp-recovered-design-your-pad-phone-and-floral-pad","label":"Design Your Pad Phone Preview and Floral Pad","category":"design","src":"assets/stickers/wp-recovered-design-your-pad-phone-and-floral-pad.webp","width":1121,"height":1403},
+  {"id":"wp-recovered-website-phone-four-pad-grid","label":"Wonder Pads Website on Phone with Four-Pad Grid","category":"design","src":"assets/stickers/wp-recovered-website-phone-four-pad-grid.webp","width":1121,"height":1403},
+  {"id":"wp-recovered-follow-like-share-phone","label":"Follow, Like and Share Phone · Watercolour","category":"social","src":"assets/stickers/wp-recovered-follow-like-share-phone.webp","width":1254,"height":1254},
+  {"id":"wp-recovered-washing-machine-seated-laundry","label":"Washing Machine with Seated Woman · Watercolour","category":"care","src":"assets/stickers/wp-recovered-washing-machine-seated-laundry.webp","width":1254,"height":1254},
+  {"id":"wp-recovered-washing-machine-pink-dress-laundry","label":"Washing Machine with Woman in Pink Dress · Watercolour","category":"care","src":"assets/stickers/wp-recovered-washing-machine-pink-dress-laundry.webp","width":1254,"height":1254},
   // Wordless care, fit and ordering illustrations. One finished version per concept.
   {"id":"wp-wordless-time-to-change-reminder","label":"Time-to-change reminder","category":"care","src":"assets/stickers/wp-wordless-time-to-change-reminder.webp","width":1254,"height":1254},
   {"id":"wp-wordless-folded-pads-in-drawer","label":"Folded pads in a drawer","category":"care","src":"assets/stickers/wp-wordless-folded-pads-in-drawer.webp","width":1254,"height":1254},
