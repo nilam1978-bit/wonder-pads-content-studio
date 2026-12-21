@@ -112,9 +112,14 @@ function CanvasPasteFallback({request,onClose,onInsert}){
 function CanvasPasteProvider({enabled,children}){
   const {state,dispatch}=useStore(),latest=React.useRef(state),sequence=React.useRef(0);
   latest.current=state;
-  const [busy,setBusy]=React.useState(false),[notice,setNotice]=React.useState(''),[fallback,setFallback]=React.useState(null);
+  const [busy,setBusy]=React.useState(false),[notice,setNotice]=React.useState(null),[fallback,setFallback]=React.useState(null);
   const projectId=state.activeProjectId,canvasId=activeCanvas(state)?.id;
-  React.useEffect(()=>{sequence.current++;setBusy(false);setFallback(null);setNotice('');return()=>{sequence.current++;};},[enabled,projectId,canvasId]);
+  React.useEffect(()=>{sequence.current++;setBusy(false);setFallback(null);setNotice(null);return()=>{sequence.current++;};},[enabled,projectId,canvasId]);
+  React.useEffect(()=>{
+    if(!notice?.dismissAfter)return;
+    const timer=setTimeout(()=>setNotice(current=>current===notice?null:current),notice.dismissAfter);
+    return()=>clearTimeout(timer);
+  },[notice]);
   const internalElements=payload=>{
     try{
       if(payload.internal&&payload.internal===JSON.stringify(window.__petalClipboard))return window.__petalClipboard;
@@ -123,7 +128,7 @@ function CanvasPasteProvider({enabled,children}){
     return null;
   };
   const insert=async(payload,request)=>{
-    const token=++sequence.current;setBusy(true);setNotice('');setFallback(null);
+    const token=++sequence.current;setBusy(true);setNotice(null);setFallback(null);
     try{
       if(!enabled||!request?.destination)return;
       if(request.textTarget&&!payload.files?.length){
@@ -136,10 +141,13 @@ function CanvasPasteProvider({enabled,children}){
       const prepared=Array.isArray(internal)&&internal.length?{elements:internal.map(el=>({...el,id:uid(),x:el.x+20,y:el.y+20})),uploads:[]}:
         await prepareCanvasPaste(payload,canvas,snapshot.brand);
       if(token!==sequence.current)return;
-      if(!prepared.elements.length){setNotice('Copy some text, a photo or a sticker image, then try Paste.');return;}
+      if(!prepared.elements.length){setNotice({message:'Copy some text, a photo or a sticker image, then try Paste.'});return;}
       dispatch({type:'paste-canvas-elements',...request.destination,...prepared});
-      setNotice(prepared.elements.length===1?'Pasted onto this slide.':prepared.elements.length+' items pasted onto this slide.');
-    }catch(error){if(token===sequence.current)setNotice(error.message||'Could not paste this item.');}
+      setNotice({
+        message:prepared.elements.length===1?'Pasted onto this slide.':prepared.elements.length+' items pasted onto this slide.',
+        dismissAfter:3000,
+      });
+    }catch(error){if(token===sequence.current)setNotice({message:error.message||'Could not paste this item.'});}
     finally{if(token===sequence.current)setBusy(false);}
   };
   const copy=()=>{
@@ -156,7 +164,7 @@ function CanvasPasteProvider({enabled,children}){
   const paste=async()=>{
     if(!enabled)return;
     const request={destination:canvasPasteDestination(latest.current),textTarget:captureCanvasTextTarget()},token=++sequence.current;
-    setNotice('');setBusy(true);
+    setNotice(null);setBusy(true);
     try{
       const payload=await readCanvasClipboard(navigator.clipboard);
       if(token===sequence.current)await insert(payload,request);
@@ -187,7 +195,7 @@ function CanvasPasteProvider({enabled,children}){
     return()=>{document.removeEventListener('paste',onPaste);document.removeEventListener('copy',onCopy);};
   },[enabled,projectId,canvasId]);
   return React.createElement(CanvasPasteContext.Provider,{value:{paste,copy,busy}},children,
-    notice&&React.createElement('div',{role:'status',className:'canvas-paste-notice'},notice,React.createElement('button',{type:'button','aria-label':'Dismiss paste message',onClick:()=>setNotice('')},'×')),
+    notice&&React.createElement('div',{role:'status',className:'canvas-paste-notice'},notice.message,React.createElement('button',{type:'button','aria-label':'Dismiss paste message',onClick:()=>setNotice(null)},'×')),
     fallback&&React.createElement(CanvasPasteFallback,{request:fallback,onClose:()=>setFallback(null),onInsert:insert}),
     React.createElement('style',null,'.canvas-paste-notice{position:fixed;z-index:3000;bottom:190px;left:50%;transform:translateX(-50%);max-width:calc(100% - 32px);box-sizing:border-box;padding:10px 14px;border:1px solid #decbd9;border-radius:12px;background:#fff9fc;color:#2a1f2a;font:13px/1.5 Montserrat,sans-serif;box-shadow:0 4px 16px #0002}.canvas-paste-notice button{margin-left:10px;min-width:32px;min-height:32px;background:transparent}'));
 }
