@@ -698,7 +698,6 @@ function IconLibraryGrid({onChoose,accent='none',selected}){
 function IconsPanel({ replacement = null, onReplaced } = {}) {
   const { state, dispatch } = useStore();
   const canvas = activeCanvas(state);
-  const [category, setCategory] = React.useState('all');
   const [topic, setTopic] = React.useState('');
   const [query, setQuery] = React.useState('');
   const [error, setError] = React.useState('');
@@ -706,9 +705,7 @@ function IconsPanel({ replacement = null, onReplaced } = {}) {
   const latest = React.useRef(null);
   latest.current = { canvas, replacement };
   React.useEffect(() => () => { latest.current = null; }, []);
-  const topics = ILLUSTRATION_COLLECTIONS.find(collection=>collection.id===category)?.topics;
-  const collectionCounts = React.useMemo(()=>new Map(ILLUSTRATION_COLLECTIONS.map(({id})=>[id,searchIllustrations('',id).length])),[]);
-  const matches = React.useMemo(()=>searchIllustrations(query,category,topic),[query,category,topic]);
+  const matches = React.useMemo(()=>searchIllustrations(query,topic),[query,topic]);
 
   async function loadArtwork(load) {
     if (!canvas || busy) return;
@@ -789,17 +786,10 @@ function IconsPanel({ replacement = null, onReplaced } = {}) {
     <div className="mobile-artwork-search">
     <input type="search" className="text-input" aria-label="Search illustrations" placeholder="Search pad, wash, flower"
       value={query} onChange={e=>setQuery(e.target.value)} style={{marginBottom:12,minHeight:44}}/>
-    <div className="illustration-collections" role="group" aria-label="Illustration collection">
-      {ILLUSTRATION_COLLECTIONS.map(({id,label})=><button key={id} type="button" aria-pressed={category===id} onClick={()=>{
-        if(id!==category){setCategory(id);setTopic('');}
-      }}>
-        {label} ({collectionCounts.get(id)})
-      </button>)}
+    <div className="illustration-collections" role="group" aria-label="Illustration topics">
+      <button type="button" aria-pressed={!topic} onClick={()=>setTopic('')}>All</button>
+      {ILLUSTRATION_TOPICS.map(({id,label})=><button key={id} type="button" aria-pressed={topic===id} onClick={()=>setTopic(id)}>{label}</button>)}
     </div>
-    {topics&&<div key={category} className="illustration-collections illustration-topics" role="group" aria-label="Illustration subcategories">
-      <button type="button" aria-pressed={!topic} onClick={()=>setTopic('')}>All topics</button>
-      {topics.map(({id,label})=><button key={id} type="button" aria-pressed={topic===id} onClick={()=>setTopic(id)}>{label}</button>)}
-    </div>}
 
     <label className="mobile-artwork-upload" style={{display:'grid',gap:5,marginBottom:12}}>Upload your artwork
       <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={upload} disabled={busy}/>
@@ -815,7 +805,7 @@ function IconsPanel({ replacement = null, onReplaced } = {}) {
         <span>{item.label}</span>
       </button>)}
     </div>
-    {!matches.length && <p>No illustrations found. Try another search or collection.</p>}
+    {!matches.length && <p>No illustrations found. Try another search or topic.</p>}
   </>;
 }
 

@@ -242,11 +242,8 @@
 
 .illustration-collections { display: flex; gap: 5px; overflow-x: auto; min-width: 0; padding: 2px 0 8px; scrollbar-width: none; }
 .illustration-collections::-webkit-scrollbar { display: none; }
-.illustration-collections button { flex: 0 0 auto; border: 1px solid #e8c5d8; border-radius: 9px; padding: 7px 9px; background: #fcf0f7; color: #78265f; font-size: 10px; white-space: nowrap; }
-.illustration-collections button[aria-pressed=true] { background: #bc72a3; color: white; }
-.illustration-topics { padding-bottom: 4px; }
-.illustration-topics button { min-height: 34px; background: #fffaf7; }
-.illustration-topics button[aria-pressed=true] { background: #78265f; }
+.illustration-collections button { flex: 0 0 auto; min-height: 34px; border: 1px solid #e8c5d8; border-radius: 9px; padding: 7px 9px; background: #fffaf7; color: #78265f; font-size: 10px; white-space: nowrap; }
+.illustration-collections button[aria-pressed=true] { background: #78265f; color: white; }
 .illustration-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; }
 .illustration-choice { padding: 6px; background: #fcf6f9; border: 1px solid #edc8dc; border-radius: 12px; min-width: 0; }
 .illustration-choice img,.illustration-choice svg { display: block; width: 100%; height: 60px; object-fit: contain; background: white; border-radius: 8px; }
