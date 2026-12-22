@@ -13,10 +13,13 @@ const ILLUSTRATION_TOPICS = [
   {id:'pad-features', label:'Pad features', match:/\b(breathable cotton|absorbent|leakproof|skin friendly|gentle on skin|no harsh chemicals|reusable arrows|reusable loop|soft (?:and )?comfortable|less waste|cost saving|overnight protection|overnight pad)\b|^reusable (?:ribbon|no text)$/, tags:'features benefits'},
   {id:'swipe', label:'Swipe & next', match:/\b(swipe|swiping|next badge|chevron)\b/, tags:'navigation swipe next arrow'},
   {id:'engagement', label:'Save & share', match:/\b(save this|save post|share|like share|like heart|follow|comment|lets talk|social actions|social cta|tap link|read caption)\b/, tags:'engagement social'},
+  {id:'reels', label:'Reels & video', match:/\b(reel|reels|video|music note|sound on|closed captions|replay)\b/, tags:'reels video'},
   {id:'tips', label:'Q&A & tips', match:/\b(qa|faq|myth|quick tip|tips|tap to reveal|steps 1 to 4)\b/, tags:'questions education carousel'},
+  {id:'quotes', label:'Quotes & sayings', match:/\b(quotation marks|quote graphic)\b/, tags:'quote quotes quotation saying'},
   {id:'reviews', label:'Reviews', match:/\b(customer love|customer review|customer reviews|testimonial|review stars)\b/, tags:'feedback rating testimonial'},
   {id:'platforms', label:'Social platforms', match:/\b(instagram|facebook|tiktok|whatsapp|youtube|pinterest|social platforms|social media)\b/, tags:'social channels'},
   {id:'promos', label:'Ready stock & promos', match:/\b(ready stock|ready made|ready to ship|new arrivals|new drop|special offer|limited batch|bundle and save|gift|starter set|shop now)\b/, tags:'promo promotion'},
+  {id:'dates', label:'Calendars & clocks', match:/\b(calendar|clock|time to change)\b/, tags:'dates timing schedule'},
   {id:'custom', label:'Custom orders', match:/\b(custom|customise|customize|made to order|design your pad|dm to order|order confirmation|order summary)\b/, tags:'personalise bespoke'},
   {id:'delivery', label:'Packing & delivery', match:/\b(packed|packaging|packing|parcel|postage|shipping|delivery|sent|happy mail|on (?:the|its) way|made with love box|pickup|collection)\b/, tags:'shipping dispatch packing'},
   {id:'thanks', label:'Thank you', match:/\b(thank you|thanks|gratitude)\b/, tags:'appreciation'},
@@ -44,9 +47,13 @@ function buildIllustrationIndex(items) {
     const topics = new Set();
     const aliases = [];
     for (const topic of ILLUSTRATION_TOPICS) {
-      if (topic.category && topic.category!==item.category) continue;
-      if (!topic.match.test(subject)) continue;
-      if (topic.id==='flowers' && /\b(divider|corner)\b/.test(subject)) continue;
+      if (item.topics) {
+        if (!item.topics.includes(topic.id)) continue;
+      } else {
+        if (topic.category && topic.category!==item.category) continue;
+        if (!topic.match.test(subject)) continue;
+        if (topic.id==='flowers' && /\b(divider|corner)\b/.test(subject)) continue;
+      }
       topics.add(topic.id);
       aliases.push(topic.tags);
     }
