@@ -7,7 +7,28 @@ for (const id of ['watercolor-like','watercolor-share','watercolor-comment','wat
   const item=items.find(entry=>entry.id===id);
   assert(item && item.category==='social' && !item.crop && !item.opaque, id);
 }
-for(const item of items){assert(item.width>0&&item.height>0);if(item.crop){const c=item.crop;assert(c.x>=0&&c.y>=0&&c.x+c.w<=item.sheetWidth&&c.y+c.h<=item.sheetHeight);assert.equal(item.width,c.w);assert.equal(item.height,c.h);}assert(/^assets\/stickers\/[a-z0-9-]+\.webp$/.test(item.src));const b=fs.readFileSync(path.join(root,item.src));assert.equal(b.toString('ascii',0,4),'RIFF');assert.equal(b.toString('ascii',8,12),'WEBP');}
+function stickerWebp(item){
+  assert(/^assets\/stickers\/[a-z0-9-]+\.(webp|svg)$/.test(item.src));
+  const file=fs.readFileSync(path.join(root,item.src));
+  if(item.src.endsWith('.webp')) return file;
+  const svg=file.toString('utf8');
+  assert(svg.includes(`viewBox="0 0 ${item.width} ${item.height}"`),item.id);
+  const embedded=svg.match(/xlink:href="data:image\/webp;base64,([A-Za-z0-9+/=]+)"/);
+  assert(embedded,item.id);
+  return Buffer.from(embedded[1],'base64');
+}
+for(const item of items){
+  assert(item.width>0&&item.height>0);
+  if(item.crop){
+    const c=item.crop;
+    assert(c.x>=0&&c.y>=0&&c.x+c.w<=item.sheetWidth&&c.y+c.h<=item.sheetHeight);
+    assert.equal(item.width,c.w);
+    assert.equal(item.height,c.h);
+  }
+  const bytes=stickerWebp(item);
+  assert.equal(bytes.toString('ascii',0,4),'RIFF');
+  assert.equal(bytes.toString('ascii',8,12),'WEBP');
+}
 
 const originals=items.filter(item=>item.id.startsWith('wp-original-'));
 assert.equal(originals.length,132,'All the reviewed standalone illustrations are registered.');
@@ -34,9 +55,12 @@ const newWatercolour=items.filter(item=>item.id.startsWith('wp-new-watercolour-'
 assert.equal(newWatercolour.length,46);
 assert.equal(new Set(newWatercolour.map(item=>item.src)).size,46);
 assert(newWatercolour.every(item=>!item.id.includes('3d-badge')));
-for(const item of [...originals,...edited,...wordless,...reviewed,...newWatercolour]){
+const socialPromoAndQuotes=items.filter(item=>/^wp-(social|promo|quote)-/.test(item.id));
+assert.equal(socialPromoAndQuotes.length,96);
+assert.equal(new Set(socialPromoAndQuotes.map(item=>item.src)).size,96);
+for(const item of [...originals,...edited,...wordless,...reviewed,...newWatercolour,...socialPromoAndQuotes]){
   assert(!item.crop&&!item.opaque,item.id);
-  const b=fs.readFileSync(path.join(root,item.src));
+  const b=stickerWebp(item);
   assert.equal(b.toString('ascii',12,16),'VP8X',item.id);
   assert(b[20]&0x10,`Expected alpha channel for ${item.id}`);
   assert.equal(1+b.readUIntLE(24,3),item.width,item.id);
@@ -78,4 +102,17 @@ assert(search('Pinterest','platforms').some(item=>item.id==='wp-new-watercolour-
 assert(search('soft comfortable','pad-features').some(item=>item.id==='wp-new-watercolour-soft-and-comfortable-ribbon'));
 assert(search('reusable no text','pad-features').some(item=>item.id==='wp-new-watercolour-reusable-no-text'));
 assert(search('truck','delivery').some(item=>item.id==='wp-new-watercolour-on-its-way-to-you-truck'));
+for(const item of socialPromoAndQuotes){
+  assert(item.topics.length>0,item.id);
+  for(const topic of item.topics){
+    assert(search('',topic).includes(item),`Expected ${item.id} in ${topic}`);
+  }
+}
+assert.equal(search('rosebud vine swipe arrow','swipe')[0].id,'wp-social-rosebud-vine-swipe-arrow');
+assert(search('flash sale','promos').some(item=>item.id==='wp-promo-flash-sale'));
+assert(search('captions','reels').some(item=>item.id==='wp-social-captions-cc-simple'));
+assert(search('may calendar','dates').some(item=>item.id==='wp-social-may-calendar'));
+assert(search('clock','dates').some(item=>item.id==='wp-social-clock-simple'));
+assert(search('quotation marks','quotes').some(item=>item.id==='wp-quote-opening-and-closing-quotation-marks'));
+assert(search('time to change','dates').some(item=>item.id==='wp-reviewed-time-to-change-reminder'));
 console.log(`PASS: ${items.length} unique bundled illustrations, image metadata, WebP assets and script loading order.`);
