@@ -128,7 +128,7 @@ function ContentLibrary() {
   };
   const saved=post&&state.projects.filter(p=>p.contentEntryId===post.id).sort((a,b)=>b.updatedAt-a.updatedAt)[0];
   const slides=post&&!isDraft&&post.format!=='Reel'?contentDraftFromPost(post).slides:[];
-  const featuredTopics=['all',WEBSITE_QA_SECTION,'brand','start','fit','care','small'];
+  const featuredTopics=['all','questions',WEBSITE_QA_SECTION,'brand','start','fit','care','small'];
   const topicIds=[...featuredTopics,...READY_CONTENT_SECTIONS.map(s=>s.id).filter(id=>!featuredTopics.includes(id))];
   if(showIdeas)return <div className="simple-shell">
     <SimpleStudioStyles/>

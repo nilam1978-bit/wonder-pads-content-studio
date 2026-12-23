@@ -211,6 +211,7 @@ function isWebsiteQaUpload(post) {
 
 const READY_CONTENT_SECTIONS=[
   {id:WEBSITE_QA_SECTION,name:'Q&A website'},
+  {id:'questions',name:'Most Asked'},
   {id:'quotes',name:'Ready-to-post quotes'},{id:'uploads',name:'My uploads'},{id:'priority',name:'New & priority'},{id:'all',name:'All content'},
   {id:'orders',name:'Custom orders & new homes'},{id:'posters',name:'Question posters'},{id:'events',name:'Events & pop-ups'},
   {id:'start',name:'Start here'},{id:'fit',name:'Find your fit'},
