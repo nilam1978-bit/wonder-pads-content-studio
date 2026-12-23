@@ -58,7 +58,10 @@ assert(newWatercolour.every(item=>!item.id.includes('3d-badge')));
 const socialPromoAndQuotes=items.filter(item=>/^wp-(social|promo|quote)-/.test(item.id));
 assert.equal(socialPromoAndQuotes.length,96);
 assert.equal(new Set(socialPromoAndQuotes.map(item=>item.src)).size,96);
-for(const item of [...originals,...edited,...wordless,...reviewed,...newWatercolour,...socialPromoAndQuotes]){
+const decorativeAndStudio=items.filter(item=>/^wp-(decorative|washi|scene)-/.test(item.id));
+assert.equal(decorativeAndStudio.length,43);
+assert.equal(new Set(decorativeAndStudio.map(item=>item.src)).size,43);
+for(const item of [...originals,...edited,...wordless,...reviewed,...newWatercolour,...socialPromoAndQuotes,...decorativeAndStudio]){
   assert(!item.crop&&!item.opaque,item.id);
   const b=stickerWebp(item);
   assert.equal(b.toString('ascii',12,16),'VP8X',item.id);
@@ -85,8 +88,17 @@ assert(!search('washing machine').some(item=>/sewing|^Gentle Wash Basin ·/.test
 assert.equal(search('swipe arrow')[0].id,'wp-watercolour-wash-botanical-swipe-arrow');
 assert(search('swipe arrow').some(item=>item.id==='wp-watercolour-wash-hand-swiping-arrow'));
 assert(search('Q&A').some(item=>item.id==='wp-watercolour-wash-faq-size-guide-booklet'));
-assert.equal(search('floral corner','corners').length,2);
-assert.equal(search('','dividers').length,4);
+assert.equal(search('floral corner','corners').length,3);
+assert.equal(search('','dividers').length,5);
+assert.equal(search('','decorative-accents').length,21);
+assert.equal(search('','washi-tapes').length,8);
+assert.equal(search('','studio-scenes').length,14);
+assert(search('gingham','washi-tapes').some(item=>item.id==='wp-washi-blush-pink-gingham-long'));
+assert(search('drying cloth pads','drying').some(item=>item.id==='wp-scene-clothesline-drying-cloth-pads'));
+for(const item of decorativeAndStudio){
+  assert(item.topics.length>0,item.id);
+  for(const topic of item.topics)assert(search('',topic).includes(item),`Expected ${item.id} in ${topic}`);
+}
 assert(search('','absorbency').some(item=>item.id==='wp-standalone-absorbency-layered-pad'));
 assert(search('','shapes').some(item=>item.id==='wp-standalone-sizes-pad-lineup'));
 assert(!search('','shapes').some(item=>item.id==='plush-tag-shapes-ready-stock'));
