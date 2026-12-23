@@ -1,5 +1,6 @@
 // One numbered catalogue feeds the Library and linked design/draft names.
 const WEBSITE_QA_REVISION = '2026-12-05-numbered';
+const WEBSITE_QA_REVISIONS = {8:'2026-12-23-rinse-first'};
 const WEBSITE_QA_SERIES = 'wonder-pads-pad-guide';
 const qaQuestionKey = value => String(value || '').replace(/^Q(?:\s*&\s*A)?\s*0*\d+\s*[:.\-–—]\s*/i,'')
   .replace(/[–—]/g,'-').replace(/[‘’]/g,"'").replace(/\s+/g,' ').trim().toLowerCase();
@@ -11,7 +12,7 @@ const WEBSITE_QA_POSTS = (window.WONDER_WEBSITE_QA_SOURCE || []).map(raw => {
   const number=Number(raw.title.match(/^Q&A\s+(\d+):/i)?.[1]);
   const slides=raw.slides.map(slide=>({title:slide.heading,body:slide.body}));
   const post={id:'wp-website-qa-'+String(number).padStart(2,'0'),packId:'wp-weeks-1-8',
-    qaSeries:WEBSITE_QA_SERIES,qaNumber:number,qaRevision:WEBSITE_QA_REVISION,
+    qaSeries:WEBSITE_QA_SERIES,qaNumber:number,qaRevision:WEBSITE_QA_REVISIONS[number]||WEBSITE_QA_REVISION,
     title:raw.title,format:'Carousel',layout:'uploaded-carousel',librarySection:'qa-website',
     priority:1000+number,defaultSize:'portrait',stylePair:'clear',includeFullText:false,exactSlides:true,
     hook:slides[0].title,imageText:slides[0].title,slides,caption:raw.caption,hashtags:raw.hashtags,
@@ -59,10 +60,11 @@ function syncWebsiteQaLibrary(state){
   const calendar=(state.calendar||[]).map(entry=>{
     const number=websiteQaNumber(entry);if(!number)return entry;
     present.add(number);entryNumbers.set(entry.id,number);
-    if(entry.qaRevision===WEBSITE_QA_REVISION&&entry.qaNumber===number&&entry.librarySection==='qa-website')return entry;
-    const source=QA_BY_NUMBER.get(number),original=websiteQaOriginal(entry),patch={
+    const source=QA_BY_NUMBER.get(number);
+    if(entry.qaRevision===source.qaRevision&&entry.qaNumber===number&&entry.librarySection==='qa-website')return entry;
+    const original=websiteQaOriginal(entry),patch={
       title:websiteQaTitle(entry.title,number),qaSeries:WEBSITE_QA_SERIES,qaNumber:number,
-      qaRevision:WEBSITE_QA_REVISION,librarySection:'qa-website',uploadKey:source.uploadKey,
+      qaRevision:source.qaRevision,librarySection:'qa-website',uploadKey:source.uploadKey,
       qaSourceSnapshot:source.qaSourceSnapshot,
     };
     // Refresh only unchanged import source fields. Keep personalised words and posted history.
