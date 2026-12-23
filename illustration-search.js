@@ -30,6 +30,9 @@ const ILLUSTRATION_TOPICS = [
   {id:'flowers', label:'Flowers & leaves', match:/\b(bamboo|flowers?|leafy|leaves|feather|cotton|botanical|seedling)\b/, category:'nature', tags:'botanical nature'},
   {id:'dividers', label:'Dividers', match:/\bdivider\b/, tags:'separator ornamental line'},
   {id:'corners', label:'Corners', match:/\bcorner\b/, tags:'page border decoration'},
+  {id:'decorative-accents', label:'Decorative accents', tags:'decoration accent'},
+  {id:'washi-tapes', label:'Washi tapes', tags:'washi masking tape'},
+  {id:'studio-scenes', label:'Studio scenes', tags:'studio scene'},
 ];
 
 function normalizeIllustrationSearch(value) {
@@ -51,7 +54,7 @@ function buildIllustrationIndex(items) {
         if (!item.topics.includes(topic.id)) continue;
       } else {
         if (topic.category && topic.category!==item.category) continue;
-        if (!topic.match.test(subject)) continue;
+        if (!topic.match?.test(subject)) continue;
         if (topic.id==='flowers' && /\b(divider|corner)\b/.test(subject)) continue;
       }
       topics.add(topic.id);
