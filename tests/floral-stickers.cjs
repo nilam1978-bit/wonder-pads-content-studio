@@ -64,7 +64,10 @@ assert.equal(new Set(decorativeAndStudio.map(item=>item.src)).size,43);
 const archesVignettesAndSets=items.filter(item=>/^wp-(arch|vignette|studio-set)-/.test(item.id));
 assert.equal(archesVignettesAndSets.length,30);
 assert.equal(new Set(archesVignettesAndSets.map(item=>item.src)).size,30);
-for(const item of [...originals,...edited,...wordless,...reviewed,...newWatercolour,...socialPromoAndQuotes,...decorativeAndStudio,...archesVignettesAndSets]){
+const brandBadges=items.filter(item=>item.id.startsWith('wp-brand-badge-'));
+assert.equal(brandBadges.length,10);
+assert.equal(new Set(brandBadges.map(item=>item.src)).size,10);
+for(const item of [...originals,...edited,...wordless,...reviewed,...newWatercolour,...socialPromoAndQuotes,...decorativeAndStudio,...archesVignettesAndSets,...brandBadges]){
   assert(!item.crop&&!item.opaque,item.id);
   const b=stickerWebp(item);
   assert.equal(b.toString('ascii',12,16),'VP8X',item.id);
@@ -98,6 +101,9 @@ assert.equal(search('','washi-tapes').length,8);
 assert.equal(search('','studio-scenes').length,23);
 assert.equal(search('','watercolour-arches').length,14);
 assert.equal(search('','vignettes').length,7);
+assert.equal(search('','brand-badges').length,10);
+assert.equal(search('@ecoclothpad','brand-badges').length,5);
+assert.equal(search('wonder-pads.com','brand-badges').length,5);
 assert(search('story','vignettes').some(item=>item.id==='wp-vignette-multi-pastel-9x16-story'));
 assert(search('hanging pads','studio-scenes').some(item=>item.id==='wp-studio-set-shelf-of-stacked-and-hanging-pads'));
 assert(search('gingham','washi-tapes').some(item=>item.id==='wp-washi-blush-pink-gingham-long'));

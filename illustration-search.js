@@ -13,6 +13,7 @@ const ILLUSTRATION_TOPICS = [
   {id:'pad-features', label:'Pad features', match:/\b(breathable cotton|absorbent|leakproof|skin friendly|gentle on skin|no harsh chemicals|reusable arrows|reusable loop|soft (?:and )?comfortable|less waste|cost saving|overnight protection|overnight pad)\b|^reusable (?:ribbon|no text)$/, tags:'features benefits'},
   {id:'swipe', label:'Swipe & next', match:/\b(swipe|swiping|next badge|chevron)\b/, tags:'navigation swipe next arrow'},
   {id:'engagement', label:'Save & share', match:/\b(save this|save post|share|like share|like heart|follow|comment|lets talk|social actions|social cta|tap link|read caption)\b/, tags:'engagement social'},
+  {id:'brand-badges', label:'Brand badges', tags:'brand badge'},
   {id:'reels', label:'Reels & video', match:/\b(reel|reels|video|music note|sound on|closed captions|replay)\b/, tags:'reels video'},
   {id:'tips', label:'Q&A & tips', match:/\b(qa|faq|myth|quick tip|tips|tap to reveal|steps 1 to 4)\b/, tags:'questions education carousel'},
   {id:'quotes', label:'Quotes & sayings', match:/\b(quotation marks|quote graphic)\b/, tags:'quote quotes quotation saying'},
