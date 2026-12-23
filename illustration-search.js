@@ -31,6 +31,8 @@ const ILLUSTRATION_TOPICS = [
   {id:'dividers', label:'Dividers', match:/\bdivider\b/, tags:'separator ornamental line'},
   {id:'corners', label:'Corners', match:/\bcorner\b/, tags:'page border decoration'},
   {id:'decorative-accents', label:'Decorative accents', tags:'decoration accent'},
+  {id:'watercolour-arches', label:'Watercolour arches', tags:'arch arches frame'},
+  {id:'vignettes', label:'Vignettes', tags:'vignette border overlay'},
   {id:'washi-tapes', label:'Washi tapes', tags:'washi masking tape'},
   {id:'studio-scenes', label:'Studio scenes', tags:'studio scene'},
 ];
