@@ -253,7 +253,7 @@ window.WONDER_WEBSITE_QA_SOURCE = [
         "body": ""
       },
       {
-        "heading": "Yes, with your regular laundry",
+        "heading": "Rinse first, then wash as usual",
         "body": "Once you've rinsed away excess menstrual blood, you can wash your pads with your regular laundry using an appropriate washing cycle. A mesh laundry bag helps keep your pads together and protects the snaps from catching on other clothes. You don't need to run a separate washing machine cycle just for your pads."
       },
       {

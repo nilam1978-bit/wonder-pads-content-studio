@@ -20,5 +20,18 @@ const edited={...clone(oldSource),title:'My personalised question',slides:clone(
 result=context.syncWebsiteQaLibrary({calendar:[edited],projects:[]});assert.equal(result.calendar[0].title,'Q&A 01: My personalised question');assert.equal(result.calendar[0].slides[1].body,'My own revised words');assert.equal(result.calendar[0].caption,'My edited caption');assert.equal(result.calendar[0].text,'My calendar-only edit');
 result=context.syncWebsiteQaLibrary({calendar:[{...oldSource,status:'posted'}],projects:[]});assert.equal(result.calendar[0].slides[1].body,'Earlier supplied copy','Posted source stays historical');
 const seeded=context.syncWebsiteQaLibrary({calendar:[],projects:[]});assert.equal(seeded.calendar.length,37);assert.equal(context.syncWebsiteQaLibrary(seeded),seeded);assert.deepEqual(clone(seeded.calendar.slice().reverse().sort(context.compareReadyLibraryPosts)).map(p=>p.qaNumber),posts.map(p=>p.qaNumber));
+const original08=clone(seeded.calendar.find(post=>post.qaNumber===8));
+original08.qaRevision='2026-12-05-numbered';
+original08.slides[1].title='Yes, with your regular laundry';
+original08.qaSourceSnapshot.slides=clone(original08.slides);
+const otherQuestion=seeded.calendar.find(post=>post.qaNumber===9);
+const refreshed08=context.syncWebsiteQaLibrary({calendar:[original08,otherQuestion],projects:[]});
+assert.equal(refreshed08.calendar[0].slides[1].title,'Rinse first, then wash as usual');
+assert.equal(refreshed08.calendar[0].slides[1].body,original08.slides[1].body);
+assert.equal(refreshed08.calendar[1],otherQuestion);
+const custom08=clone(original08);
+custom08.slides[1].title='My own wash-day heading';
+const refreshedCustom08=context.syncWebsiteQaLibrary({calendar:[custom08],projects:[]});
+assert.equal(refreshedCustom08.calendar[0].slides[1].title,custom08.slides[1].title);
 const normalised=clone(seeded);for(const p of normalised.calendar){p.title=p.title.replace(/[–—]/g,'-');p.uploadKey=p.uploadKey.replace(/[–—]/g,'-');}for(const item of context.parseContentJson(JSON.stringify(raw)).posts)assert(normalised.calendar.some(p=>p.uploadKey===context.contentUploadKey(item)),'Re-upload remains a duplicate after stored prose normalisation');
 console.log('PASS: 37 exact source entries and numeric labels; shared seeding; legacy identity/IDs/date/design/draft preservation; selective copy refresh; personalised/posted protection; stable upload dedupe; numeric sorting and idempotence.');
