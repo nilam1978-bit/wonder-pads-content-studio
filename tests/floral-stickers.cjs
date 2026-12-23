@@ -67,7 +67,10 @@ assert.equal(new Set(archesVignettesAndSets.map(item=>item.src)).size,30);
 const brandBadges=items.filter(item=>item.id.startsWith('wp-brand-badge-'));
 assert.equal(brandBadges.length,10);
 assert.equal(new Set(brandBadges.map(item=>item.src)).size,10);
-for(const item of [...originals,...edited,...wordless,...reviewed,...newWatercolour,...socialPromoAndQuotes,...decorativeAndStudio,...archesVignettesAndSets,...brandBadges]){
+const sewingIcons=items.filter(item=>item.id.startsWith('wp-sewing-icons-'));
+assert.equal(sewingIcons.length,28);
+assert.equal(new Set(sewingIcons.map(item=>item.src)).size,28);
+for(const item of [...originals,...edited,...wordless,...reviewed,...newWatercolour,...socialPromoAndQuotes,...decorativeAndStudio,...archesVignettesAndSets,...brandBadges,...sewingIcons]){
   assert(!item.crop&&!item.opaque,item.id);
   const b=stickerWebp(item);
   assert.equal(b.toString('ascii',12,16),'VP8X',item.id);
@@ -96,8 +99,12 @@ assert(search('swipe arrow').some(item=>item.id==='wp-watercolour-wash-hand-swip
 assert(search('Q&A').some(item=>item.id==='wp-watercolour-wash-faq-size-guide-booklet'));
 assert.equal(search('floral corner','corners').length,3);
 assert.equal(search('','dividers').length,5);
-assert.equal(search('','decorative-accents').length,42);
-assert.equal(search('','washi-tapes').length,8);
+assert.equal(search('','decorative-accents').length,70);
+assert.equal(search('','washi-tapes').length,9);
+assert(search('pincushion','sewing').some(item=>item.id==='wp-sewing-icons-pink-pincushion'));
+assert(search('sage zip pouch','storage').some(item=>item.id==='wp-sewing-icons-sage-zip-pouch'));
+assert(search('soap bubbles','washing').some(item=>item.id==='wp-sewing-icons-pastel-soap-bubbles'));
+assert(search('three washi tapes','washi-tapes').some(item=>item.id==='wp-sewing-icons-three-washi-tapes'));
 assert.equal(search('','studio-scenes').length,23);
 assert.equal(search('','watercolour-arches').length,14);
 assert.equal(search('','vignettes').length,7);
@@ -108,7 +115,7 @@ assert(search('story','vignettes').some(item=>item.id==='wp-vignette-multi-paste
 assert(search('hanging pads','studio-scenes').some(item=>item.id==='wp-studio-set-shelf-of-stacked-and-hanging-pads'));
 assert(search('gingham','washi-tapes').some(item=>item.id==='wp-washi-blush-pink-gingham-long'));
 assert(search('drying cloth pads','drying').some(item=>item.id==='wp-scene-clothesline-drying-cloth-pads'));
-for(const item of [...decorativeAndStudio,...archesVignettesAndSets]){
+for(const item of [...decorativeAndStudio,...archesVignettesAndSets,...sewingIcons]){
   assert(item.topics.length>0,item.id);
   for(const topic of item.topics)assert(search('',topic).includes(item),`Expected ${item.id} in ${topic}`);
 }
