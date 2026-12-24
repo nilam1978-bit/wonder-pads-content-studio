@@ -46,7 +46,7 @@ function MobileToolTray({el,tool,onClose,allSlides=false}){
   if(tool==='styles')return <MobileSelectedTextStyle key={el.id+':'+allSlides} el={el} allSlides={allSlides} onClose={onClose}/>;
   const slider=(label,key,min,max,step=1,value=el[key],make=value=>({[key]:value}),unit='px')=><MobileControlSlider key={label} label={label} unit={unit} value={Number(value)||0} min={min} max={max} step={step} onLive={value=>live(make(value))} onDone={done} onSet={value=>update(make(value))}/>;
   if(['highlight','effects'].includes(tool))return <section className="mobile-ribbon-panel" aria-label={tool==='highlight'?'Highlight controls':'Effects controls'}><TextAppearanceControls key={el.id} el={el} mode={tool} update={update}/></section>;
-  if(tool==='font')return <MobileFontLibrary el={el} onClose={onClose}/>;
+  if(tool==='font')return <MobileFontLibrary key={String(allSlides)} el={el} allSlides={allSlides} onClose={onClose}/>;
   if(tool==='adjust')return <MobileImageAdjustments key={el.id} el={el} onClose={onClose}/>;
   if(['colour','outline','accent'].includes(tool)){const field=tool==='outline'?'stroke':tool==='accent'?'iconAccent':colourKey(el),title=el.type==='text'?'Colour':field==='fill'?'Fill':field==='iconAccent'?'Soft fill':field==='stroke'?'Stroke':'Colour';return <MobileColourLibrary key={field} el={el} field={field} title={title} onClose={onClose}/>;}
   if(['position','flip','fit'].includes(tool))return <MobileLegacyToolTray el={el} tool={tool} onClose={onClose}/>;
@@ -67,6 +67,15 @@ function MobileToolTray({el,tool,onClose,allSlides=false}){
   return <MobileContextShelf el={el} tool={tool} title={title} onClose={onClose} expand={['styles','replace-icon','replace-artwork'].includes(tool)}>{content}</MobileContextShelf>;
 }
 
+async function loadMobileTextScopeFont(el,canvas,project,allSlides,family){
+  const role=slideFontRole(el,canvas);
+  const targets=(allSlides&&role?project.canvases:[canvas]).flatMap(slide=>slide.elements.filter(target=>
+    !target.locked&&!target.hidden&&target.type==='text'&&
+    ((slide.id===canvas.id&&target.id===el.id)||(allSlides&&role&&slideFontRole(target,slide)===role))));
+  const samples=new Map(targets.map(target=>[[nearestWeight(family,target.fontWeight),!!target.italic].join('|'),target]));
+  await Promise.all([...samples.values()].map(target=>fontChangePatch(target,family)));
+}
+
 function MobileApplyCurrentFont({el,canvas,project,allSlides,update}){
   const [busy,setBusy]=React.useState(false),[message,setMessage]=React.useState(''),request=React.useRef(0);
   React.useEffect(()=>{setBusy(false);setMessage('');return ()=>{request.current++;};},[el.id,el.fontFamily,canvas.id,allSlides]);
@@ -74,11 +83,7 @@ function MobileApplyCurrentFont({el,canvas,project,allSlides,update}){
     const token=++request.current,role=slideFontRole(el,canvas),family=el.fontFamily;
     setBusy(true);setMessage('');
     try{
-      const targets=(allSlides&&role?project.canvases:[canvas]).flatMap(slide=>slide.elements.filter(target=>
-        !target.locked&&!target.hidden&&target.type==='text'&&
-        (target.id===el.id||allSlides&&role&&slideFontRole(target,slide)===role)));
-      const samples=new Map(targets.map(target=>[[nearestWeight(family,target.fontWeight),!!target.italic].join('|'),target]));
-      await Promise.all([...samples.values()].map(target=>fontChangePatch(target,family)));
+      await loadMobileTextScopeFont(el,canvas,project,allSlides,family);
       if(token!==request.current)return;
       update({fontFamily:family});
       setMessage(allSlides&&role?'Font applied to matching '+role+' text on all slides.':'Font applied to selected text.');
