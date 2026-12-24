@@ -695,13 +695,14 @@ function IconLibraryGrid({onChoose,accent='none',selected}){
     {category==='care'&&<p style={{fontSize:11,color:'var(--ink-3)',lineHeight:1.5}}>Reuse and recycling have separate symbols. Flow icons are relative labels, not measured capacities.</p>}
   </>;
 }
-function IconsPanel({ replacement = null, onReplaced } = {}) {
+function IconsPanel({ replacement = null, onReplaced, showAddedCount = false } = {}) {
   const { state, dispatch } = useStore();
   const canvas = activeCanvas(state);
   const [topic, setTopic] = React.useState('');
   const [query, setQuery] = React.useState('');
   const [error, setError] = React.useState('');
   const [busy, setBusy] = React.useState(false);
+  const [added, setAdded] = React.useState(0);
   const latest = React.useRef(null);
   latest.current = { canvas, replacement };
   React.useEffect(() => () => { latest.current = null; }, []);
@@ -727,7 +728,10 @@ function IconsPanel({ replacement = null, onReplaced } = {}) {
         const logoSize = isBrandLogo(el) ? brandLogoSizePatch(el) : {};
         dispatch({ type: 'update-element', id: el.id, patch: { ...patch, ...logoSize, artworkRevision: uid() } });
         onReplaced?.();
-      } else dispatch({ type: 'add-element', element: newElement('image', patch) });
+      } else {
+        dispatch({ type: 'add-element', element: newElement('image', patch) });
+        if(showAddedCount)setAdded(count=>count+1);
+      }
     } catch {
       setError('This artwork could not load. Try another image.');
     } finally {
@@ -795,6 +799,7 @@ function IconsPanel({ replacement = null, onReplaced } = {}) {
       <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={upload} disabled={busy}/>
     </label>
     {error && <p role="alert">{error}</p>}
+    {showAddedCount&&added>0&&<small role="status">{added} added to this slide</small>}
     </div>
     <div className="mobile-search-results illustration-grid">
       {matches.map(item=><button key={item.id} aria-label={(replacement ? 'Replace with ' : 'Add ') + item.label}
