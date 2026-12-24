@@ -1050,13 +1050,32 @@ function MobileLibraryStrip({title,onExpand,onClose,children,extra}){
   return <section className="mobile-ribbon-panel mobile-library-strip" aria-label={title+' controls'}><div className="mobile-library-strip-row"><div className="mobile-library-scroll" aria-label={title+' choices'}>{children}</div>{onExpand&&<button className="mobile-ribbon-pin mobile-library-expand" aria-label={'Expand '+title+' library'} title="Full library" onClick={onExpand}><Icon name="chevron_u" size={20}/></button>}</div>{extra}</section>;
 }
 
-function MobileFontLibrary({el,onClose,onPick}){
+function MobileFontLibrary({el,onClose,onPick,allSlides=false}){
   const {state,dispatch}=useStore(),[open,setOpen]=meS(false),[search,setSearch]=meS(''),[category,setCategory]=meS('all'),[error,setError]=meS(''),seq=meR(0),latest=meR(null);latest.current={state,el};
   meE(()=>()=>{seq.current++;latest.current=null;},[]);
-  const pick=async family=>{if(onPick){try{await onPick(family);}catch(e){if(latest.current)setError('Could not load this font. Try again.');}return;}const request=++seq.current;setError('');try{const patch=await fontChangePatch(el,family),current=latest.current;if(request!==seq.current||!current)return;const live=activeCanvas(current.state)?.elements.find(e=>e.id===el.id);if(!live||live.locked)return;dispatch({type:'update-element',id:el.id,patch:{...patch,fontWeight:nearestWeight(family,live.fontWeight)}});}catch(e){if(latest.current&&request===seq.current)setError('Could not load this font. Try again.');}};
+  const pick=async family=>{
+    const request=++seq.current;
+    setError('');
+    try{
+      if(onPick){await onPick(family);return;}
+      if(allSlides){
+        const project=activeProject(state),canvas=activeCanvas(state);
+        await loadMobileTextScopeFont(el,canvas,project,true,family);
+        if(request===seq.current&&latest.current){
+          dispatch({type:'apply-selected-text-style',projectId:project.id,canvasId:canvas.id,elementId:el.id,allSlides:true,patch:{fontFamily:family}});
+        }
+        return;
+      }
+      const patch=await fontChangePatch(el,family),current=latest.current;
+      if(request!==seq.current||!current)return;
+      const live=activeCanvas(current.state)?.elements.find(e=>e.id===el.id);
+      if(!live||live.locked)return;
+      dispatch({type:'update-element',id:el.id,patch:{...patch,fontWeight:nearestWeight(family,live.fontWeight)}});
+    }catch(e){if(latest.current&&request===seq.current)setError('Could not load this font. Try again.');}
+  };
   const choices=ALL_FONT_OPTIONS.filter(f=>(category==='all'||f.kind===category)&&(f.family+' '+f.label).toLowerCase().includes(search.toLowerCase()));
   const button=f=><button key={f.family} className="mobile-font-choice" aria-label={'Use font '+f.family} aria-pressed={el.fontFamily===f.family} disabled={el.locked} style={{fontFamily:'"'+f.family+'", sans-serif'}} onClick={()=>pick(f.family)}>{f.label}</button>;
-  return <><MobileLibraryStrip title="Font" onExpand={()=>setOpen(true)} onClose={onClose}>{ALL_FONT_OPTIONS.map(button)}</MobileLibraryStrip>{open&&<MobileLibraryDrawer title="Font library" onDismiss={onClose} onClose={()=>setOpen(false)}><div className="mobile-library-search"><input type="search" className="text-input" aria-label="Search fonts" placeholder="Search fonts" value={search} onChange={e=>setSearch(e.target.value)}/><select className="pk-select" aria-label="Font category" value={category} onChange={e=>setCategory(e.target.value)}><option value="all">All fonts</option>{FONT_GROUPS.map(g=><option key={g.kind} value={g.kind}>{g.label}</option>)}</select></div><div className="mobile-font-library-grid">{choices.map(button)}</div>{!choices.length&&<p>No matching fonts.</p>}{error&&<p role="alert">{error}</p>}</MobileLibraryDrawer>}</>;
+  return <><MobileLibraryStrip title="Font" onExpand={()=>setOpen(true)} onClose={onClose} extra={!open&&error&&<p role="alert">{error}</p>}>{ALL_FONT_OPTIONS.map(button)}</MobileLibraryStrip>{open&&<MobileLibraryDrawer title="Font library" onDismiss={onClose} onClose={()=>setOpen(false)}><div className="mobile-library-search"><input type="search" className="text-input" aria-label="Search fonts" placeholder="Search fonts" value={search} onChange={e=>setSearch(e.target.value)}/><select className="pk-select" aria-label="Font category" value={category} onChange={e=>setCategory(e.target.value)}><option value="all">All fonts</option>{FONT_GROUPS.map(g=><option key={g.kind} value={g.kind}>{g.label}</option>)}</select></div><div className="mobile-font-library-grid">{choices.map(button)}</div>{!choices.length&&<p>No matching fonts.</p>}{error&&<p role="alert">{error}</p>}</MobileLibraryDrawer>}</>;
 }
 
 function MobileColourLibrary({el,onClose,onPick,field='color',title='Colour'}){
