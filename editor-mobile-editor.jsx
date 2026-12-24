@@ -142,7 +142,7 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
   const startMultiple=()=>{setWordDraft(null);setMultiSelecting(true);setTray(null);dispatch({type:'set-selection',ids:state.selection.filter(id=>canvas.elements.some(e=>e.id===id&&!e.locked&&!e.hidden))});};
   meE(()=>{
     setMultiSelecting(false);
-    setOpenSheet(current=>current==='add-fade'?null:current);
+    setOpenSheet(current=>['add-fade','icons'].includes(current)?null:current);
   },[proj?.id,canvas?.id]);
   meE(()=>{if(state.selection.length>1)setMultiSelecting(true);},[state.selection.length]);
   // Stop typing if the selection moves to something else.
@@ -151,7 +151,7 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
   // A tool belongs to the item it was opened for.
   meE(() => {
     setTray(null);setTextStyleAllSlides(false);
-    if(['text','images','icons','elements','shapes','frames'].includes(openSheet))setOpenSheet(null);
+    if(['text','images','elements','shapes','frames'].includes(openSheet))setOpenSheet(null);
   }, [canvas?.id, primaryEl?.id]);
   meE(()=>{setWordDraft(d=>d&&(d.canvasId!==canvas?.id||d.id!==primaryEl?.id||primaryEl?.locked||primaryEl?.hidden)?null:d);},[canvas?.id,primaryEl?.id,primaryEl?.locked,primaryEl?.hidden]);
   meE(()=>{if(openSheet)setWordDraft(null);},[openSheet]);
@@ -989,15 +989,19 @@ function MobileElementsLibrary({tool,onChoose,onClose,onConfigureFade}){
     {[['frames','frames','Frames'],['shapes','shapes','Shapes'],['icons','flower','Illustrations']].map(([id,icon,label])=>
       <button type="button" key={id} className="mobile-ribbon-tool" onClick={()=>onChoose(id)}><Icon name={icon} size={20}/><span>{label}</span></button>)}
   </MobileRibbon>;
+  if(tool==='icons')return <MobileLibraryDrawer title="Illustrations library" onClose={onClose}
+    closeLabel="Done adding illustrations" closeIcon="check" onBack={()=>onChoose('elements')}>
+    <div className="mobile-insert-full" data-tool="icons"><IconsPanel showAddedCount/></div>
+  </MobileLibraryDrawer>;
   return <div className="mobile-elements-library"><button className="mobile-elements-back" aria-label="Back to Elements" onClick={()=>onChoose('elements')}><Icon name="arrow_left" size={18}/></button><MobileInsertLibrary key={tool} tool={tool} onClose={onClose} onConfigureFade={onConfigureFade}/></div>;
 }
 
 function MobileInsertLibrary({tool,onClose,onConfigureFade}){
   const [open,setOpen]=meS(false),host=meR(null);
-  const title={text:'Text',images:'Images',icons:'Illustrations',shapes:'Shapes',frames:'Frames'}[tool];
-  const content=tool==='text'?<MobileTextPresets/>:tool==='images'?<ImagesPanel/>:tool==='icons'?<IconsPanel/>:tool==='shapes'?<ShapesPanel onConfigureFade={onConfigureFade}/>:<FramesPanel/>;
+  const title={text:'Text',images:'Images',shapes:'Shapes',frames:'Frames'}[tool];
+  const content=tool==='text'?<MobileTextPresets/>:tool==='images'?<ImagesPanel/>:tool==='shapes'?<ShapesPanel onConfigureFade={onConfigureFade}/>:<FramesPanel/>;
   const items=<div ref={host} className={open&&tool!=='text'?'mobile-insert-full':'mobile-insert-preview'} data-tool={tool}>{content}</div>;
-  return open?<MobileLibraryDrawer title={title+' library'} onDismiss={onClose} onClose={()=>setOpen(false)}>{items}</MobileLibraryDrawer>:<MobileLibraryStrip title={title} onExpand={['images','icons','shapes'].includes(tool)?()=>setOpen(true):undefined} onClose={onClose}>{['images','icons'].includes(tool)&&<button className="mobile-insert-upload" onClick={()=>host.current?.querySelector('input[type=file]')?.click()} aria-label={'Upload '+title.toLowerCase()}><Icon name="upload" size={22}/><span>Upload</span></button>}{items}</MobileLibraryStrip>;
+  return open?<MobileLibraryDrawer title={title+' library'} onDismiss={onClose} onClose={()=>setOpen(false)}>{items}</MobileLibraryDrawer>:<MobileLibraryStrip title={title} onExpand={['images','shapes'].includes(tool)?()=>setOpen(true):undefined} onClose={onClose}>{tool==='images'&&<button className="mobile-insert-upload" onClick={()=>host.current?.querySelector('input[type=file]')?.click()} aria-label="Upload images"><Icon name="upload" size={22}/><span>Upload</span></button>}{items}</MobileLibraryStrip>;
 }
 
 function MobileImageSizeTool({el}){
@@ -1009,7 +1013,7 @@ function MobileImageSizeTool({el}){
   return <div className="mobile-photo-size-controls"><MobileControlSlider label={el.type==='frame'?'Frame size':'Image size'} valueLabel={logo?'Logo size':el.type==='frame'?'Frame size value':'Image size value'} value={size} min={10} max={max} step={2} onLive={v=>live(patch(v))} onDone={done} onSet={set}/>{reset&&(Math.abs(reset.w-el.w)>.01||Math.abs(reset.h-el.h)>.01)&&<button className="mobile-ribbon-tool" onClick={()=>dispatch({type:'update-element',id:el.id,patch:reset})}>Reset proportions</button>}</div>;
 }
 
-function MobileLibraryDrawer({title,onClose,onDismiss=onClose,children}){
+function MobileLibraryDrawer({title,onClose,onDismiss=onClose,onBack,closeLabel='Collapse '+title,closeIcon='chevron_dn',children}){
   const ref=meR(null),id=React.useId();
   const viewport=()=>{
     const vv=window.visualViewport,height=vv?.height||window.innerHeight,top=vv?.offsetTop||0,width=vv?.width||window.innerWidth,left=vv?.offsetLeft||0;
@@ -1032,7 +1036,14 @@ function MobileLibraryDrawer({title,onClose,onDismiss=onClose,children}){
     for(const node of [document.getElementById('root'),document.querySelector('.mobile-ribbon-context')])if(node)observer?.observe(node);
     return()=>{cancelAnimationFrame(frame);observer?.disconnect();window.visualViewport?.removeEventListener('resize',resize);window.visualViewport?.removeEventListener('scroll',resize);window.removeEventListener('resize',resize);document.removeEventListener('focusin',resize);document.removeEventListener('focusout',resize);dialog.close();};
   },[]);
-  return <dialog ref={ref} aria-labelledby={id} className="mobile-library-drawer" data-keyboard-open={view.keyboard} onPointerDown={e=>{if(e.target!==e.currentTarget)return;const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onDismiss();}} style={{top:view.anchor,transform:'translateY(-100%)',bottom:'auto',left:view.panelLeft,right:'auto',width:view.panelWidth,height:view.keyboard?view.maxHeight:'auto',maxHeight:view.maxHeight}} onCancel={e=>{e.preventDefault();onClose();}}><header><h2 id={id}>{title}</h2><button className="mobile-ribbon-pin" aria-label={'Collapse '+title} onClick={onClose}><Icon name="chevron_dn" size={20}/></button></header><div className="mobile-library-drawer-body">{children}</div></dialog>;
+  return <dialog ref={ref} aria-labelledby={id} className="mobile-library-drawer" data-keyboard-open={view.keyboard} onPointerDown={e=>{if(e.target!==e.currentTarget)return;const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onDismiss();}} style={{top:view.anchor,transform:'translateY(-100%)',bottom:'auto',left:view.panelLeft,right:'auto',width:view.panelWidth,height:view.keyboard?view.maxHeight:'auto',maxHeight:view.maxHeight}} onCancel={e=>{e.preventDefault();onClose();}}>
+    <header>
+      {onBack&&<button type="button" className="mobile-ribbon-pin" aria-label="Back to Elements" onClick={onBack}><Icon name="arrow_left" size={18}/></button>}
+      <h2 id={id}>{title}</h2>
+      <button type="button" className="mobile-ribbon-pin" aria-label={closeLabel} title={closeLabel} onClick={onClose}><Icon name={closeIcon} size={20}/></button>
+    </header>
+    <div className="mobile-library-drawer-body">{children}</div>
+  </dialog>;
 }
 
 function MobileLibraryStrip({title,onExpand,onClose,children,extra}){
@@ -1524,10 +1535,10 @@ function PositionTool({ el }) {
   const move = to => dispatch({ type: 'reorder-element', id: el.id, to });
   const update = patch => dispatch({ type: 'update-element', id: el.id, patch });
   const layerActions = [
-    ['Move forward one layer', 'layer_forward', index + 1, index === last],
-    ['Move backward one layer', 'layer_backward', index - 1, index === 0],
-    ['Bring to front', 'layer_front', last, index === last],
-    ['Send to back', 'layer_back', 0, index === 0],
+    ['Forward', 'Move forward one layer', 'layer_forward', index + 1, index === last],
+    ['Backward', 'Move backward one layer', 'layer_backward', index - 1, index === 0],
+    ['To front', 'Bring to front', 'layer_front', last, index === last],
+    ['To back', 'Send to back', 'layer_back', 0, index === 0],
   ];
   const aligns = [
     ['left', 'Align left to slide', 'align_l'],
@@ -1546,8 +1557,9 @@ function PositionTool({ el }) {
   return <>
     <MobileRibbon label="Position actions">
       <div className="mobile-ribbon-icon-group" role="group" aria-label="Layer order">
-        {layerActions.map(([label, icon, to, disabled]) =>
-          <MobileIconAction key={icon} label={label} icon={icon} disabled={disabled} onClick={() => move(to)} />)}
+        {layerActions.map(([caption,label,icon,to,disabled]) =>
+          <button type="button" key={icon} className="mobile-ribbon-tool" aria-label={label} title={label}
+            disabled={disabled} onClick={()=>move(to)}><Icon name={icon} size={19}/><span>{caption}</span></button>)}
       </div>
       <span className="mobile-ribbon-divider" aria-hidden="true" />
       <div className="mobile-ribbon-icon-group" role="group" aria-label="Align to slide">
