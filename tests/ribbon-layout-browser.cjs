@@ -64,6 +64,25 @@ async function main(){
   for(const name of ['Move forward one layer','Move backward one layer','Bring to front','Send to back','Align left to slide','Centre horizontally on slide','Align right to slide','Align top to slide','Centre vertically on slide','Align bottom to slide','Nudge left','Nudge right','Nudge up','Nudge down'])assert.equal(await panel.getByRole('button',{name,exact:true}).count(),1);
   await tools().getByRole('button',{name:'Font size',exact:true}).tap();const sizePanel=page.getByRole('region',{name:'Size controls',exact:true});assert.equal(await sizePanel.locator('.mobile-library-expand').count(),0);await sizePanel.getByRole('button',{name:'Increase Text size',exact:true}).tap();await poll(s=>s.projects[0].canvases[0].elements.find(e=>e.id===heading.id).fontSize===heading.fontSize+1);await sizePanel.getByRole('button',{name:'Decrease Text size',exact:true}).tap();await poll(s=>s.projects[0].canvases[0].elements.find(e=>e.id===heading.id).fontSize===heading.fontSize);await page.screenshot({path:path.join(outputs,'compact-size-side-value.png')});await tools().getByRole('button',{name:'Position',exact:true}).tap();
   const oldX=heading.x;await panel.getByRole('button',{name:'Nudge right',exact:true}).click();await poll(s=>s.projects[0].canvases[0].elements.find(e=>e.id===heading.id).x===oldX+10);await page.screenshot({path:path.join(outputs,'compact-context-position-mobile.png')});
+  const beforeLayerOrder=(await snapshot()).projects[0].canvases[0].elements.map(e=>e.id);
+  assert(beforeLayerOrder.length>=3);
+  const previousIndex=beforeLayerOrder.indexOf(heading.id);
+  const layerActions=panel.getByRole('group',{name:'Layer order',exact:true});
+  if(previousIndex!==beforeLayerOrder.length-1){
+    await layerActions.getByRole('button',{name:'Bring to front',exact:true}).tap();
+    await poll(s=>s.projects[0].canvases[0].elements.at(-1).id===heading.id);
+  }
+  await layerActions.getByRole('button',{name:'Move backward one layer',exact:true}).tap();
+  const stepped=await poll(s=>s.projects[0].canvases[0].elements.at(-2).id===heading.id);
+  await layerActions.getByRole('button',{name:'Send to back',exact:true}).tap();
+  const sentBack=await poll(s=>s.projects[0].canvases[0].elements[0].id===heading.id);
+  assert.deepEqual(sentBack.projects[0].canvases[0].elements.slice(1).map(e=>e.id),
+    stepped.projects[0].canvases[0].elements.filter(e=>e.id!==heading.id).map(e=>e.id));
+  for(let n=0;n<(previousIndex===beforeLayerOrder.length-1?2:3);n++)
+    await page.getByRole('button',{name:'Undo',exact:true}).click();
+  await poll(s=>s.projects[0].canvases[0].elements.every((e,i)=>e.id===beforeLayerOrder[i]));
+  if(!await tools().isVisible())await element(heading.id).tap();
+
   await tools().getByRole('button',{name:'Duplicate element',exact:true}).tap();let saved=await poll(s=>s.projects[0].canvases[0].elements.length===cover.elements.length+1);const duplicate=saved.projects[0].canvases[0].elements.at(-1);assert.equal(duplicate.text,heading.text);
   await tools().getByRole('button',{name:'Delete element',exact:true}).tap();await poll(s=>s.projects[0].canvases[0].elements.length===cover.elements.length);await page.getByRole('button',{name:'Undo',exact:true}).click();await poll(s=>s.projects[0].canvases[0].elements.some(e=>e.id===duplicate.id));
   await element(duplicate.id).tap();await tools().getByRole('button',{name:'Done selecting',exact:true}).tap();assert.equal(await tools().count(),0);
@@ -73,10 +92,47 @@ async function main(){
   assert.equal(await main.getByRole('button',{name:'Text',exact:true}).evaluate(el=>getComputedStyle(el).flexDirection),'column');
 
   for(const width of [320,390]){await page.setViewportSize({width,height:844});for(const button of await main.getByRole('button').all()){const box=await button.boundingBox();assert(box.x>=0&&box.x+box.width<=width);assert(box.width>=32);assert(box.height>=32);}assert.equal(await main.locator('[data-ribbon-scroll]').evaluate(el=>el.scrollWidth>el.clientWidth),false);}
-  for(const name of ['Images','Illustrations']){await main.getByRole('button',{name,exact:true}).tap();const strip=page.getByRole('region',{name:name+' controls',exact:true});await strip.waitFor();if(['Images','Illustrations'].includes(name))await strip.locator('img').evaluateAll(imgs=>Promise.all(imgs.slice(0,3).map(img=>img.decode())));await page.screenshot({path:path.join(outputs,'insertion-strip-'+name+'.png')});assert.equal(await page.locator('.sheet').count(),0);await strip.getByRole('button',{name:'Expand '+name+' library',exact:true}).tap();const library=page.getByRole('dialog',{name:name+' library',exact:true});assert((await library.boundingBox()).height<=422.5);await page.screenshot({path:path.join(outputs,'insertion-library-'+name+'.png')});await library.getByRole('button',{name:'Collapse '+name+' library',exact:true}).tap();await strip.getByRole('button',{name:'Expand '+name+' library',exact:true}).tap();await page.mouse.click(12,100);assert.equal(await page.getByRole('dialog',{name:name+' library',exact:true}).count(),0);assert.equal(await page.getByRole('region',{name:name+' controls',exact:true}).count(),0);}
+  await main.getByRole('button',{name:'Images',exact:true}).tap();
+  const imageStrip=page.getByRole('region',{name:'Images controls',exact:true});
+  await imageStrip.waitFor();
+  await imageStrip.getByRole('button',{name:'Expand Images library',exact:true}).tap();
+  const imageLibrary=page.getByRole('dialog',{name:'Images library',exact:true});
+  assert((await imageLibrary.boundingBox()).height<=422.5);
+  await imageLibrary.getByRole('button',{name:'Collapse Images library',exact:true}).tap();
+  await imageStrip.getByRole('button',{name:'Expand Images library',exact:true}).tap();
+  await page.mouse.click(12,100);
+  assert.equal(await imageLibrary.count(),0);
+  assert.equal(await imageStrip.count(),0);
 
   await main.getByRole('button',{name:'Images',exact:true}).tap();await page.locator('.mobile-insert-preview input[type=file]').setInputFiles(path.join(repo,'assets/wpr-logo.png'));await poll(s=>s.uploads?.length>0);await page.getByRole('button',{name:'Use image 1',exact:true}).tap();await tools().waitFor();let imageState=await poll(s=>s.projects[0].canvases[0].elements.length===cover.elements.length+1);const imageId=imageState.projects[0].canvases[0].elements.at(-1).id;assert.equal(await page.locator('.sheet').count(),0);assert.equal(await tools().getByRole('button',{name:'Edit words',exact:true}).count(),0);await tools().getByRole('button',{name:'Image fit',exact:true}).tap();await page.getByRole('button',{name:'Fit whole image',exact:true}).tap();await poll(s=>s.projects[0].canvases[0].elements.find(e=>e.id===imageId).imageFit==='contain');await tools().getByRole('button',{name:'Delete element',exact:true}).tap();await poll(s=>s.projects[0].canvases[0].elements.length===cover.elements.length);
-  await main.getByRole('button',{name:'Illustrations',exact:true}).tap();await page.locator('.mobile-insert-preview').getByRole('button',{name:/^Add /}).first().tap();await tools().waitFor();await poll(s=>s.projects[0].canvases[0].elements.length===cover.elements.length+1);assert.equal(await page.locator('.sheet').count(),0);assert.equal(await tools().getByRole('button',{name:'Flip',exact:true}).count(),1);const insertedArt=(await snapshot()).projects[0].canvases[0].elements.at(-1);const originalArt=await page.evaluate(id=>FLORAL_STICKERS.find(a=>a.id===id),insertedArt.stickerId);if(!originalArt.crop)assert.equal(insertedArt.src,originalArt.src,'Insertion keeps the original artwork, not a reduced preview');await tools().getByRole('button',{name:'Delete element',exact:true}).tap();await poll(s=>s.projects[0].canvases[0].elements.length===cover.elements.length);
+  await main.getByRole('button',{name:'Illustrations',exact:true}).tap();
+  const artwork=page.getByRole('dialog',{name:'Illustrations library',exact:true});
+  await artwork.waitFor();
+  await artwork.getByRole('button',{name:'Back to Elements',exact:true}).tap();
+  await page.getByRole('toolbar',{name:'Elements choices',exact:true}).getByRole('button',{name:'Illustrations',exact:true}).tap();
+  await artwork.waitFor();
+  assert.equal(await page.getByRole('region',{name:'Illustrations controls',exact:true}).count(),0);
+  const choices=artwork.getByRole('button',{name:/^Add /});
+  for(const i of [0,1]){
+    await choices.nth(i).tap();
+    await artwork.getByText((i+1)+' added to this slide',{exact:true}).waitFor();
+    await poll(s=>s.projects[0].canvases[0].elements.length===cover.elements.length+i+1);
+    assert(await artwork.isVisible(),'Inserting an illustration leaves the drawer open');
+  }
+  await artwork.getByRole('button',{name:'Done adding illustrations',exact:true}).tap();
+  await artwork.waitFor({state:'hidden'});
+  await tools().waitFor();
+  assert.equal(await tools().getByRole('button',{name:'Flip',exact:true}).count(),1);
+  const inserted=(await snapshot()).projects[0].canvases[0].elements.slice(-2);
+  assert.notEqual(inserted[0].stickerId,inserted[1].stickerId);
+  for(const illustration of inserted){
+    const source=await page.evaluate(id=>FLORAL_STICKERS.find(a=>a.id===id),illustration.stickerId);
+    if(!source.crop)assert.equal(illustration.src,source.src);
+  }
+  for(const remaining of [1,0]){
+    await page.getByRole('button',{name:'Undo',exact:true}).click();
+    await poll(s=>s.projects[0].canvases[0].elements.length===cover.elements.length+remaining);
+  }
   await main.getByRole('button',{name:'Elements',exact:true}).tap();await page.getByRole('toolbar',{name:'Elements choices',exact:true}).getByRole('button',{name:'Shapes',exact:true}).tap();assert.equal(await page.getByRole('region',{name:'Shapes controls',exact:true}).locator('.mobile-library-expand').count(),0);await page.getByRole('button',{name:'Square',exact:true}).tap();await tools().waitFor();let shapeState=await poll(s=>s.projects[0].canvases[0].elements.length===cover.elements.length+1);const shapeId=shapeState.projects[0].canvases[0].elements.at(-1).id;
   await tools().getByRole('button',{name:'Stroke width',exact:true}).tap();let shapePanel=page.getByRole('region',{name:'Stroke controls',exact:true});await shapePanel.getByRole('spinbutton',{name:'Stroke width value',exact:true}).fill('8');await shapePanel.getByRole('spinbutton').press('Tab');await poll(s=>s.projects[0].canvases[0].elements.find(e=>e.id===shapeId).strokeWidth===8);assert.equal(await shapePanel.locator('.mobile-library-expand').count(),0);
   await tools().getByRole('button',{name:'Corner rounding',exact:true}).tap();shapePanel=page.getByRole('region',{name:'Corners controls',exact:true});await shapePanel.getByRole('spinbutton').fill('48');await shapePanel.getByRole('spinbutton').press('Tab');await poll(s=>s.projects[0].canvases[0].elements.find(e=>e.id===shapeId).radius===48);await page.screenshot({path:path.join(outputs,'compact-shape-corners.png')});
