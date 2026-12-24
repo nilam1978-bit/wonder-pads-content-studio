@@ -56,7 +56,21 @@ async function main(){
    await drawer.getByRole('button',{name:'Collapse Font library',exact:true}).tap();await strip.getByRole('button',{name:'Use font '+heading.fontFamily,exact:true}).tap();await poll(s=>s.projects[0].canvases[0].elements.find(e=>e.id===heading.id).fontFamily===heading.fontFamily);await tools().getByRole('button',{name:/^Font: /}).tap();
    await tools().getByRole('button',{name:'Text colour',exact:true}).tap();strip=page.getByRole('region',{name:'Colour controls',exact:true});await strip.getByRole('button',{name:'Text colour #FFFFFF',exact:true}).tap();await poll(s=>s.projects[0].canvases[0].elements.find(e=>e.id===heading.id).color==='#FFFFFF');await strip.getByRole('button',{name:'Expand Colour library',exact:true}).tap();const colours=page.getByRole('dialog',{name:'Colour library',exact:true});assert((await colours.boundingBox()).height<=422.5);await colours.getByRole('button',{name:'Colour #000000',exact:true}).tap();await poll(s=>s.projects[0].canvases[0].elements.find(e=>e.id===heading.id).color==='#000000');await colours.getByRole('button',{name:'Collapse Colour library',exact:true}).tap();await strip.getByRole('button',{name:'Text colour '+heading.color,exact:true}).tap();await tools().getByRole('button',{name:'Text colour',exact:true}).tap();
   }
-  await page.setViewportSize({width:390,height:844});await tools().getByRole('button',{name:'Position',exact:true}).click();const panel=page.getByRole('region',{name:'Position controls',exact:true});await panel.waitFor();
+  await page.setViewportSize({width:390,height:844});
+  const fontFor=(slide,id)=>slide.elements.find(e=>e.id===id).fontFamily;
+  const headingIds=project.canvases.map(slide=>slide.elements.find(e=>e.__role==='heading').id);
+  const body=project.canvases[1].elements.find(e=>e.__role==='body');
+  await tools().getByRole('button',{name:'Scope: This slide',exact:true}).tap();
+  await tools().getByRole('button',{name:'Scope: All slides',exact:true}).waitFor();
+  await tools().getByRole('button',{name:/^Font: /}).tap();
+  await page.getByRole('region',{name:'Font controls',exact:true}).getByRole('button',{name:'Use font Lora',exact:true}).tap();
+  const scoped=await poll(s=>s.projects[0].canvases.every((slide,i)=>fontFor(slide,headingIds[i])==='Lora'));
+  assert.equal(fontFor(scoped.projects[0].canvases[1],body.id),body.fontFamily);
+  await page.getByRole('button',{name:'Undo',exact:true}).click();
+  await poll(s=>s.projects[0].canvases.every((slide,i)=>fontFor(slide,headingIds[i])===fontFor(project.canvases[i],headingIds[i])));
+  if(!await tools().isVisible())await element(heading.id).tap();
+
+  await tools().getByRole('button',{name:'Position',exact:true}).click();const panel=page.getByRole('region',{name:'Position controls',exact:true});await panel.waitFor();
   assert.equal(await tools().getByRole('button',{name:'Position',exact:true}).getAttribute('aria-expanded'),'true');
   await page.waitForFunction(()=>{const button=document.querySelector('button[aria-label="Position"]');return button&&getComputedStyle(button).backgroundColor!=='rgb(255, 255, 255)';});
   assert.notEqual(await tools().getByRole('button',{name:'Position',exact:true}).evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
