@@ -103,7 +103,11 @@ function contentDraftFromProject(project) {
 function renderContentSlide(slide,settings,brand,options={}) {
   if(slide.originalCanvas&&!options.force)return applyBrandSlideFonts(slide.originalCanvas,brand);
   const standard=!!slide.standardCta;
-  const look=contentLook(options.look||slide.look),W=1080,H=settings.size==='post'?1080:1350;
+  const style=contentLook(options.look||slide.look);
+  const look=options.palette
+    ? {...style,bg:options.palette.bg,ink:options.palette.ink,accent:options.palette.accent,background:undefined}
+    : style;
+  const W=1080,H=settings.size==='post'?1080:1350;
   const badge=options.qaCoverBadge?newQaCoverBadge({w:W,h:H}):null;
   const afterBadge=badge?badge.y+badge.h+40:0;
   if(look.id==='blank'){
@@ -137,7 +141,7 @@ function renderContentSlide(slide,settings,brand,options={}) {
   const shape=(type,patch)=>els.push(newElement(type,{...patch,contentDecoration:true}));
   if(standard||(!middle&&look.layout==='frame'))shape('rect',{x:30,y:30,w:W-60,h:H-60,fill:'transparent',stroke:look.accent,strokeWidth:3,radius:0,contentFrame:true});
   if(!standard&&!middle&&look.layout==='editorial')shape('rect',{x:0,y:H-175,w:W,h:175,fill:look.accent,radius:0});
-  const blocks=applyBrandSlideFonts({elements:slide.blocks.map(b=>newElement('text',{...SLIDE_TEXT_STYLES[b.role==='heading'?'h1':b.role==='sub'?'h2':'body'],__role:b.role,contentBlockId:b.id,text:b.text,hidden:!!b.hidden,x:m,y:top,w:W-m*2,fontSize:b.role==='heading'?(slide.kind==='content'?76:124):b.role==='sub'?58:44,
+  const blocks=applyBrandSlideFonts({elements:slide.blocks.map(b=>newElement('text',{...SLIDE_TEXT_STYLES[b.role==='heading'?'h1':b.role==='sub'?'h2':'body'],__role:b.role,contentBlockId:b.id,text:b.text,hidden:!!b.hidden,x:m,y:top,w:W-m*2,fontSize:b.role==='heading'?Math.round((slide.kind==='content'?76:124)*(options.headingScale||1)):b.role==='sub'?58:44,
     ...(standard?{fontSize:b.role==='heading'?78:34}:{}),
     fontFamily:!standard&&look.layout==='bold'?'Montserrat':b.role==='body'?'Montserrat':'DM Serif Display',fontWeight:!standard&&look.layout==='bold'&&b.role==='heading'?800:400,
     color:look.ink,align:standard||look.layout==='center'?'center':'left',lineHeight:b.role==='body'?1.4:1.15}))},brand).elements;
@@ -156,6 +160,33 @@ function renderContentSlide(slide,settings,brand,options={}) {
   if(badge)els.push(badge);
   return c;
 }
+function renderExistingContentLayout(canvas,brand,layout,kind,palette){
+  const authored=canvas.elements.filter(el=>isContentText(el)&&!el.locked&&!el.qaCoverBadge&&
+    !['handle','action'].includes(el.closingPart)&&!['eyebrow','label','handle','instagram','website'].includes(slideTextRole(el,canvas)))
+    .sort((a,b)=>a.y-b.y||a.x-b.x);
+  const blocks=authored.map(el=>({
+    id:el.id,role:el.__role==='sub'?'sub':slideFontRole(el,canvas)==='heading'?'heading':'body',
+    text:el.text,hidden:!!el.hidden,
+  }));
+  const rendered=renderContentSlide({id:canvas.id,kind,blocks,look:layout.look,standardCta:canvas.standardCta},
+    {size:canvas.w===canvas.h?'post':'portrait'},brand,{
+      fit:true,headingScale:layout.headingScale,palette,qaCoverBadge:canvas.elements.some(el=>el.qaCoverBadge),
+    });
+  const fitted=resizeSlideToFit(rendered,canvas);
+  const text=new Map(fitted.elements.filter(el=>el.contentBlockId).map(el=>[el.contentBlockId,el]));
+  const generatedDecor=fitted.elements.filter(el=>el.contentDecoration&&!el.qaCoverBadge);
+  const elements=canvas.elements.filter(el=>!el.contentFrame&&
+    !(el.contentDecoration&&((el.type==='rect'&&!el.radius)||el.fromBrand)&&!el.quickBrandPlacement&&!el.qaCoverBadge))
+    .map(el=>{
+      const next=text.get(el.id);
+      if(!next)return palette?.ink&&el.type==='text'&&!el.locked?{...el,color:palette.ink}:el;
+      const {x,y,w,h,fontFamily,fontSize,fontWeight,italic,underline,align,lineHeight,color}=next;
+      return {...el,x,y,w,h,fontFamily,fontSize,fontWeight,italic,underline,align,lineHeight,color};
+    });
+  return {...canvas,bg:fitted.bg,contentLook:layout.look,occasionLayoutId:null,closingLayoutId:null,
+    elements:[...generatedDecor,...elements]};
+}
+
 function contentOverflow(canvas) {
   return canvas.elements.some(e=>isContentText(e)&&!e.hidden&&(e.y+textLayout(e).height>canvas.h-(canvas.contentLook==='blank'?86:180)||e.x<0||e.x+e.w>canvas.w||e.y<0));
 }
