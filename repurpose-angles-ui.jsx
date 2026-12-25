@@ -28,6 +28,8 @@ function returnToRepurposeFromCanvas(dispatch, project) {
 }
 
 function openRepurposeIdeasLibrary(dispatch) {
+  sessionStorage.removeItem('wpr-ready-selected');
+  sessionStorage.removeItem('wpr-library-browse');
   sessionStorage.setItem('wpr-library-my-ideas', 'yes');
   studioShow(dispatch, 'ready-content');
 }
@@ -35,7 +37,7 @@ function openRepurposeIdeasLibrary(dispatch) {
 function RepurposeIdeasLibrary({ ideas, onOpen }) {
   const visible = ideas.filter(idea => idea.source.trim() || idea.versions.length);
   return <section aria-labelledby="rp-ideas-heading">
-    <h2 id="rp-ideas-heading">My ideas</h2>
+    <h2 id="rp-ideas-heading">My Content</h2>
     {!visible.length && <p className="simple-muted">Ideas and their versions appear here as you work in Repurpose.</p>}
     <div className="simple-grid">
       {visible.map(idea => {
@@ -86,7 +88,7 @@ function RepurposeLibraryPicker({ onClose, onPick }) {
 
 function RepurposeVersionCard({ version, number, newest, busy, onEdit, onCopy, onRegenerate, onMake, onEditOutput, onOpenEditor, projects }) {
   const [format, setFormat] = React.useState('');
-  return <details className="simple-card rp-angle-card" open={newest}>
+  return <details id={'version-'+version.id} className="simple-card rp-angle-card" open={newest}>
     <summary>{REPURPOSE_ANGLES[version.angle].label} · Version {number}</summary>
     <label>Hook<textarea rows={2} value={version.hook} onChange={event => onEdit({ hook: event.target.value })}/></label>
     <label>Outline<textarea rows={3} value={version.outline} onChange={event => onEdit({ outline: event.target.value })}/></label>
@@ -163,7 +165,7 @@ function RepurposeScreen() {
     else studioBack(dispatch, 'repurpose', 'words');
   };
   const backLabel = seed.returnTo?.postId ? 'Back to Library post'
-    : seed.returnTo?.myIdeas ? 'Back to My ideas' : studioBackLabel('repurpose', 'words');
+    : seed.returnTo?.myIdeas ? 'Back to My Content' : studioBackLabel('repurpose', 'words');
   const choosePost = post => {
     const text = libraryRepurposeSource(post);
     if (!text) return;
@@ -204,7 +206,7 @@ function RepurposeScreen() {
       const results = await Promise.allSettled(generated.map(version => makeFormat(version, format)));
       if (results.some(result => result.status === 'rejected')) warnings.push('Some posts could not be generated. Their angles are saved so you can try each format again.');
     }
-    setNotice(generated.length + (generated.length === 1 ? ' angle added to My ideas.' : ' angles added to My ideas.'));
+    setNotice(generated.length + (generated.length === 1 ? ' angle added to My Content.' : ' angles added to My Content.'));
     setError(warnings.join(' '));
   });
   const copy = async text => {
@@ -233,13 +235,17 @@ function RepurposeScreen() {
     dispatch({ type: 'create-project', project });
   });
 
+  React.useEffect(()=>{
+    if(!seed.versionId)return;
+    const box=document.getElementById('version-'+seed.versionId);
+    if(box){box.open=true;box.scrollIntoView({block:'start'});}
+  },[seed.versionId]);
   if (mode === 'formats') return <PlatformRepurposeScreen seedInput={platformSeed?.input} seedPlatforms={platformSeed?.platforms} onExploreAngles={() => setMode('angles')} onBack={back} backLabel={backLabel}
     onOpenCanvas={() => rememberCanvasReturn('formats')}/>;
 
   const versionGroups = Object.keys(REPURPOSE_ANGLES).map(angle => versions.filter(version => version.angle === angle));
   const numberedVersions = versionGroups.flatMap(group =>
     group.map((version, index) => ({ version, number: index + 1, newest: index === group.length - 1 })).reverse());
-
   return <div className="simple-shell rp-angle-shell">
     <SimpleStudioStyles/>
     <StudioSectionHeader title="Repurpose" icon="sparkles" onBack={back} disabled={!!busy}
@@ -249,7 +255,7 @@ function RepurposeScreen() {
     {pickingPost && <RepurposeLibraryPicker onClose={() => setPickingPost(false)} onPick={choosePost}/>}
     <main className="simple-content"><div className="simple-inner rp-angle-main">
       <div className="rp-angle-actions">
-        <button type="button" className="simple-action simple-secondary" disabled={!!busy} onClick={goLibrary}>My ideas</button>
+        <button type="button" className="simple-action simple-secondary" disabled={!!busy} onClick={goLibrary}>My Content</button>
         <button type="button" className="simple-action simple-secondary" disabled={!!busy || (!source && !versions.length)} onClick={newIdea}>New idea</button>
         <button type="button" className="simple-action simple-secondary" disabled={!!busy} onClick={() => {
           setPlatformSeed({ input: source, platforms: seed.platforms }); setMode('formats');
@@ -287,7 +293,7 @@ function RepurposeScreen() {
         onRegenerate={() => run('Writing a fresh angle…', async () => {
           const generated = await generateRepurposeAngles({ source: version.source, angles: [version.angle], brand: state.brand, vocab: state.vocab, provider });
           update({ versions: generated });
-          setNotice('New version added to My ideas.');
+          setNotice('New version added to My Content.');
         })}
         onEditOutput={(outputId, outputPatch) => update({ versionId: version.id, outputId, outputPatch })}
         onMake={choice => run('Writing ' + REPURPOSE_FORMATS[choice].label.toLowerCase() + '…', () => makeFormat(version, choice))}

@@ -92,7 +92,10 @@ function ContentLibrary() {
   const [browse]=React.useState(()=>{try{return JSON.parse(sessionStorage.getItem('wpr-library-browse')||'{}')||{};}catch{return {};}});
   const main=React.useRef(null);
   const editHeading=React.useRef(null);
-  const [showIdeas,setShowIdeas]=React.useState(()=>sessionStorage.getItem('wpr-library-my-ideas')==='yes');
+  const [tab,setTab]=React.useState(()=>sessionStorage.getItem('wpr-library-my-ideas')==='yes'?'My Content':browse.tab||'All');
+  const [progress,setProgress]=React.useState(browse.progress||'');
+  const [another,setAnother]=React.useState(false);
+  const [review,setReview]=React.useState(false);
   React.useEffect(()=>{sessionStorage.removeItem('wpr-library-my-ideas');},[]);
   const [receipt,setReceipt]=React.useState(null),[addedOnly,setAddedOnly]=React.useState(false);
   const [section,setSection]=React.useState(()=>READY_CONTENT_SECTIONS.some(s=>s.id===browse.section)?browse.section:'all'),[format,setFormat]=React.useState(browse.format||''),[search,setSearch]=React.useState(browse.search||'');
@@ -100,19 +103,49 @@ function ContentLibrary() {
   React.useEffect(()=>{dispatch({type:'import-ready-posts',posts:window.WONDER_READY_POSTS||[]});},[]);
   React.useEffect(()=>{if(edit)editHeading.current?.focus();},[edit]);
   const posts=(state.calendar||[]).filter(p=>p.packId==='wp-weeks-1-8'||p.packId==='user-uploads').slice().sort(compareReadyLibraryPosts);
-  const visible=filterReadyLibrary(posts,{section,format,search}).filter(p=>!addedOnly||p.importBatchId===batch),post=posts.find(p=>p.id===selected),isDraft=post?.layout==='source-draft';
-  const clearFilters=()=>{setSearch('');setSection('all');setFormat('');setAddedOnly(false);};
+  const ideas=state.repurposeIdeas||[];
+  const groups=new Map(),designs=new Map();
+  const add=(map,key,value)=>{if(!map.has(key))map.set(key,[]);map.get(key).push(value);};
+  const ids=new Set(posts.map(p=>p.id));
+  const standalone=[];
+  for(const idea of ideas){
+    const linked=ids.has(idea.libraryPostId),id=linked?idea.libraryPostId:'idea-'+idea.id;
+    add(groups,id,idea);
+    if(!linked&&(idea.source.trim()||idea.versions.length))standalone.push({id,idea,title:repurposeIdeaTitle(idea.source),format:'Draft',layout:'source-draft',sourceText:idea.source,librarySection:'uploads'});
+  }
+  const owner=new Map([...groups].flatMap(([key,items])=>items.map(i=>[i.id,key])));
+  for(const design of state.projects) add(designs,owner.get(design.repurposeIdeaId)||design.contentEntryId,design);
+  const versions=id=>(groups.get(id)||[]).flatMap(idea=>idea.versions.map(version=>({idea,version})));
+  const statusOf=p=>{
+    const list=designs.get(p.id)||[];
+    return list.some(d=>!d.finished)?'In progress':list.length||p.status==='posted'?'Completed':'Unused';
+  };
+  const matches=p=>{
+    if(addedOnly)return p.importBatchId===batch;
+    if(progress&&statusOf(p)!==progress)return false;
+    const qa=p.librarySection===WEBSITE_QA_SECTION||isWebsiteQaUpload(p);
+    if(tab==='Website Q&A')return qa;
+    if(tab==='Ready-made')return !qa&&p.packId==='wp-weeks-1-8';
+    if(tab==='My Content')return !!p.idea||p.packId==='user-uploads'||groups.has(p.id);
+    if(tab==='Favourites')return !!(p.idea||p).favourite;
+    return true;
+  };
+  const visible=filterReadyLibrary([...standalone,...posts].filter(matches),{section,format}).filter(p=>{
+    const q=search.trim().toLowerCase();
+    return !q||filterReadyLibrary([p],{section,format,search}).length||versions(p.id).some(({version:v})=>[v.hook,v.outline,...v.formats.map(f=>f.text)].join(' ').toLowerCase().includes(q));
+  }),post=posts.find(p=>p.id===selected),isDraft=post?.layout==='source-draft';
+  const clearFilters=()=>{setTab("All");setProgress("");setSearch('');setSection('all');setFormat('');setAddedOnly(false);};
   const scrollKey='wpr-library-scroll-'+(post?post.id:'list');
-  React.useEffect(()=>{sessionStorage.setItem('wpr-library-browse',JSON.stringify({section,format,search,batch}));},[section,format,search,batch]);
-  React.useLayoutEffect(()=>{if(!showIdeas&&main.current)main.current.scrollTop=Number(sessionStorage.getItem(scrollKey))||0;},[showIdeas,scrollKey,visible.length]);
+  React.useEffect(()=>{sessionStorage.setItem('wpr-library-browse',JSON.stringify({section,format,search,batch,tab,progress}));},[section,format,search,batch,tab,progress]);
+  React.useLayoutEffect(()=>{if(main.current)main.current.scrollTop=Number(sessionStorage.getItem(scrollKey))||0;},[tab,scrollKey,visible.length]);
   React.useEffect(()=>{if(upload){sessionStorage.setItem('wpr-library-scroll-list','0');main.current?.scrollTo(0,0);}},[upload]);
   const patch=changes=>dispatch({type:'update-content-entry',id:post.id,patch:changes});
-  const select=id=>{setSelected(id);sessionStorage.setItem('wpr-ready-selected',id);setEdit(null);setNotice('');};
-  const back=()=>post?select(''):studioBack(dispatch,'ready-content','words');
+  const select=id=>{setAnother(false);setReview(false);setSelected(id);sessionStorage.setItem('wpr-ready-selected',id);setEdit(null);setNotice('');};
+  const back=()=>upload?setUpload(false):post?select(''):studioShow(dispatch,'home');
   const viewAdded=()=>{setSelected('');sessionStorage.removeItem('wpr-ready-selected');setAddedOnly(true);setSection('uploads');setSearch('');setFormat('');sessionStorage.setItem('wpr-library-scroll-list','0');main.current?.scrollTo(0,0);};
   const undoImport=()=>{dispatch({type:'undo-content-batch',batchId:batch});setBatch('');setReceipt(null);setAddedOnly(false);setNotice('Removed the last addition from your library.');};
-  const importBatch=items=>{const keys=new Set(posts.map(p=>p.uploadKey).filter(Boolean)),unique=items.filter(p=>{const key=p.uploadKey||contentUploadKey(p);if(keys.has(key))return false;keys.add(key);return true;});if(!unique.length){setNotice('These items are already in your library.');return;}const id=uid(),entries=contentLibraryEntries(unique,id);dispatch({type:'add-content-batch',entries});setReceipt({ids:entries.map(p=>p.id),drafts:entries.filter(p=>p.layout==='source-draft').length});setBatch(id);setUpload(false);setSection(entries.every(isWebsiteQaUpload)?WEBSITE_QA_SECTION:'uploads');setSearch('');setFormat('');setAddedOnly(false);setNotice('');sessionStorage.setItem('wpr-library-scroll-list','0');main.current?.scrollTo(0,0);};
-  const startWriting=format=>{const draft=contentDraftNew(post.sourceText);dispatch({type:'start-content-draft',draft:{...draft,name:post.title,contentEntryId:post.id,caption:post.caption||'',returnView:'ready-content',settings:{...draft.settings,format}}});};
+  const importBatch=items=>{const keys=new Set(posts.map(p=>p.uploadKey).filter(Boolean)),unique=items.filter(p=>{const key=p.uploadKey||contentUploadKey(p);if(keys.has(key))return false;keys.add(key);return true;});if(!unique.length){setNotice('These items are already in your library.');return;}const id=uid(),entries=contentLibraryEntries(unique,id);dispatch({type:'add-content-batch',entries});setTab("All");setProgress("");setReceipt({ids:entries.map(p=>p.id),drafts:entries.filter(p=>p.layout==='source-draft').length});setBatch(id);setUpload(false);setSection(entries.every(isWebsiteQaUpload)?WEBSITE_QA_SECTION:'uploads');setSearch('');setFormat('');setAddedOnly(false);setNotice('');sessionStorage.setItem('wpr-library-scroll-list','0');main.current?.scrollTo(0,0);};
+  const startWriting=format=>{const draft=contentDraftNew(post.sourceText);dispatch({type:'start-content-draft',draft:{...draft,librarySnapshot:libraryRepurposeSource(post),name:post.title,contentEntryId:post.id,caption:post.caption||'',returnView:'ready-content',settings:{...draft.settings,format}}});};
   const reuseWriting=()=>showRepurpose(dispatch, {
     input:libraryRepurposeSource(post), postId:post.id, returnTo:{postId:post.id},
   });
@@ -123,27 +156,49 @@ function ContentLibrary() {
     const draft=contentDraftFromPost(post);
     if(!draft.slides.some(slide=>!slide.standardCta&&slide.blocks.some(block=>block.text.trim()))){setNotice('Add some image text first.');setEdit('words');return;}
     setOpening(true);setNotice('');
-    try{await loadCarouselFonts(state.brand);if(!main.current)return;const project=contentProjectFromDraft(draft,state.brand);dispatch({type:'create-project',project});}
+    try{await loadCarouselFonts(state.brand);if(!main.current)return;const project=contentProjectFromDraft(draft,state.brand);project.librarySnapshot=libraryRepurposeSource(post);dispatch({type:'create-project',project});}
     catch(e){setNotice(e.message||'Could not open the canvas. Please try again.');}finally{setOpening(false);}
   };
-  const saved=post&&state.projects.filter(p=>p.contentEntryId===post.id).sort((a,b)=>b.updatedAt-a.updatedAt)[0];
+  const originals=post?state.projects.filter(p=>p.contentEntryId===post.id&&!p.repurposeIdeaId).sort((a,b)=>Number(!!a.finished)-Number(!!b.finished)||b.updatedAt-a.updatedAt):[];
+  const saved=originals[0];
+  const pending=post&&[state.contentDraft,...(state.contentDrafts||[])].find(d=>d?.contentEntryId===post.id&&!d.projectId);
+  const changed=saved&&saved.librarySnapshot!==undefined&&saved.librarySnapshot!==libraryRepurposeSource(post);
+  const resume=p=>dispatch({type:'open-project',id:p.id});
+  const copyDesign=(replace=false)=>{
+    const copy=JSON.parse(JSON.stringify(saved));
+    if(replace){
+      if(readyPostHasPlaceholders(post)||post.confirmation&&!post.confirmed){setNotice('Check the post details before reusing this design.');return;}
+      const fresh=contentProjectFromDraft(contentDraftFromPost(post),state.brand);
+      const boxes=c=>c.elements.filter(e=>isContentText(e)&&!e.qaCoverBadge&&!e.hidden).sort((a,b)=>a.y-b.y);
+      if(copy.canvases.length!==fresh.canvases.length||copy.canvases.some((c,i)=>{
+        const old=boxes(c),next=boxes(fresh.canvases[i]);
+        return old.length!==next.length||old.some((e,j)=>e.locked||e.__role!==next[j].__role);
+      })){setNotice('Slide structure differs or text is locked. Start fresh to keep your existing design safe.');return;}
+      copy.canvases.forEach((c,i)=>{
+        const next=boxes(fresh.canvases[i]);
+        boxes(c).forEach((e,j)=>{e.text=next[j].text;e.h=textLayout(e).height;});
+      });
+      Object.assign(copy,{caption:fresh.caption,sourceText:fresh.sourceText,sourceDraft:fresh.sourceDraft,generatedSourceText:fresh.generatedSourceText,librarySnapshot:libraryRepurposeSource(post)});
+    }
+    Object.assign(copy,{id:uid(),name:saved.name+' (copy)',finished:false,finishedAt:null,archived:false,thumbnail:null,createdAt:now(),updatedAt:now()});
+    copy.canvases.forEach(c=>{c.id=uid();c.elements.forEach(e=>e.id=uid());});
+    copy.activeCanvasId=copy.canvases[0].id;
+    dispatch({type:'create-project',project:copy});
+  };
   const slides=post&&!isDraft&&post.format!=='Reel'?contentDraftFromPost(post).slides:[];
   const featuredTopics=['all','questions',WEBSITE_QA_SECTION,'brand','start','fit','care','small'];
   const topicIds=[...featuredTopics,...READY_CONTENT_SECTIONS.map(s=>s.id).filter(id=>!featuredTopics.includes(id))];
-  if(showIdeas)return <div className="simple-shell">
-    <SimpleStudioStyles/>
-    <StudioSectionHeader title="Content library" icon="templates" backLabel="Back to library posts" onBack={()=>setShowIdeas(false)}/>
-    <StudioSourceTabs current="ready-content"/>
-    <main className="simple-content"><div className="simple-inner">
-      <RepurposeIdeasLibrary ideas={state.repurposeIdeas||[]} onOpen={id=>openRepurposeIdea(dispatch,id)}/>
-    </div></main>
-  </div>;
-  return <div className="simple-shell ready-library-shell"><SimpleStudioStyles/><StudioSectionHeader title="Content library" icon="templates" onBack={back} backLabel={post?'Back to all posts':studioBackLabel('ready-content','words')}/>{!post && !upload && <StudioSourceTabs current="ready-content"/>}<main ref={main} className="simple-content" onScroll={e=>sessionStorage.setItem(scrollKey,String(e.currentTarget.scrollTop))}><div className="simple-inner">
-    {!post?<>{!upload&&<>{receipt&&<LibraryImportNotice receipt={receipt} onOpen={()=>select(receipt.ids[0])} onView={viewAdded} onUndo={undoImport}/>}{addedOnly&&<div className="content-added-filter"><span>Showing your last addition</span><button className="simple-action simple-secondary" onClick={()=>setAddedOnly(false)}>Show all uploads</button></div>}<div className="ready-library-tools"><button type="button" className="simple-action simple-secondary" onClick={()=>setShowIdeas(true)}>My ideas</button><button className="simple-action simple-secondary" onClick={()=>setUpload(true)}>+ Add content</button>{batch&&!receipt&&<button className="simple-action simple-secondary" onClick={undoImport}>Undo last import</button>}</div>
-      {!addedOnly&&<><div className="ready-filters ready-search"><label>Search posts<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search topics or words…"/></label></div>
+  return <div className="simple-shell ready-library-shell"><SimpleStudioStyles/><StudioSectionHeader title="Content library" icon="templates" onBack={back} backLabel={post?'Back to all posts':'Home'}/><main ref={main} className="simple-content" onScroll={e=>sessionStorage.setItem(scrollKey,String(e.currentTarget.scrollTop))}><div className="simple-inner">
+    {!post?<>{!upload&&<>{receipt&&<LibraryImportNotice receipt={receipt} onOpen={()=>select(receipt.ids[0])} onView={viewAdded} onUndo={undoImport}/>}{addedOnly&&<div className="content-added-filter"><span>Showing your last addition</span><button className="simple-action simple-secondary" onClick={()=>setAddedOnly(false)}>Show all uploads</button></div>}<div className="ready-library-tools"><button className="simple-action simple-secondary" onClick={()=>setUpload(true)}>+ Add content</button>{batch&&!receipt&&<button className="simple-action simple-secondary" onClick={undoImport}>Undo last import</button>}</div>
+      {!addedOnly&&<><nav aria-label="Library collections" style={{display:'flex',gap:6,overflowX:'auto',padding:'6px 0'}}>
+      {['All','Ready-made','Website Q&A','My Content','Favourites'].map(label=><button type="button" key={label} aria-pressed={tab===label}
+        style={{whiteSpace:'nowrap',padding:'10px 13px',border:0,borderRadius:18,fontWeight:600,fontSize:13,color:tab===label?'white':'#652c53',background:tab===label?'#702657':'#fff'}}
+        onClick={()=>{clearFilters();setTab(label);}}>{label}</button>)}</nav>
+      <div className="ready-filters ready-search"><label>Search posts<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search topics or words…"/></label>
+      <label>Status<select value={progress} onChange={e=>setProgress(e.target.value)}><option value="">Any status</option>{['Unused','In progress','Completed'].map(x=><option key={x}>{x}</option>)}</select></label></div>
       <div className="ready-filters ready-library-filters"><label>Format<select value={format} onChange={e=>setFormat(e.target.value)}><option value="">All formats</option><option value="Carousel">Carousel</option><option value="Static post">Single post</option><option value="Draft">Draft</option><option value="Reel">Reel script</option></select></label><label>Topic<select aria-label="Topic" value={section} onChange={e=>{setSection(e.target.value);setAddedOnly(false);}}>{topicIds.map(id=><option key={id} value={id}>{({all:'All topics',brand:'My handmade story',start:'Starting cloth',fit:'Fit & flow',care:'Washing & care',small:'Small switches'})[id]||READY_CONTENT_SECTIONS.find(s=>s.id===id)?.name}</option>)}</select></label></div></>}</>}
       {upload&&<ContentUpload existing={posts} onImport={importBatch} onClose={()=>setUpload(false)}/>}
-      {!upload&&<><p className="simple-muted ready-result-count" role="status">{visible.length} {visible.length===1?'post':'posts'}</p><div className="ready-library-grid">{visible.map(p=>{const look=contentLook(p.stylePair),count=p.format==='Reel'||p.layout==='source-draft'?0:contentDraftFromPost(p).slides.length,status=readyContentStatus(p);return <button className="simple-card" key={p.id} onClick={()=>select(p.id)}><span className="ready-library-cover" style={{background:look.bg,color:look.ink}}>{p.title}</span><span className="ready-library-info">{p.packId==='user-uploads'&&Date.now()-(p.ts||0)<86400000&&<small className="content-new-badge">New</small>}<span>{p.format==='Static post'?'Single post':p.format}{count?` · ${count===1?'1 page':count+' slides'}`:''}</span><h3>{readySectionName(p)}</h3><span>{status==='draft'?'Saved writing · choose a format later':status==='posted'?'Posted':status==='check'?'Check details first':p.format==='Reel'?'Script ready · filming needed':p.notes&&/photo/i.test(p.notes)?'Text ready · photo suggested':'Text ready · choose any look'}</span></span></button>;})}</div>{!visible.length&&<div><p>No matching posts.</p><button type="button" className="simple-action simple-secondary" onClick={clearFilters}>Clear filters</button></div>}</>}
+      {!upload&&<><p className="simple-muted ready-result-count" role="status">{visible.length} {visible.length===1?'post':'posts'}</p><div className="ready-library-grid">{visible.map(p=>{const look=contentLook(p.stylePair),count=p.format==='Reel'||p.layout==='source-draft'?0:contentDraftFromPost(p).slides.length,status=readyContentStatus(p);return <div key={p.id} style={{position:"relative",minWidth:0}}><button className="simple-card" style={{width:"100%",height:"100%"}} onClick={()=>p.idea?openRepurposeIdea(dispatch,p.idea.id):select(p.id)}><span className="ready-library-cover" style={{background:look.bg,color:look.ink}}>{p.title}</span><span className="ready-library-info">{p.packId==='user-uploads'&&Date.now()-(p.ts||0)<86400000&&<small className="content-new-badge">New</small>}<span>{p.format==='Static post'?'Single post':p.format}{count?` · ${count===1?'1 page':count+' slides'}`:''}</span><h3>{p.idea?'My Content':readySectionName(p)}</h3><strong>{statusOf(p)}</strong><small>{versions(p.id).length||0} {versions(p.id).length===1?'version':'versions'} · {designs.get(p.id)?.length||0} {designs.get(p.id)?.length===1?'design':'designs'}</small><span>{status==='draft'?'Saved writing · choose a format later':status==='posted'?'Posted':status==='check'?'Check details first':p.format==='Reel'?'Script ready · filming needed':p.notes&&/photo/i.test(p.notes)?'Text ready · photo suggested':'Text ready · choose any look'}</span></span></button><button type="button" aria-label={'Favourite '+p.title} aria-pressed={!!(p.idea||p).favourite} style={{position:'absolute',top:3,right:3,width:36,height:36,border:0,borderRadius:20,fontSize:21,background:'#fff',color:'#7a2958'}} onClick={()=>dispatch(p.idea?{type:'update-repurpose-idea',id:p.idea.id,patch:{favourite:!p.idea.favourite}}:{type:'update-content-entry',id:p.id,patch:{favourite:!p.favourite}})}>{(p.idea||p).favourite?'★':'☆'}</button></div>;})}</div>{!visible.length&&<div><p>No matching posts.</p><button type="button" className="simple-action simple-secondary" onClick={clearFilters}>Clear filters</button></div>}</>}
     </>:<section className="ready-fields library-post-detail">
       <div className="library-post-heading">
         <div>
@@ -156,12 +211,25 @@ function ContentLibrary() {
         </Menu>
       </div>
       <div className="ready-actions library-post-actions">
-        {isDraft?<><button type="button" className="simple-action" onClick={()=>startWriting('carousel')}>Make a carousel</button>
+        {saved&&<button className="simple-action" onClick={()=>changed?setReview(true):resume(saved)}>{changed?'Review changes':saved.finished?'View design':'Continue design'}</button>}
+        {pending&&<button className="simple-action" onClick={()=>dispatch({type:'resume-content-draft',id:pending.id})}>Continue writing</button>}
+        {!pending&&(!saved||another)&&(isDraft?<><button type="button" className="simple-action" onClick={()=>startWriting('carousel')}>Make a carousel</button>
           <button type="button" className="simple-action simple-secondary" onClick={()=>startWriting('post')}>Make a single post</button></>
-          :post.format!=='Reel'&&<button type="button" className="simple-action" disabled={opening} onClick={start}>{opening?'Opening canvas…':'Put on canvas'}</button>}
+          :post.format!=='Reel'&&<button type="button" className="simple-action" disabled={opening} onClick={start}>{opening?'Opening canvas…':saved?'Start fresh':'Create design'}</button>)}
         <button type="button" className="simple-action simple-secondary" disabled={!libraryRepurposeSource(post)} onClick={reuseWriting}>Repurpose this post</button>
-        {saved&&<button type="button" className="simple-action simple-secondary" onClick={()=>dispatch({type:'open-project',id:saved.id})}>Open saved design</button>}
+        {saved&&<button className="simple-action simple-secondary" aria-expanded={another} onClick={()=>setAnother(!another)}>{another?'Cancel':'Create another design'}</button>}
+        {saved&&another&&<><button className="simple-action simple-secondary" onClick={()=>copyDesign()}>Duplicate design</button>
+          {!isDraft&&<button className="simple-action simple-secondary" onClick={()=>copyDesign(true)}>Reuse design with new words</button>}</>}
       </div>
+      {review&&changed&&<div className="simple-card"><h3>Original wording</h3><p style={{whiteSpace:'pre-wrap'}}>{saved.librarySnapshot}</p><h3>Updated wording</h3><p style={{whiteSpace:'pre-wrap'}}>{libraryRepurposeSource(post)}</p>
+        <button className="simple-action" onClick={()=>resume(saved)}>Open existing design</button> <button className="simple-action simple-secondary" onClick={()=>setAnother(true)}>Create another design</button></div>}
+      {originals.length>1&&<details><summary>All designs ({originals.length})</summary>{originals.map(p=><button className="simple-action simple-secondary" key={p.id} onClick={()=>resume(p)}>{p.name} · {timeAgo(p.updatedAt)}</button>)}</details>}
+      {versions(post.id).length>0&&<section><h3>Versions</h3>{versions(post.id).map(({idea,version:v})=>
+        <button type="button" className="simple-card" style={{width:'100%',textAlign:'left',marginBottom:6}} key={v.id}
+          onClick={()=>showRepurpose(dispatch,{ideaId:idea.id,versionId:v.id,returnTo:{postId:post.id}})}>
+          <strong>{REPURPOSE_ANGLES[v.angle]?.label||v.angle}</strong> · {v.hook}
+          <small style={{display:'block'}}>{v.formats.map(f=>REPURPOSE_FORMATS[f.format]?.label||f.format).join(' · ')||'Outline ready'}</small>
+        </button>)}</section>}
       {notice&&<p role="alert" className="simple-muted">{notice}</p>}
       {post.confirmation&&<div className="cw-warning"><p>{post.confirmation}</p><label className="cw-check"><input type="checkbox" checked={!!post.confirmed} onChange={e=>patch({confirmed:e.target.checked})}/>I checked these details against my actual products and care instructions.</label></div>}
       <div className="library-reading">
@@ -185,7 +253,7 @@ function ContentLibrary() {
           </article>)}
       </div>
     </section>}<SaveErrorBanner/>{!post&&notice&&<p role="alert">{notice}</p>}
-  </div></main></div>;
+  </div></main>{!upload&&<StudioDock current="ready-content" change={id=>{select('');studioShow(dispatch,id);}}/>}</div>;
 }
 Object.assign(window,{ContentLibrary});
 
