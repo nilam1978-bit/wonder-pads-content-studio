@@ -56,8 +56,9 @@ function ctaPresetElements(canvas, brand, preset, useSlideText=false) {
     const fallback = { x, w: width, align: anchor?.align || 'left', color: anchor?.color || defaultInk,
       fontSize: fontSize * scale, fontFamily: fontFamily || (slot === 'title' ? 'Cormorant Garamond' : 'Montserrat'),
       fontWeight, lineHeight, letterSpacing: slot === 'eyebrow' ? 2 * scale : 0 };
-    return newElement('text', { ...fallback, ...original, text: preset[slot], __role: role,
+    const element=newElement('text', { ...fallback, ...original, text: preset[slot], __role: role,
       textStyle: style, ctaTextSlot: slot, closingPart: 'words', locked: false, hidden: false });
+    return original?element:seedStudioText(element,canvas,brand);
   });
 
   if (!drafts.length) return elements;

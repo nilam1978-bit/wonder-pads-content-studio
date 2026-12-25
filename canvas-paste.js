@@ -92,6 +92,11 @@ function insertCanvasText(target,text){
 }
 function CanvasPasteButton({mobile=false}){
   const clipboard=React.useContext(CanvasPasteContext);
+  if(mobile&&clipboard?.saved)return React.createElement(React.Fragment,null,
+    React.createElement('button',{type:'button',className:'mobile-ribbon-tool mobile-ribbon-page-tool',onClick:clipboard.pasteSaved,
+      style:{background:'#f1cfea',color:'#612953'},'aria-label':'Paste copied elements'},
+      React.createElement(Icon,{name:'paste',size:21}),React.createElement('span',null,'Paste')),
+    React.createElement('button',{type:'button',className:'mobile-ribbon-tool mobile-ribbon-page-tool',title:'Clear copy',onClick:clipboard.clearSaved,'aria-label':'Clear copied elements and return to phone clipboard'},React.createElement(Icon,{name:'close',size:16}),React.createElement('span',null,'Clear')));
   return React.createElement('button',{type:'button',className:mobile?'mobile-ribbon-tool mobile-ribbon-page-tool':'btn-ghost',disabled:!clipboard||clipboard.busy,
     'aria-label':'Paste onto canvas',title:'Paste text, a photo or a sticker',onMouseDown:event=>event.preventDefault(),onClick:()=>clipboard?.paste(),
     style:mobile?undefined:{display:'flex',flexDirection:'column',alignItems:'center',gap:4,padding:'10px 4px',margin:'0 8px',borderRadius:12}},
@@ -112,6 +117,17 @@ function CanvasPasteFallback({request,onClose,onInsert}){
 function CanvasPasteProvider({enabled,children}){
   const {state,dispatch}=useStore(),latest=React.useRef(state),sequence=React.useRef(0);
   latest.current=state;
+  const [saved,setSaved]=React.useState(null);
+  React.useEffect(()=>setSaved(null),[state.activeProjectId]);
+  function saveSelection(elements){
+    setSaved(JSON.parse(JSON.stringify(elements)));
+    setNotice({message:'Copied. Tap Paste on another slide.',dismissAfter:1700});
+  }
+  function pasteSaved(){
+    if(!enabled||!saved)return;
+    dispatch({type:'paste-canvas-elements',...canvasPasteDestination(latest.current),
+      elements:JSON.parse(JSON.stringify(saved)).map(el=>({...el,id:uid()}))});
+  }
   const [busy,setBusy]=React.useState(false),[notice,setNotice]=React.useState(null),[fallback,setFallback]=React.useState(null);
   const projectId=state.activeProjectId,canvasId=activeCanvas(state)?.id;
   React.useEffect(()=>{sequence.current++;setBusy(false);setFallback(null);setNotice(null);return()=>{sequence.current++;};},[enabled,projectId,canvasId]);
@@ -194,7 +210,7 @@ function CanvasPasteProvider({enabled,children}){
     document.addEventListener('paste',onPaste);document.addEventListener('copy',onCopy);
     return()=>{document.removeEventListener('paste',onPaste);document.removeEventListener('copy',onCopy);};
   },[enabled,projectId,canvasId]);
-  return React.createElement(CanvasPasteContext.Provider,{value:{paste,copy,busy}},children,
+  return React.createElement(CanvasPasteContext.Provider,{value:{paste,copy,busy,saved,saveSelection,pasteSaved,clearSaved:()=>setSaved(null)}},children,
     notice&&React.createElement('div',{role:'status',className:'canvas-paste-notice'},notice.message,React.createElement('button',{type:'button','aria-label':'Dismiss paste message',onClick:()=>setNotice(null)},'×')),
     fallback&&React.createElement(CanvasPasteFallback,{request:fallback,onClose:()=>setFallback(null),onInsert:insert}),
     React.createElement('style',null,'.canvas-paste-notice{position:fixed;z-index:3000;bottom:190px;left:50%;transform:translateX(-50%);max-width:calc(100% - 32px);box-sizing:border-box;padding:10px 14px;border:1px solid #decbd9;border-radius:12px;background:#fff9fc;color:#2a1f2a;font:13px/1.5 Montserrat,sans-serif;box-shadow:0 4px 16px #0002}.canvas-paste-notice button{margin-left:10px;min-width:32px;min-height:32px;background:transparent}'));

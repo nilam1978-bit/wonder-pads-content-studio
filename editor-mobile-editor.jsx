@@ -123,8 +123,10 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
   const [fadeDraft,setFadeDraft]=meS(null);
   const [multiSelecting,setMultiSelecting]=meS(false);
   // The active tool opens above the ribbon without changing the canvas layout.
+  const [fontOffer,setFontOffer]=meS(null);
   const [tray, setTray] = meS(null);
   const [textStyleAllSlides,setTextStyleAllSlides]=meS(false);
+  meE(()=>setFontOffer(null),[canvas?.id,state.selection.join(","),textStyleAllSlides]);
   const [fitRequest,setFitRequest]=meS(0);
   // Edit words in the compact popover above the existing ribbon.
   const [wordDraft,setWordDraft]=meS(null);
@@ -263,7 +265,7 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
 
       {/* Canvas area */}
       <div ref={canvasHost} style={{ flex: 1, minHeight: 0, position: 'relative' }}>
-        {openSheet==='pages'?<MobilePagesOverview inline onClose={closeSheet}/>:<MobileCanvasArea fadePreview={draft?.colourChosen ? draft.element : null} fitRequest={fitRequest} onSwipe={openSheet ? undefined : swipeSlide} editingId={editingId} setEditingId={setEditingId}
+        {openSheet==='pages'?<MobilePagesOverview inline onClose={closeSheet}/>:<MobileCanvasArea showActions={!wordDraft&&!openSheet&&!activeTray} fadePreview={draft?.colourChosen ? draft.element : null} fitRequest={fitRequest} onSwipe={openSheet ? undefined : swipeSlide} editingId={editingId} setEditingId={setEditingId}
           showTransformHandles={!activeTray && !openSheet&&!multiSelecting&&state.selection.length<2} multiSelecting={multiSelecting} onToggleSelection={toggleSelected}
           onOverview={!openSheet && !multiSelecting ? () => openTool('pages') : undefined}
           onEditWords={beginEdit} onBackground={()=>{if(!multiSelecting)clearSelection();}} />}
@@ -289,12 +291,14 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
             {wordDraft?.id===primaryEl.id&&primaryEl.type==='text'&&!primaryEl.locked&&<CompactTextEditor key={canvas.id+primaryEl.id} el={primaryEl} onDone={closeWords}/>}
             {activeTray==='adjust'&&!openSheet&&!wordDraft?<MobileImageAdjustments key={canvas.id+primaryEl.id} el={primaryEl} onClose={()=>setTray(null)}/>:<>
             {activeTray && !openSheet && !wordDraft && (
-              <MobileToolTray key={primaryEl.id + activeTray} el={primaryEl} tool={activeTray} allSlides={textStyleAllSlides} onClose={() => setTray(null)} />
+              <MobileToolTray offerFont={setFontOffer} key={primaryEl.id + activeTray} el={primaryEl} tool={activeTray} allSlides={textStyleAllSlides} onClose={() => setTray(null)} />
             )}
+            {fontOffer&&!activeTray&&!wordDraft&&primaryEl.fontFamily===fontOffer&&
+              <MatchingFontPrompt key={primaryEl.id+fontOffer} el={primaryEl} dismiss={()=>setFontOffer(null)}/>}
             <MobileRibbon key={primaryEl.type} label="Selected element tools"
               end={<div className="mobile-ribbon-fixed-actions" role="group" aria-label="Selected element actions">
 
-                <MobileIconAction label="Delete element" icon="trash" onClick={()=>dispatch({type:'delete-elements',ids:[primaryEl.id]})}/>
+
                 <button className="mobile-ribbon-pin mobile-ribbon-done" aria-label="Done selecting" title="Done" onClick={clearSelection}><Icon name="check" size={22}/></button>
               </div>}>
               <MobileSelectionTools el={primaryEl} activeTool={activeTray} allSlides={textStyleAllSlides} onScope={()=>setTextStyleAllSlides(value=>!value)}
@@ -435,7 +439,7 @@ function MobilePagesStrip({ proj, onOpen }) {
   );
 }
 
-function MobileCanvasArea({ fadePreview, fitRequest, onSwipe, onEditWords, editingId: editingIdProp, setEditingId: setEditingIdProp, showTransformHandles = true, onOverview, onBackground, multiSelecting=false, onToggleSelection }) {
+function MobileCanvasArea({ showActions, fadePreview, fitRequest, onSwipe, onEditWords, editingId: editingIdProp, setEditingId: setEditingIdProp, showTransformHandles = true, onOverview, onBackground, multiSelecting=false, onToggleSelection }) {
   const { state, dispatch } = useStore();
   const canvas = activeCanvas(state);
   const swipeStart = meR(null);
@@ -875,6 +879,7 @@ function MobileCanvasArea({ fadePreview, fitRequest, onSwipe, onEditWords, editi
         )}
       </div>
 
+      {showActions&&primary&&stageSize&&!editingId&&<SelectionBubble canvas={canvas} pan={pan} stage={stageSize} handles={handlePosition}/>}
       {handlePosition && <div data-mobile-element-control={primary.id} className="mobile-transform-handles" role="group" aria-label="Canvas transform handles" style={handlePosition}>
         <MobileTransformHandle icon="rotate_element" label="Drag to rotate" onDrag={e => startRotate(e, primary.id)} />
         <MobileTransformHandle icon="move_element" label="Drag to move" onDrag={e => startElementDrag(e, primary.id)} />
@@ -1060,7 +1065,7 @@ function MobileLibraryStrip({title,onExpand,onClose,children,extra}){
   return <section className="mobile-ribbon-panel mobile-library-strip" aria-label={title+' controls'}><div className="mobile-library-strip-row"><div className="mobile-library-scroll" aria-label={title+' choices'}>{children}</div>{onExpand&&<button className="mobile-ribbon-pin mobile-library-expand" aria-label={'Expand '+title+' library'} title="Full library" onClick={onExpand}><Icon name="chevron_u" size={20}/></button>}</div>{extra}</section>;
 }
 
-function MobileFontLibrary({el,onClose,onPick,allSlides=false}){
+function MobileFontLibrary({el,onClose,onPick,offerFont,allSlides=false}){
   const {state,dispatch}=useStore(),[open,setOpen]=meS(false),[search,setSearch]=meS(''),[category,setCategory]=meS('all'),[error,setError]=meS(''),seq=meR(0),latest=meR(null);latest.current={state,el};
   meE(()=>()=>{seq.current++;latest.current=null;},[]);
   const pick=async family=>{
@@ -1081,6 +1086,7 @@ function MobileFontLibrary({el,onClose,onPick,allSlides=false}){
       const live=activeCanvas(current.state)?.elements.find(e=>e.id===el.id);
       if(!live||live.locked)return;
       dispatch({type:'update-element',id:el.id,patch:{...patch,fontWeight:nearestWeight(family,live.fontWeight)}});
+      if(live.fontFamily!==family)offerFont?.(family);
     }catch(e){if(latest.current&&request===seq.current)setError('Could not load this font. Try again.');}
   };
   const choices=ALL_FONT_OPTIONS.filter(f=>(category==='all'||f.kind===category)&&(f.family+' '+f.label).toLowerCase().includes(search.toLowerCase()));
@@ -1490,6 +1496,11 @@ function MobileSelectionTools({ el, activeTool, onTool, allSlides=false, onScope
     {el.type==='text'?<>
       <button type="button" className={chip} aria-label="Text style" aria-expanded={activeTool==='styles'} disabled={locked} onClick={()=>onTool('styles')}>Text style</button>
       {onScope&&<SlideScopeChip allSlides={allSlides} onToggle={onScope} disabled={locked||activeProject(state).canvases.length<2||!slideFontRole(el,activeCanvas(state))}/>}
+      {!el.fromBrand&&!el.qaCoverBadge&&!el.brandSlot&&!el.endpointDecoration&&
+        <select aria-label="Text role" className="pk-select" style={{width:102,flexShrink:0}} disabled={locked}
+          value={el.fontRole||slideFontRole(el,activeCanvas(state))||'custom'} onChange={e=>change({fontRole:e.target.value})}>
+          {Object.entries(STUDIO_TEXT_ROLES).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+        </select>}
       {tool('Edit words','words','Edit')}
       {tool('Font: '+el.fontFamily,'font',<span className="mobile-ribbon-font">{el.fontFamily}</span>)}
       <MobileIconAction label="Duplicate element" icon="duplicate" onClick={()=>dispatch({type:'duplicate-elements',ids:[el.id]})}/>
@@ -1851,3 +1862,60 @@ Object.assign(window, {
   MobileCanvasArea, MobileSelectionOverlay, MobilePagesOverview, MobileDownloadOptions, MobileRenameSheet,
 });
 
+
+function SelectionBubble({canvas,pan,stage,handles}){
+  const {state,dispatch}=useStore(),clipboard=React.useContext(CanvasPasteContext);
+  const items=canvas.elements.filter(e=>state.selection.includes(e.id)&&!e.hidden);
+  if(!items.length||items.some(e=>e.locked))return null;
+  const ids=items.map(e=>e.id),z=state.zoom;
+  const bounds=items.map(e=>{
+    const a=(e.rot||0)*Math.PI/180,c=Math.abs(Math.cos(a)),s=Math.abs(Math.sin(a));
+    const x=pan.x+(e.x+e.w/2)*z,y=pan.y+(e.y+e.h/2)*z;
+    const dx=(e.w*c+e.h*s)*z/2,dy=(e.w*s+e.h*c)*z/2;
+    return {left:x-dx,right:x+dx,top:y-dy,bottom:y+dy};
+  });
+  const edge=(key,fn)=>fn(...bounds.map(b=>b[key]));
+  const left=clamp((edge('left',Math.min)+edge('right',Math.max))/2,69,Math.max(69,stage.width-69));
+  const above=edge('top',Math.min)-42,below=edge('bottom',Math.max)+42;
+  const limit=Math.max(26,stage.height-76);
+  let top=clamp(above>=26?above:below,26,limit);
+  if(handles&&Math.abs(handles.top-top)<49&&Math.abs(handles.left-left)<120)
+    top=handles.top+51<=limit?handles.top+51:Math.max(26,handles.top-51);
+  const stop=e=>e.stopPropagation();
+  return <div role="group" aria-label="Selection actions" data-mobile-element-control={ids[0]}
+    onPointerDown={stop} onTouchStart={stop} onTouchEnd={stop} onClick={stop}
+    style={{position:'absolute',zIndex:50,left,top,transform:'translate(-50%,-50%)',background:'white',display:'flex',borderRadius:24,padding:2,boxShadow:'0 2px 12px #42243c33'}}>
+    {[
+      ['Duplicate','duplicate',()=>dispatch({type:'duplicate-elements',ids})],
+      ['Copy to another slide','copy',()=>clipboard.saveSelection(items)],
+      ['Delete','trash',()=>dispatch({type:'delete-elements',ids})]
+    ].map(([label,icon,run])=><button key={label} type="button" aria-label={label} title={label} onClick={run}
+      style={{padding:0,width:43,height:42,display:'grid',placeItems:'center',background:'none',border:0,color:icon==='trash'?'#a12e42':'#572c50'}}>
+      <Icon name={icon} size={19}/></button>)}
+  </div>;
+}
+
+function MatchingFontPrompt({el,dismiss}){
+  const {state,dispatch}=useStore(),project=activeProject(state),canvas=activeCanvas(state);
+  const [busy,setBusy]=React.useState(false),[error,setError]=React.useState(false);
+  const alive=React.useRef(false);
+  React.useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
+  const role=slideFontRole(el,canvas),family=el.fontFamily;
+  if(!role||el.locked||project.canvases.length<2)return null;
+  const count=project.canvases.reduce((n,c)=>n+c.elements.filter(e=>!e.locked&&slideFontRole(e,c)===role&&e.fontFamily!==family).length,0);
+  if(!count)return null;
+  async function apply(){
+    setBusy(true);
+    try{
+      await loadMobileTextScopeFont(el,canvas,project,true,family);
+      if(!alive.current)return;
+      dispatch({type:'apply-selected-text-style',projectId:project.id,canvasId:canvas.id,elementId:el.id,allSlides:true,patch:{fontFamily:family}});
+      dismiss();
+    }catch{if(alive.current){setBusy(false);setError(true);}}
+  }
+  return <div role="group" aria-label="Matching fonts" style={{display:'flex',alignItems:'center',gap:6,padding:'5px 10px',background:'#fcf1f9',fontSize:13}}>
+    <span style={{flex:1}}>{error?'Font unavailable. Try again.': 'Use '+family+' for '+count+' more '+STUDIO_TEXT_ROLES[role]+' '+(count===1?'box':'boxes')+'?'}</span>
+    <button className="mobile-ribbon-tool" disabled={busy} onClick={apply}>{busy?'Applying…':'All slides'}</button>
+    <button className="mobile-ribbon-pin" aria-label="Dismiss font suggestion" onClick={dismiss}>×</button>
+  </div>;
+}

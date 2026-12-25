@@ -92,7 +92,7 @@ function endpointSlide(kind,heading,body,label,s,brand,W,H,markedHeading=false){
 
 // Use the same editable primitives and measured wrapping as canvas and export.
 function loadCarouselFonts(brand={}){
-  return Promise.all(['800 150px "Montserrat"','italic 800 150px "Montserrat"','400 38px "Montserrat"','600 112px "Cormorant Garamond"','italic 400 108px "Cormorant Garamond"','400 140px "DM Serif Display"','italic 400 140px "DM Serif Display"',...[brand.slideFontHeading,brand.slideFontSubheading].filter(Boolean).map(f=>`400 100px "${f}"`)].map(font=>document.fonts.load(font)));
+  return Promise.all(['800 150px "Montserrat"','italic 800 150px "Montserrat"','400 38px "Montserrat"','600 112px "Cormorant Garamond"','italic 400 108px "Cormorant Garamond"','400 140px "DM Serif Display"','italic 400 140px "DM Serif Display"',...[brand.slideFontHeading,brand.slideFontSubheading,...Object.values(brand.newTextDefaults||{}).map(d=>d.family)].filter(Boolean).map(f=>`400 100px "${f}"`)].map(font=>document.fonts.load(font)));
 }
 function floralHeadlineParts(text){
   const words=String(text||'').trim();

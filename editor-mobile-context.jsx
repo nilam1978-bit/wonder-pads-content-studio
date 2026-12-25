@@ -38,7 +38,7 @@ function MobileImageAdjustments({el,onClose}){
 }
 Object.assign(window,{MobileImageAdjustments});
 
-function MobileToolTray({el,tool,onClose,allSlides=false}){
+function MobileToolTray({offerFont,el,tool,onClose,allSlides=false}){
   const {state,dispatch}=useStore(),canvas=activeCanvas(state),{live,done}=useLiveElementEdit(el.id),host=React.useRef(null);
   const update=patch=>dispatch({type:'update-element',id:el.id,patch});
   const [widthOpen,setWidthOpen]=React.useState(false);
@@ -46,7 +46,7 @@ function MobileToolTray({el,tool,onClose,allSlides=false}){
   if(tool==='styles')return <MobileSelectedTextStyle key={el.id+':'+allSlides} el={el} allSlides={allSlides} onClose={onClose}/>;
   const slider=(label,key,min,max,step=1,value=el[key],make=value=>({[key]:value}),unit='px')=><MobileControlSlider key={label} label={label} unit={unit} value={Number(value)||0} min={min} max={max} step={step} onLive={value=>live(make(value))} onDone={done} onSet={value=>update(make(value))}/>;
   if(['highlight','effects'].includes(tool))return <section className="mobile-ribbon-panel" aria-label={tool==='highlight'?'Highlight controls':'Effects controls'}><TextAppearanceControls key={el.id} el={el} mode={tool} update={update}/></section>;
-  if(tool==='font')return <MobileFontLibrary key={String(allSlides)} el={el} allSlides={allSlides} onClose={onClose}/>;
+  if(tool==='font')return <MobileFontLibrary offerFont={offerFont} key={String(allSlides)} el={el} allSlides={allSlides} onClose={onClose}/>;
   if(tool==='adjust')return <MobileImageAdjustments key={el.id} el={el} onClose={onClose}/>;
   if(['colour','outline','accent'].includes(tool)){const field=tool==='outline'?'stroke':tool==='accent'?'iconAccent':colourKey(el),title=el.type==='text'?'Colour':field==='fill'?'Fill':field==='iconAccent'?'Soft fill':field==='stroke'?'Stroke':'Colour';return <MobileColourLibrary key={field} el={el} field={field} title={title} onClose={onClose}/>;}
   if(['position','flip','fit'].includes(tool))return <MobileLegacyToolTray el={el} tool={tool} onClose={onClose}/>;

@@ -270,12 +270,28 @@ function BrandPanel({ showQuickPlacement = true, showHeading = true, compact = f
         fromBrand: true, role: 'tagline',
       });
     }
-    if (el) dispatch({ type: 'add-element', element: el });
+    if (el) dispatch({ type: 'add-element', element: positionStudioBrand(el,canvas,brand,kind) });
   };
 
   const addHandle = (handle) => {
     if (!canvas) return;
     const w = canvas.w;
+    if(brand.brandPositions?.[handle.id]){
+      const text=newElement('text',{text:handle.value,fromBrand:true,role:'handleText',fontFamily:brand.fontBody});
+      const placed=positionStudioBrand(text,canvas,brand,handle.id);
+      const side=placed.fontSize*1.25,gap=side*.2;
+      const groupWidth=Math.min(w,placed.w+side+gap);
+      const left=(w-groupWidth)*brand.brandPositions[handle.id].x;
+      placed.x=left+side+gap;
+      placed.w=groupWidth-side-gap;
+      placed.align='left';
+      placed.h=textLayout(placed).height;
+      placed.y=Math.max(0,canvas.h-Math.max(side,placed.h))*brand.brandPositions[handle.id].y;
+      const icon=newElement('icon',{name:platformById(handle.platform).icon,color:'#2A1F2A',
+        x:left,y:placed.y,w:side,h:side,fromBrand:true,role:'handleIcon'});
+      dispatch({type:'paste-canvas-elements',projectId:state.activeProjectId,canvasId:canvas.id,elements:[icon,placed]});
+      return;
+    }
     const platform = platformById(handle.platform);
     const iconSize = Math.round(w * 0.05);
     dispatch({ type: 'add-element', element: newElement('icon', {
@@ -676,6 +692,7 @@ function BrandKitModal({ onClose }) {
             placeholder="Your one stop shop for healthy menstruation" />
         </ModalSection>
 
+        <StudioDefaults brand={brand} update={update}/>
         <ModalSection label="Fonts">
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <div>
@@ -868,3 +885,65 @@ Object.assign(window, {
 });
 
 
+
+function StudioDefaults({brand,update}){
+  const text=brand.newTextDefaults||{},positions=brand.brandPositions||{};
+  const [selected,setSelected]=React.useState('logo');
+  const choices=[['logo','Logo',140],['shopName',brand.shopName,50],['tagline',brand.tagline,26],
+    ...(brand.handles||[]).map(h=>[h.id,h.value,28])].filter(([,label])=>label);
+  const [key,label,size]=choices.find(([id])=>id===selected)||choices[0];
+  const pref=positions[key]||{x:.5,y:.5,size};
+  const setPosition=patch=>update({brandPositions:{...positions,[key]:{...pref,...patch}}});
+  const drag=React.useRef(null);
+  const page={w:1080,h:1350};
+  const field={width:'100%',minWidth:0,padding:6,fontSize:14};
+  return <>
+    <ModalSection label="New text defaults">
+      <p style={{fontSize:12}}>Leave a field empty to keep the layout setting. Sizes are in pixels. Existing designs stay unchanged.</p>
+      {Object.entries(STUDIO_TEXT_ROLES).filter(([id])=>id!=='custom').map(([id,name])=>{
+        const item=text[id]||{};
+        const patch=change=>update({newTextDefaults:{...text,[id]:{...item,...change}}});
+        return <div key={id} style={{display:'grid',gridTemplateColumns:'85px 1fr 66px',gap:5,alignItems:'center',marginBottom:6,fontSize:13}}>
+          <span>{name}</span>
+          <select className="pk-select" style={field} aria-label={name+' default font'} value={item.family||''} onChange={e=>patch({family:e.target.value})}>
+            <option value="">Layout</option>
+            {ALL_FONT_OPTIONS.map(f=><option key={f.family} value={f.family}>{f.label}</option>)}
+          </select>
+          <input type="number" inputMode="numeric" min="1" max="400" className="text-input" style={field} placeholder="px" aria-label={name+' default size'} value={item.size||''} onChange={e=>patch({size:clamp(Number(e.target.value),0,400)})}/>
+        </div>;
+      })}
+    </ModalSection>
+    <ModalSection label="Brand size and position">
+      <select className="pk-select" style={field} aria-label="Brand item" value={key} onChange={e=>setSelected(e.target.value)}>
+        {choices.map(([id,name])=><option key={id} value={id}>{name}</option>)}
+      </select>
+      <p style={{fontSize:12}}>Drag the selected item on this 4:5 preview. Saved positions also adapt to square posts.</p>
+      <div style={{position:'relative',margin:'10px auto',width:'min(100%,240px)',aspectRatio:'4/5',overflow:'hidden',background:'#fffafa',border:'1px solid #dbbfce',containerType:'inline-size'}}>
+        {choices.filter(([id])=>id===key||positions[id]).map(([id,name])=>{
+          const active=id===key,logo=id==='logo',pos=active?pref:positions[id];
+          const el=positionStudioBrand({type:logo?'image':'text',text:name,fontFamily:id==='shopName'?brand.fontHeading:brand.fontBody,lineHeight:1.2,fontWeight:400,letterSpacing:0},page,{brandPositions:{[id]:pos}},id);
+          return <div key={id} style={{position:'absolute',left:el.x/10.8+'%',top:el.y/13.5+'%',width:el.w/10.8+'%',height:el.h/13.5+'%',fontSize:(el.fontSize||40)/10.8+'cqw',fontFamily:el.fontFamily,textAlign:'center',lineHeight:1.2,outline:active?'2px solid #97527c':'none',opacity:active?1:.55,zIndex:active?1:0,touchAction:'none',userSelect:'none',cursor:'move',pointerEvents:active?'auto':'none'}}
+            onPointerDown={e=>{
+              e.currentTarget.setPointerCapture(e.pointerId);
+              const box=e.currentTarget.parentElement.getBoundingClientRect();
+              drag.current={startX:e.clientX,startY:e.clientY,...pos,w:box.width*(1-el.w/page.w),h:box.height*(1-el.h/page.h)};
+            }}
+            onPointerMove={e=>{
+              const d=drag.current;
+              if(!d||!e.currentTarget.hasPointerCapture(e.pointerId))return;
+              setPosition({x:d.w>0?clamp(d.x+(e.clientX-d.startX)/d.w,0,1):0,y:d.h>0?clamp(d.y+(e.clientY-d.startY)/d.h,0,1):0});
+            }} onLostPointerCapture={()=>{drag.current=null;}}>
+            {logo&&brand.logo?<img draggable={false} src={brand.logo} alt="Logo" style={{width:'100%',height:'100%',objectFit:'contain',pointerEvents:'none'}}/>:name}
+          </div>;
+        })}
+      </div>
+      <label style={{display:'flex',alignItems:'center',gap:8,fontSize:13}}>Size
+        <input type="range" min={key==='logo'?32:12} max={key==='logo'?500:100} value={pref.size} style={{flex:1,minWidth:0}} onChange={e=>setPosition({size:Number(e.target.value)})}/>{pref.size}px
+      </label>
+      <div style={{display:'flex',gap:8,marginTop:8}}>
+        <button type="button" className="btn btn-tonal" onClick={()=>setPosition({x:.5,y:.5})}>Centre</button>
+        <button type="button" className="btn btn-tonal" disabled={!positions[key]} onClick={()=>{const next={...positions};delete next[key];update({brandPositions:next});}}>Reset item</button>
+      </div>
+    </ModalSection>
+  </>;
+}
