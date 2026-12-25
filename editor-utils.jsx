@@ -309,6 +309,23 @@ function newQaCoverBadge(canvas) {
   el.h=textLayout(el).height;
   return el;
 }
+function restoreQaCoverBadge(badge, canvas) {
+  const layoutChangedBadge=badge.closingPart==='words';
+  if (badge.locked || (!layoutChangedBadge && badge.fontFamily===QA_COVER_BADGE_FONT &&
+      badge.fontWeight===400 && !badge.italic && badge.align==='center' && badge.textEffect==='pill')) return badge;
+  const original=newQaCoverBadge(canvas);
+  const restored={...badge,
+    fontFamily:original.fontFamily,fontWeight:original.fontWeight,fontSize:original.fontSize,
+    italic:false,underline:false,align:original.align,lineHeight:original.lineHeight,letterSpacing:original.letterSpacing,
+    textStyle:original.textStyle,__role:original.__role,textEffect:original.textEffect,textEffectColor:original.textEffectColor,
+    ...(layoutChangedBadge?{x:original.x,y:original.y,w:original.w}:{})
+  };
+  delete restored.brandFontBase;
+  delete restored.closingPart;
+  delete restored.closingSample;
+  restored.h=textLayout(restored).height;
+  return restored;
+}
 function ctaEngagementElements(canvas,color='#2A1F2A') {
   const scale=Math.min(canvas.w,canvas.h)/1080;
   const ink=String(color).replace(/[^#a-zA-Z0-9(),.% -]/g,'');
@@ -341,7 +358,7 @@ function applyBrandSlideFonts(canvas, brand = {}) {
       if(el.w===size&&el.h===size)return el;
       changed=true;return {...el,x:el.x+el.w-size,w:size,h:size};
     }
-    if(el.type!=='text'||el.fromBrand||el.brandSlot||el.engagementAction||el.endpointDecoration)return el;
+    if(el.type!=='text'||el.qaCoverBadge||el.fromBrand||el.brandSlot||el.engagementAction||el.endpointDecoration)return el;
     const role=el.__role||el.role;
     const key=role==='heading'?'slideFontHeading':role==='sub'?'slideFontSubheading':null;
     if(!key)return el;
@@ -379,7 +396,7 @@ function slideTextRole(el,canvas) {
   return 'body';
 }
 function slideFontRole(el, canvas) {
-  if (el.type !== 'text' || el.fromBrand || el.hidden) return null;
+  if (el.type !== 'text' || el.qaCoverBadge || el.fromBrand || el.hidden) return null;
   const role = slideTextRole(el, canvas);
   if (role === 'eyebrow') return 'eyebrow';
   if (['h1', 'h2'].includes(role) || ['heading', 'sub'].includes(el.__role)) return 'heading';
@@ -400,15 +417,15 @@ function applySlideFonts(canvas, fonts) {
 function styleSlideText(canvas) {
   const scale=Math.min(canvas.w,canvas.h)/1080;
   let elements=canvas.elements.map(el=>{
-    if(el.type!=='text'||el.fromBrand)return el;
+    if(el.type!=='text'||el.qaCoverBadge||el.fromBrand)return el;
     const role=slideTextRole(el,canvas),style=SLIDE_TEXT_STYLES[role]||SLIDE_TEXT_STYLES.body;
     const next={...el,...style,textStyle:role,fontSize:style.fontSize*scale};
     delete next.label;
     next.h=textLayout(next).height;
     return next;
   });
-  const title=elements.find(e=>e.__role==='heading');
-  if(title)elements=elements.map(e=>e.__role==='body'?{...e,y:title.y+title.h+42*scale}:e);
+  const title=elements.find(e=>e.__role==='heading'&&!e.qaCoverBadge);
+  if(title)elements=elements.map(e=>e.__role==='body'&&!e.qaCoverBadge?{...e,y:title.y+title.h+42*scale}:e);
   return {...canvas,elements:cleanSlideSwipe(elements,canvas)};
 }
 function cleanSlideSwipe(elements,canvas) {
@@ -893,8 +910,17 @@ function reducer(state, action) {
       const project=state.projects.find(p=>p.id===state.activeProjectId),cover=project?.canvases[0];
       if(!cover)return state;
       const existing=cover.elements.find(el=>el.qaCoverBadge&&!el.hidden);
-      if(existing)return {...state,selection:[existing.id],
-        projects:project.activeCanvasId===cover.id?state.projects:state.projects.map(p=>p.id===project.id?{...p,activeCanvasId:cover.id}:p)};
+      if(existing){
+        const badge=restoreQaCoverBadge(existing,cover);
+        if(badge!==existing){
+          const next=activeProjectMutate(p=>({...patchCanvas(p,cover.id,{
+            elements:cover.elements.map(el=>el.id===badge.id?badge:el),
+          }),activeCanvasId:cover.id}));
+          return {...next,selection:[badge.id]};
+        }
+        return {...state,selection:[existing.id],
+          projects:project.activeCanvasId===cover.id?state.projects:state.projects.map(p=>p.id===project.id?{...p,activeCanvasId:cover.id}:p)};
+      }
       const badge=newQaCoverBadge(cover);
       return {...activeProjectMutate(p=>({...patchCanvas(p,cover.id,{elements:[...cover.elements,badge]}),
         activeCanvasId:cover.id})),selection:[badge.id]};

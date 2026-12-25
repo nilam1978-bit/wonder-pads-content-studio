@@ -1,6 +1,7 @@
 // Share presentation only; never copy wording, element geometry or media.
 const SLIDE_COPY_TEXT_KEYS=['fontFamily','fontSize','fontWeight','italic','underline','color','align','lineHeight','letterSpacing','opacity','textEffect','textEffectColor','textOutlineThickness','keywordHighlightStyle','keywordHighlightColor'];
 function copyStyleTextRole(el){
+  if(el.qaCoverBadge)return null;
   if(el.type!=='text'||el.fromBrand||el.locked||el.hidden)return null;
   const role=el.__role||el.role||el.textStyle||'body';
   if(['handle','website','instagram','number','label','swipe'].includes(role)||['handle','label'].includes(el.textStyle))return null;

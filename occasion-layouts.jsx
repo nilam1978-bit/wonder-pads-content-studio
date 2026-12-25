@@ -18,7 +18,7 @@ function occasionLayoutCanvas(canvas, brand, layout, {keepWords=false} = {}) {
   const ink = '#303247', paper = '#FFFDF9', ring = '#C995B6', sage = '#DCE6D8';
   const isPhoto = layout.kind === 'photo';
   const isClosing = layout.kind === 'signature';
-  const authored = canvas.elements.filter(element => element.type === 'text' && !element.locked &&
+  const authored = canvas.elements.filter(element => element.type === 'text' && !element.qaCoverBadge && !element.locked &&
     !element.fromBrand && !element.brandSlot && !element.endpointDecoration && !element.engagementAction &&
     !['handle', 'action'].includes(element.closingPart) &&
     !['swipe', 'number', 'counter', 'engagementLabel'].includes(element.__role) &&
@@ -165,11 +165,12 @@ function occasionLayoutCanvas(canvas, brand, layout, {keepWords=false} = {}) {
     color: isClosing ? ink : '#FFF8ED', align: isClosing ? 'center' : 'right',
   });
   const fitted = resizeSlideToFit({ w: W, h: H, elements }, canvas);
-  const existing = canvas.elements.filter(element => !authored.includes(element) && element !== photo &&
+  const existing = canvas.elements.filter(element => element.qaCoverBadge ||
+    (!authored.includes(element) && element !== photo &&
     (element.locked && !element.fromBrand || !element.fromBrand && !element.contentDecoration &&
       !element.endpointDecoration && !element.engagementAction && !element.ctaGroup &&
       (!element.closingPart || element.closingPart === 'photo' && element.src) &&
-      !['swipe', 'number', 'counter', 'engagementLabel'].includes(element.__role)));
+      !['swipe', 'number', 'counter', 'engagementLabel'].includes(element.__role))));
   return { ...canvas, occasionLayoutId: layout.id, closingLayoutId: null,
     bg: { type: 'color', value: layout.bg }, elements: [...fitted.elements, ...existing] };
 }

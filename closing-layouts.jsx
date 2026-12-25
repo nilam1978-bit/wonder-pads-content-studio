@@ -26,7 +26,7 @@ function closingLayoutCanvas(canvas, brand, layout, {keepWords=false} = {}) {
   const w = 1080, h = 1350;
   const photoLayout = layout.id === 'photo';
   const old = canvas.elements;
-  const authoredText = old.filter(el => el.type === 'text' && !el.locked && !el.fromBrand &&
+  const authoredText = old.filter(el => el.type === 'text' && !el.qaCoverBadge && !el.locked && !el.fromBrand &&
     !el.brandSlot && !el.engagementAction && !el.endpointDecoration &&
     !['handle', 'action'].includes(el.closingPart) &&
     !['swipe', 'number', 'counter', 'engagementLabel'].includes(el.__role) &&
@@ -39,10 +39,10 @@ function closingLayoutCanvas(canvas, brand, layout, {keepWords=false} = {}) {
   const slidePhoto = old.find(el => ['image', 'frame'].includes(el.type) && el.src && !el.hidden &&
     !el.locked && !el.fromBrand && !el.stickerId && !el.ctaGroup && el.closingPart !== 'portrait' && !isBrandLogo(el));
   const photo = priorFrame?.src ? priorFrame : slidePhoto || priorFrame;
-  const assets = old.filter(el => !authoredText.includes(el) && !(photoLayout && el === photo) &&
+  const assets = old.filter(el => el.qaCoverBadge || (!authoredText.includes(el) && !(photoLayout && el === photo) &&
     (el.locked && !el.fromBrand || !el.fromBrand && !el.contentDecoration && !el.endpointDecoration &&
       !el.ctaGroup && !el.engagementAction && !['swipe', 'number', 'counter', 'engagementLabel'].includes(el.__role) &&
-      (!el.closingPart || el.closingPart === 'photo' && el.src)));
+      (!el.closingPart || el.closingPart === 'photo' && el.src))));
 
   const elements = [];
   const add = (type, patch) => elements.push(newElement(type, { closingPart: 'decoration', ...patch }));
@@ -214,10 +214,10 @@ function closingLayoutCanvas(canvas, brand, layout, {keepWords=false} = {}) {
 function starterSlideLayoutCanvas(canvas, brand, layout, {keepWords=false} = {}) {
   const starter = layout.starter;
   const fitted = starter.brandLayout ? brandBackgroundElements(starter.brandLayout, canvas, brand) : fitTemplateToCanvas(starter, canvas);
-  const editable = canvas.elements.filter(el => !el.fromBrand && !el.contentDecoration && !el.ctaGroup &&
+  const editable = canvas.elements.filter(el => el.qaCoverBadge || (!el.fromBrand && !el.contentDecoration && !el.ctaGroup &&
     !el.endpointDecoration && !el.engagementAction && !['swipe', 'counter', 'number'].includes(el.__role) &&
     (!el.closingPart || el.closingPart === 'photo' && el.src ||
-      el.type === 'text' && el.closingPart === 'words' && (keepWords || el.text !== el.closingSample)));
+      el.type === 'text' && el.closingPart === 'words' && (keepWords || el.text !== el.closingSample))));
   const artwork = fitted.filter(el => el.type !== 'text' || el.fromBrand);
   const sample = starter.slideKind ? starterBackgroundElements(starter, canvas, brand).filter(el => !el.fromBrand) :
     fitted.filter(el => el.type === 'text' && !el.fromBrand);
