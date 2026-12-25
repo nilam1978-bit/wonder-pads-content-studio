@@ -430,3 +430,41 @@
 .rp-angle-card{padding:10px 12px}
 .studio-resume.feature{border:0;background:none;box-shadow:none;padding:6px 0}
 @media(max-width:639px){.simple-shell .wpr-brand-kit-section>div:last-child{padding:0!important}}
+
+/* Keep writing tools close to the text area, including in short phone viewports. */
+.cw-shell .studio-source-tabs[aria-label="Writing workspace"] {
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:4px;margin:4px auto;width:min(calc(100% - 20px),820px);
+}
+.cw-entry-shell.cw-shell .studio-source-tabs[aria-label="Writing workspace"] {
+  grid-template-columns:repeat(3,minmax(0,1fr));
+}
+.cw-shell .studio-source-tabs[aria-label="Writing workspace"] button {
+  min-height:36px;padding:4px;font-size:13px;
+}
+.cw-shell.cw-entry-shell .studio-write-actions {
+  display:grid;grid-template-columns:1fr 1.12fr .8fr 1.12fr;gap:3px;padding:4px 10px;
+}
+.cw-shell.cw-entry-shell .studio-write-actions :is(button,.studio-upload-source) {
+  min-width:0;min-height:36px;padding:4px 2px;font-size:12px;line-height:1.2;border-radius:8px;
+}
+.cw-shell.cw-entry-shell.cw-entry-typing .studio-write-actions {display:none}
+@media(max-width:639px){
+  .cw-shell.cw-entry-shell .studio-section-header.cw-header{padding:2px 8px;gap:6px}
+  .cw-shell.cw-entry-shell .cw-header .studio-section-icon{display:none}
+  .cw-shell.cw-entry-shell .cw-header .studio-section-heading h1{font-size:20px}
+  .cw-shell.cw-entry-shell .cw-header .studio-section-actions{flex:none;white-space:nowrap}
+  .cw-shell.cw-entry-shell .cw-entry-markers{padding:2px 10px;gap:5px}
+  .cw-shell.cw-entry-shell .cw-entry-markers button{min-height:36px;padding:4px 9px;border-radius:9px}
+  .cw-shell.cw-entry-shell .cw-entry-markers .cw-entry-help{width:36px;border-radius:50%}
+  .cw-shell.cw-entry-shell textarea.cw-source{box-sizing:border-box;min-width:0;width:100%;padding:12px 14px;font-size:16px;line-height:1.5}
+  .cw-shell.cw-entry-shell .cw-entry-wordbar{min-height:34px;margin:0 12px}
+  .cw-shell.cw-entry-shell .cw-entry-wordbar button{min-height:34px;padding-block:3px}
+  .cw-shell.cw-entry-shell .cw-entry-footer{padding:4px 10px calc(5px + env(safe-area-inset-bottom,0px))}
+  .cw-shell.cw-entry-shell .cw-entry-footer-inner{gap:4px}
+  .cw-shell.cw-entry-shell .cw-entry-options{min-height:34px;padding:4px 8px;font-size:12px}
+  .cw-shell.cw-entry-shell .cw-entry-actions button{padding:6px 4px;min-height:40px}
+}
+@media(max-width:360px){
+  .cw-shell.cw-entry-shell .studio-write-actions :is(button,.studio-upload-source){font-size:11px}
+}
