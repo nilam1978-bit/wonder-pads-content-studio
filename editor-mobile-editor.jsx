@@ -281,7 +281,7 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
             <ColorFadeOptions el={draft.element} compact onChange={updateFade}/>
           </MobileColorFadePanel>
         </div>}
-        {openSheet==='style' && <MobileSlideStyle key={proj.id} canvas={canvas} project={proj} onClose={closeSheet} />}
+        {openSheet==='style' && <MobileSlideLayout key={canvas.id} canvas={canvas} project={proj} onClose={closeSheet} />}
         {openSheet==='bg' && <MobileSlideBackground key={canvas.id} canvas={canvas} project={proj} onClose={closeSheet} />}
         {(multiSelecting||state.selection.length>1)&&!openSheet&&<div className="mobile-ribbon-context"><MobileMultiTools onDone={clearSelection}/></div>}
         {primaryEl && !multiSelecting&&state.selection.length<2 && !openSheet && (
@@ -1001,9 +1001,14 @@ function MobileElementsLibrary({tool,onChoose,onClose,onConfigureFade}){
 }
 
 function MobileInsertLibrary({tool,onClose,onConfigureFade}){
-  const [open,setOpen]=meS(false),host=meR(null);
+  const {state}=useStore();
+  const [open,setOpen]=meS(false),[ctaOpen,setCtaOpen]=meS(false),host=meR(null);
+  const canvas=activeCanvas(state),project=activeProject(state);
+  if(tool==='text'&&ctaOpen)return <MobileDesignPicker title="CTA presets" onClose={()=>setCtaOpen(false)}>
+    <MobileCtaWording canvas={canvas}/>
+  </MobileDesignPicker>;
   const title={text:'Text',images:'Images',shapes:'Shapes',frames:'Frames'}[tool];
-  const content=tool==='text'?<MobileTextPresets/>:tool==='images'?<ImagesPanel/>:tool==='shapes'?<ShapesPanel onConfigureFade={onConfigureFade}/>:<FramesPanel/>;
+  const content=tool==='text'?<MobileTextPresets onCta={isMobileClosingSlide(canvas,project)?()=>setCtaOpen(true):undefined}/>:tool==='images'?<ImagesPanel/>:tool==='shapes'?<ShapesPanel onConfigureFade={onConfigureFade}/>:<FramesPanel/>;
   const items=<div ref={host} className={open&&tool!=='text'?'mobile-insert-full':'mobile-insert-preview'} data-tool={tool}>{content}</div>;
   return open?<MobileLibraryDrawer title={title+' library'} onDismiss={onClose} onClose={()=>setOpen(false)}>{items}</MobileLibraryDrawer>:<MobileLibraryStrip title={title} onExpand={['images','shapes'].includes(tool)?()=>setOpen(true):undefined} onClose={onClose}>{tool==='images'&&<button className="mobile-insert-upload" onClick={()=>host.current?.querySelector('input[type=file]')?.click()} aria-label="Upload images"><Icon name="upload" size={22}/><span>Upload</span></button>}{items}</MobileLibraryStrip>;
 }
@@ -1104,81 +1109,86 @@ function mobileSlideLooks(){
   return CONTENT_LOOKS.filter(look=>look.id!=='blank'&&!look.background);
 }
 
-function mobileEndpointPairs(){
-  const starters=(window.STARTER_TEMPLATES||TEMPLATES).map(starter=>({
-    id:'starter-'+starter.name,name:starter.name,starter,
-  }));
-  const coverPair=cover=>({
-    id:cover.id,name:cover.shortName||cover.name,cover,
-    ending:OCCASION_CLOSINGS.find(layout=>layout.id===cover.matchingCtaId) ||
-      (cover.starter?.slideKind==='hook'
-        ? starters.find(layout=>layout.starter.slideKind==='cta'&&layout.starter.bg===cover.starter.bg)
-        : undefined),
-  });
-  return [
-    ...mobileSlideLooks().map(look=>({id:look.id,name:look.name,look})),
-    ...OCCASION_COVERS.map(coverPair),
-    ...CLOSING_LAYOUTS.map(ending=>({id:'ending-'+ending.id,name:ending.name,ending})),
-    ...starters.filter(layout=>layout.starter.slideKind!=='cta').map(coverPair),
-    ...starters.filter(layout=>layout.starter.slideKind==='cta'&&
-      !starters.some(cover=>cover.starter.slideKind==='hook'&&cover.starter.bg===layout.starter.bg))
-      .map(ending=>({id:ending.id,name:ending.name,ending})),
-  ];
+const MOBILE_EVERYDAY_LAYOUTS=[
+  {id:'large-text',name:'Large text',look:'gentle',headingScale:1.25},
+  {id:'editorial',name:'Editorial',look:'informative'},
+  {id:'statement',name:'Statement',look:'clear'},
+  {id:'framed',name:'Framed',look:'handmade'},
+];
+
+function isMobileClosingSlide(canvas,project){
+  return !!canvas&&(canvas.slideKind==='cta'||canvas.standardCta||
+    (project?.canvases.length>1&&project.canvases.at(-1)?.id===canvas.id));
 }
 
-function endpointPalette(pair){
-  if(pair.look)return pair.look;
-  const layout=pair.cover||pair.ending;
-  const bg=layout.bg||layout.starter?.bg||'#FFF9FC';
-  return {bg,ink:textContrastColor(bg)};
+function mobileLayoutChoices(tab,closing){
+  if(tab==='events')return closing?OCCASION_CLOSINGS:OCCASION_COVERS;
+  return closing?[...MOBILE_EVERYDAY_LAYOUTS,...CLOSING_LAYOUTS]:MOBILE_EVERYDAY_LAYOUTS;
 }
 
-function renderMobileEndpoint(slide,layout,look,brand){
-  if(layout){
-    const rendered=renderLayoutPreview(slide,brand,layout,{keepWords:true});
-    return rendered&&{...rendered,colourLookId:null};
-  }
-  return applySlideBackground(slide,{replace:true,bg:{type:'color',value:look.bg},ink:look.ink,lookId:look.id});
+function MobileLayoutThumbnail({canvas,brand,layout,kind,palette}){
+  const preview=React.useMemo(()=>{
+    if(!layout.look)return renderLayoutPreview(canvas,brand,layout,{keepWords:true});
+    const sample=canvas.elements.some(el=>isContentText(el)&&!el.hidden&&!el.qaCoverBadge)
+      ? canvas
+      : {...canvas,elements:[...canvas.elements,newElement('text',{__role:'heading',textStyle:'h1',text:'Your heading'})]};
+    return renderExistingContentLayout(sample,brand,layout,kind,palette);
+  },[canvas,brand,layout,kind,palette]);
+  return preview?<MiniPreview canvas={preview} fluid/>:null;
 }
 
-function EndpointThumbnail({slide,layout,look,brand,fallback}){
-  if(layout)return <SlideLayoutThumbnail canvas={slide} brand={brand} layout={layout} useSlideWords/>;
-  const title=slide.elements.find(el=>el.type==='text'&&!el.hidden&&slideFontRole(el,slide)==='heading');
-  return <span aria-hidden="true" className="mobile-endpoint-sample" style={{background:look.bg,color:look.ink}}>
-    <span style={{fontFamily:title?.fontFamily}}>{title?.text?.trim()||fallback}</span>
-  </span>;
-}
-
-function MobileTemplatePairs({canvas,project,cover,ending}){
+function MobileSlideLayout({canvas,project,onClose}){
   const {state,dispatch}=useStore();
+  const [tab,setTab]=meS(()=>[...OCCASION_COVERS,...OCCASION_CLOSINGS].some(layout=>layout.id===canvas.occasionLayoutId)?'events':'everyday');
   const [error,setError]=meS(false);
-  const pairs=React.useMemo(mobileEndpointPairs,[]);
-  function apply(pair,look){
-    const first=renderMobileEndpoint(cover,pair.cover,look,state.brand);
-    const last=ending&&renderMobileEndpoint(ending,pair.ending,look,state.brand);
-    if(!first||(ending&&!last)){setError(true);return;}
+  const closing=isMobileClosingSlide(canvas,project);
+  const kind=closing?'cta':canvas.id===project.canvases[0].id?'hook':'content';
+  const choices=mobileLayoutChoices(tab,closing);
+  const colours=CONTENT_LOOKS.filter(look=>look.id!=='blank');
+  const chosenColour=colours.find(look=>look.id===canvas.colourLookId);
+  const activeLayout=canvas.mobileLayoutId||canvas.occasionLayoutId||canvas.closingLayoutId;
+  const recolour=(slide,look)=>applySlideBackground(slide,{
+    replace:true,bg:{type:'color',value:look.bg},ink:look.ink,lookId:look.id,
+  });
+  function apply(layout){
+    const preview=layout.look
+      ? renderExistingContentLayout(canvas,state.brand,layout,kind,chosenColour)
+      : renderLayoutPreview(canvas,state.brand,layout,{keepWords:true});
+    if(!preview){setError(true);return;}
+    const styled=!layout.look&&chosenColour?recolour(preview,chosenColour):preview;
+    dispatch({type:'update-canvas',id:canvas.id,patch:{
+      bg:styled.bg,elements:styled.elements,contentLook:styled.contentLook,
+      mobileLayoutId:layout.id,colourLookId:chosenColour?.id??null,
+      occasionLayoutId:styled.occasionLayoutId,closingLayoutId:styled.closingLayoutId,
+    }});
+    dispatch({type:'set-selection',ids:[]});
     setError(false);
-    dispatch({type:'apply-cover-cta-pair',projectId:project.id,canvasId:canvas.id,cover:first,cta:last});
   }
-  const isApplied=(slide,layout,look)=>layout
-    ? (slide.occasionLayoutId||slide.closingLayoutId)===layout.id
-    : look.id ? slide.colourLookId===look.id
-    : slide.bg?.type==='color'&&slide.bg.value===look.bg;
-  return <div className="mobile-endpoint-list" data-paired={!!ending}>
-    <div className="mobile-endpoint-columns" aria-hidden="true">
-      <span></span><span>Cover</span>{ending&&<span>Ending</span>}
-    </div>
-    {pairs.filter(pair=>ending||pair.cover||pair.look).map(pair=>{
-      const look=endpointPalette(pair);
-      const applied=isApplied(cover,pair.cover,look)&&(!ending||isApplied(ending,pair.ending,look));
-      return <button className="mobile-endpoint-row" key={pair.id} type="button" aria-pressed={applied} onClick={()=>apply(pair,look)}>
-        <span>{pair.name}</span>
-        <EndpointThumbnail slide={cover} layout={pair.cover} look={look} brand={state.brand} fallback="Cover"/>
-        {ending&&<EndpointThumbnail slide={ending} layout={pair.ending} look={look} brand={state.brand} fallback="Ending"/>}
-        <span aria-hidden="true">{applied&&<Icon name="check" size={16}/>}</span>
-      </button>;
-    })}
-    {error&&<p role="alert">This pair could not be applied. Choose another template.</p>}
+  return <div className="mobile-ribbon-context mobile-design-context">
+    <MobileDesignPicker title="Layout" onClose={onClose}>
+      <div className="mobile-style-drawer-tabs" role="group" aria-label="Layout category">
+        {[['everyday','Everyday'],['events','Events']].map(([id,label])=><button type="button" key={id}
+          aria-pressed={tab===id} onClick={()=>{setTab(id);setError(false);}}>{label}</button>)}
+      </div>
+      <div className="mobile-layout-rail" key={tab} aria-label="Layout thumbnails">
+        {choices.map(layout=><button type="button" key={layout.id} className="mobile-layout-thumb"
+          aria-label={layout.shortName||layout.name} title={layout.shortName||layout.name}
+          aria-pressed={activeLayout===layout.id} onClick={()=>apply(layout)}>
+          <MobileLayoutThumbnail canvas={canvas} brand={state.brand} layout={layout} kind={kind} palette={chosenColour}/>
+        </button>)}
+      </div>
+      <div className="mobile-layout-colours">
+        <span>Colours</span><div className="mobile-layout-swatches" role="group" aria-label="Brand colours">
+          {colours.map(look=><button key={look.id} type="button" aria-label={look.name} title={look.name}
+            aria-pressed={chosenColour?chosenColour.id===look.id:canvas.bg?.type==='color'&&canvas.bg.value===look.bg}
+            onClick={()=>dispatch({type:'set-slide-background',canvasId:canvas.id,replace:true,
+              bg:{type:'color',value:look.bg},ink:look.ink,lookId:look.id})}>
+            <span style={{background:look.bg,color:look.ink}}><Icon name="check" size={13}/></span>
+          </button>)}
+        </div>
+      </div>
+      {error&&<p role="alert">This layout couldn’t be applied.</p>}
+    </MobileDesignPicker>
   </div>;
 }
 
@@ -1191,7 +1201,6 @@ function MobileCtaWording({canvas}){
     const elements=ctaPresetElements(canvas,state.brand,preset,true);
     if(!elements){setError(true);return;}
     dispatch({type:'update-canvas',id:canvas.id,patch:{elements}});
-    dispatch({type:'set-selection',ids:[]});
     setError(false);
     setDraft(null);
   };
@@ -1209,39 +1218,13 @@ function MobileCtaWording({canvas}){
       {CTA_TEXT_PRESETS.map(preset=>{
         const applied=Object.keys(current).every(key=>current[key]===preset[key]);
         return <button className="mobile-cta-row" key={preset.id} type="button" aria-pressed={applied} onClick={()=>apply(preset)}>
-          <span><strong>{preset.label}</strong><small>{preset.title}</small></span>
+          <span><strong>{{save:'Save this post',message:'Message me',shop:'Explore the shop'}[preset.id]||preset.label}</strong><small>{preset.title}</small></span>
           {applied&&<Icon name="check" size={16}/>}
         </button>;
       })}
       <button className="mobile-cta-row" type="button" onClick={()=>{setDraft(current);setError(false);}}>Edit wording<Icon name="chevron_r" size={16}/></button>
     </>}
     {error&&<p role="alert">The wording could not fit or the CTA text is locked.</p>}
-  </div>;
-}
-
-function MobileSlideStyle({canvas,project,onClose}){
-  const {dispatch}=useStore();
-  const [tab,setTab]=meS('pairs');
-  const cover=project.canvases[0],last=project.canvases.at(-1),ending=last.id!==cover.id?last:null;
-  function chooseTab(next){
-    setTab(next);
-    const target=next==='wording'?last:cover;
-    if(target.id!==canvas.id)dispatch({type:'set-active-canvas',id:target.id});
-  }
-  return <div className="mobile-ribbon-context mobile-design-context">
-    <section className="mobile-ribbon-panel mobile-design-picker mobile-style-drawer" aria-label="Style">
-      <header>
-        <div className="mobile-style-drawer-tabs" role="group" aria-label="Style choices">
-          <button type="button" aria-pressed={tab==='pairs'} onClick={()=>chooseTab('pairs')}>{ending?'Cover & ending':'Cover'}</button>
-          <button type="button" aria-pressed={tab==='wording'} onClick={()=>chooseTab('wording')}>CTA wording</button>
-        </div>
-        <button type="button" className="mobile-ribbon-pin" onClick={onClose}>Done</button>
-      </header>
-      <div className="mobile-ribbon-panel-body" key={tab}>
-        {tab==='pairs'?<MobileTemplatePairs canvas={canvas} project={project} cover={cover} ending={ending}/>:
-          <MobileCtaWording canvas={last}/>}
-      </div>
-    </section>
   </div>;
 }
 
@@ -1362,9 +1345,9 @@ function MobileSlideBackground({ canvas, project, onClose }) {
   </div>;
 }
 
-function MobileTextPresets(){
+function MobileTextPresets({onCta}){
   const {state,dispatch}=useStore(),canvas=activeCanvas(state);
-  return <div style={{display:'grid',gap:6}}>{[['qa-cover-badge','eyebrow','Q & A series badge'],['eyebrow','eyebrow','Eyebrow'],['h1','heading','Heading'],['h2','sub','Subheading'],['body','body','Body text']].map(([style,role,label])=><button key={style} className="btn btn-tonal" style={{minHeight:44,padding:'10px 12px',textAlign:'left',justifyContent:'flex-start',fontSize:style==='h1'?23:style==='h2'?19:15}} onClick={()=>dispatch(style==='qa-cover-badge'?{type:'add-qa-cover-badge'}:{type:'add-element',element:style==='eyebrow'?newEyebrowText(canvas):newElement('text',{...SLIDE_TEXT_STYLES[style],text:label,textStyle:style,__role:role,x:86,y:canvas.h*.35,w:canvas.w-172})})}>{label}</button>)}</div>;
+  return <div style={{display:'grid',gap:6}}>{onCta&&<button type="button" className="btn btn-tonal mobile-text-cta" onClick={onCta}>CTA presets</button>}{[['qa-cover-badge','eyebrow','Q & A series badge'],['eyebrow','eyebrow','Eyebrow'],['h1','heading','Heading'],['h2','sub','Subheading'],['body','body','Body text']].map(([style,role,label])=><button key={style} className="btn btn-tonal" style={{minHeight:44,padding:'10px 12px',textAlign:'left',justifyContent:'flex-start',fontSize:style==='h1'?23:style==='h2'?19:15}} onClick={()=>dispatch(style==='qa-cover-badge'?{type:'add-qa-cover-badge'}:{type:'add-element',element:style==='eyebrow'?newEyebrowText(canvas):newElement('text',{...SLIDE_TEXT_STYLES[style],text:label,textStyle:style,__role:role,x:86,y:canvas.h*.35,w:canvas.w-172})})}>{label}</button>)}</div>;
 }
 
 function MobileAiTools({canvas,onClose}){
@@ -1413,7 +1396,7 @@ function MobileAiTools({canvas,onClose}){
 function MobilePageTools({ activeTool, onOpen }) {
   const tools = [
     ['text','text','Text'],['images','images','Images'],
-    ['elements','shapes','Elements'],['style','sliders','Style'],['bg','bg','BG'],['brand','brand_kit','Brand'],
+    ['elements','shapes','Elements'],['style','sliders','Layout'],['bg','bg','BG'],['brand','brand_kit','Brand'],
   ];
   return (
     <>
