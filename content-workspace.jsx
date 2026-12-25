@@ -263,7 +263,7 @@ function ContentWorkspace({startWithWords=false}) {
   const previewSplit=()=>{try{const next=contentSplitSlide(slide),slides=[...draft.slides.slice(0,index),...next,...draft.slides.slice(index+1)],splitSettings={...settings,split:'markers'};setReview({slides,source:contentSlidesSource(slides,splitSettings),settings:splitSettings,original:draft.source,label:'Review split into two slides'});}catch(e){setError(e.message);}};
   const back=()=>{if(draft.projectId)dispatch({type:'open-project',id:draft.projectId});else if(draft.returnView==='ready-content')showLibraryPost(dispatch,draft.contentEntryId);else{setShowEntry(true);setTab('text');}};
   const backLabel=draft.projectId?'Back to saved design':draft.returnView==='ready-content'?'Back to selected post':'Back to your words';
-  const proceed=async()=>{setBusy(true);try{await loadCarouselFonts(state.brand);const pages=draft.slides.map((s,i)=>renderContentSlide(s,settings,state.brand,{slideNumber:i+1,totalSlides:draft.slides.length}));const original=state.projects.find(p=>p.id===draft.projectId);const project={...(original||{}),id:original?.id||uid(),name:draft.name||draft.slides[0]?.blocks[0]?.text?.slice(0,65)||'My design',createdAt:original?.createdAt||now(),updatedAt:now(),canvases:pages,activeCanvasId:pages[index].id,projectType:pages.length===1?'post':'carousel',caption:draft.caption,captionDetached:true,contentWorkspaceSettings:settings,generatedSourceText:draft.appliedSource??draft.source,sourceText:original?.sourceText??draft.source,sourceDraft:draft.source,contentEntryId:draft.contentEntryId||original?.contentEntryId,thumbnail:null};dispatch({type:'finish-content-draft',project});try{sessionStorage.removeItem('wpr-social-create-draft');}catch{}}catch(e){setError(e.message);}finally{setBusy(false);}};
+  const proceed=async()=>{setBusy(true);try{await loadCarouselFonts(state.brand);const pages=draft.slides.map((s,i)=>renderContentSlide(s,settings,state.brand,{slideNumber:i+1,totalSlides:draft.slides.length}));const original=state.projects.find(p=>p.id===draft.projectId);const project={...(original||{}),id:original?.id||uid(),name:draft.name||draft.slides[0]?.blocks[0]?.text?.slice(0,65)||'My design',createdAt:original?.createdAt||now(),updatedAt:now(),canvases:pages,activeCanvasId:pages[index].id,projectType:pages.length===1?'post':'carousel',caption:draft.caption,captionDetached:true,contentWorkspaceSettings:settings,generatedSourceText:draft.appliedSource??draft.source,sourceText:original?.sourceText??draft.source,sourceDraft:draft.source,contentEntryId:draft.contentEntryId||original?.contentEntryId,thumbnail:null};if(!original&&draft.contentEntryId){const sourcePost=state.calendar?.find(p=>p.id===draft.contentEntryId);if(sourcePost)project.librarySnapshot=draft.librarySnapshot??libraryRepurposeSource(sourcePost);}dispatch({type:'finish-content-draft',project});try{sessionStorage.removeItem('wpr-social-create-draft');}catch{}}catch(e){setError(e.message);}finally{setBusy(false);}};
   const previewAi=async()=>{
     setBusy(true);setError('');
     try{
@@ -291,7 +291,21 @@ function ContentWorkspace({startWithWords=false}) {
   </div>;
 }
 function ContentEntryScreen({backLabel,draft,hasSlides=false,embedded=false,dirty=false,onChange,onBack,onPrepare,onAi,onContinue,onTypingChange,busy,error,children}) {
-  const {dispatch}=useStore();
+  const {dispatch,state}=useStore();
+  function keepWriting(repurpose){
+    const id=draft.contentEntryId||'writing-'+draft.id;
+    const existing=state.calendar?.find(p=>p.id===id);
+    if(!existing){
+      dispatch({type:'add-content-batch',entries:[{id,uploadKey:id,ts:now(),title:repurposeIdeaTitle(source),packId:'user-uploads',librarySection:'uploads',format:'Draft',layout:'source-draft',sourceText:source,caption:draft.caption||'',status:'queued'}]});
+      onChange({contentEntryId:id,returnView:'ready-content',librarySnapshot:source.trim()});
+    }
+    if(existing?.layout==='source-draft'&&existing.sourceText!==source&&existing.id==='writing-'+draft.id){
+      dispatch({type:'update-content-entry',id,patch:{sourceText:source,caption:draft.caption||''}});
+      onChange({librarySnapshot:source.trim()});
+    }
+    if(repurpose)showRepurpose(dispatch,{input:source,postId:id,returnTo:{postId:id}});
+    else showLibraryPost(dispatch,id);
+  }
   const field=React.useRef(null),selection=React.useRef({start:0,end:0}),pendingSelection=React.useRef(null),shell=React.useRef(null);
   const [focused,setFocused]=React.useState(false),[options,setOptions]=React.useState(false),[cleared,setCleared]=React.useState(null),[help,setHelp]=React.useState(false);
   const [shortViewport,setShortViewport]=React.useState(false);
@@ -346,7 +360,11 @@ function ContentEntryScreen({backLabel,draft,hasSlides=false,embedded=false,dirt
   const restore=()=>{const saved=cleared;selection.current={start:saved.start,end:saved.end};pendingSelection.current={...selection.current,scrollTop:saved.scrollTop};onChange({source:saved.source,sourceEncoding:saved.sourceEncoding});setCleared(null);};
   return <div ref={shell} className={(embedded?'cw-source-panel':'cw-shell')+' cw-entry-shell'+(focused&&shortViewport?' cw-entry-typing':'')}>{!embedded&&<SimpleStudioStyles/>}
     {!embedded&&<StudioSectionHeader className="cw-header" title="Your words" subtitle="Wonder Pads · Content Studio" icon="text" onBack={onBack} backLabel={backLabel||studioBackLabel('words','home')} disabled={busy} actions={<SaveIndicator/>}/>}
-    {!embedded && <StudioSourceTabs current="words" disabled={busy}/>}
+    {!embedded&&<nav className="studio-source-tabs" aria-label="Writing actions">
+      <button disabled={busy||jsonInput||!source.trim()} onClick={()=>keepWriting(false)}>Save for later</button>
+      <button disabled={busy||jsonInput||!source.trim()} onClick={()=>keepWriting(true)}>Repurpose</button>
+      <button disabled={busy} onClick={()=>{sessionStorage.removeItem('wpr-ready-selected');studioOpen(dispatch,'ready-content','words');}}>Library</button>
+    </nav>}
     <main className="cw-entry-main"><div className="cw-entry-paper">
       {embedded && <h2 className="cw-source-title">Your words</h2>}
       {!embedded&&<div className="studio-write-actions">
