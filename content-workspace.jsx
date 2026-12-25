@@ -284,10 +284,10 @@ function newOutlineState(draft,items,index){
   const source=contentSlidesSource(slides,settings);
   return {slides,index:Math.max(0,Math.min(index,slides.length-1)),settings,source,appliedSource:source,sourceSettings:null,sourceEncoding:null,sourceReview:null};
 }
-function WritingTabs({words,openWords,openSlides,disabled}){
+function WritingTabs({words,openWords,openSlides,disabled,children}){
   return <nav className="studio-source-tabs" aria-label="Writing workspace">
     <button aria-pressed={words} disabled={disabled} onClick={openWords}>Words</button>
-    <button aria-pressed={!words} disabled={disabled} onClick={openSlides}>Slides</button>
+    <button aria-pressed={!words} disabled={disabled} onClick={openSlides}>Slides</button>{children}
   </nav>;
 }
 function SlideOutline({draft,index,patch,overflow,preview}){
@@ -511,10 +511,10 @@ function ContentEntryScreen({backLabel,draft,hasSlides=false,embedded=false,dirt
   const splitLabel=hasSlideMarks(source)?'My breaks':settings.split==='balanced'?`${settings.count} + closing`:settings.split==='paragraphs'?'Paragraphs':'My breaks';
   const changeSource=text=>{uploadVersion.current++;setCleared(null);setUploadError('');onChange({source:text,sourceEncoding:null});};
   const rememberSelection=()=>{if(field.current)selection.current={start:field.current.selectionStart,end:field.current.selectionEnd};};
-  const focusSource=(range=selection.current)=>{
-    if(!field.current)return;
-    field.current.focus();field.current.setSelectionRange(range.start,range.end);
-  };
+
+
+
+
   const mark=marker=>{
     const next=contentMarkedLine(source,selection.current.start,selection.current.end,marker);
     selection.current={start:next.start,end:next.end};pendingSelection.current=selection.current;changeSource(next.text);
@@ -522,17 +522,20 @@ function ContentEntryScreen({backLabel,draft,hasSlides=false,embedded=false,dirt
   const clear=()=>{uploadVersion.current++;setCleared({source,sourceEncoding:draft.sourceEncoding,...selection.current,scrollTop:field.current?.scrollTop||0});onChange({source:'',sourceEncoding:null});selection.current={start:0,end:0};};
   const restore=()=>{const saved=cleared;selection.current={start:saved.start,end:saved.end};pendingSelection.current={...selection.current,scrollTop:saved.scrollTop};onChange({source:saved.source,sourceEncoding:saved.sourceEncoding});setCleared(null);};
   return <div ref={shell} className={(embedded?'cw-source-panel':'cw-shell')+' cw-entry-shell'+(focused&&shortViewport?' cw-entry-typing':'')}>{!embedded&&<SimpleStudioStyles/>}
-    {!embedded&&<StudioSectionHeader className="cw-header" title="Your words" subtitle="Wonder Pads · Content Studio" icon="text" onBack={onBack} backLabel={backLabel||studioBackLabel('words','home')} disabled={busy} actions={<SaveIndicator/>}/>}
-    {!embedded&&<WritingTabs words openWords={()=>{}} openSlides={onContinue} disabled={busy||!source.trim()}/>}
-    {!embedded&&<nav className="studio-source-tabs" aria-label="Writing actions">
-      <button disabled={busy||jsonInput||!source.trim()} onClick={()=>keepWriting(false)}>Save for later</button>
-      <button disabled={busy||jsonInput||!source.trim()} onClick={()=>keepWriting(true)}>Repurpose</button>
+    {!embedded&&<StudioSectionHeader className="cw-header" title="Your words" icon="text" onBack={onBack} backLabel={backLabel||studioBackLabel('words','home')} disabled={busy} actions={<SaveIndicator/>}/>}
+    {!embedded&&<WritingTabs words openWords={()=>{}} openSlides={onContinue} disabled={busy||!source.trim()}>
       <button disabled={busy} onClick={()=>{sessionStorage.removeItem('wpr-ready-selected');studioOpen(dispatch,'ready-content','words');}}>Library</button>
-    </nav>}
+    </WritingTabs>}
+
+
+
+
     <main className="cw-entry-main"><div className="cw-entry-paper">
       {embedded && <h2 className="cw-source-title">Your words</h2>}
       {!embedded&&<div className="studio-write-actions">
-        <label className="studio-upload-source">Upload file<input type="file" accept=".txt,.json,text/plain,application/json"
+      <button disabled={busy||jsonInput||!source.trim()} onClick={()=>keepWriting(false)}>Save later</button>
+      <button disabled={busy||jsonInput||!source.trim()} onClick={()=>keepWriting(true)}>Repurpose</button>
+        <label className="studio-upload-source">Upload<input type="file" accept=".txt,.json,text/plain,application/json"
           aria-label="Upload text or JSON file" disabled={busy} onChange={uploadFile}/></label>
         <button disabled={busy} onClick={()=>setBlank(true)}>Start blank</button>
       </div>}
@@ -542,8 +545,8 @@ function ContentEntryScreen({backLabel,draft,hasSlides=false,embedded=false,dirt
       <div className="cw-entry-writing">
         {!jsonInput && <div className="cw-entry-markers" role="toolbar" aria-label="Mark slides"><button onMouseDown={e=>e.preventDefault()} onClick={()=>mark('# ')} disabled={busy}>+ Slide</button><button onMouseDown={e=>e.preventDefault()} onClick={()=>mark('## ')} disabled={busy}>+ Subheading</button><button className="cw-entry-help" aria-label="Help with slide markers" aria-expanded={help} onClick={()=>setHelp(!help)}>?</button><button className="cw-entry-keyboard-done" onClick={()=>field.current?.blur()}>Done</button></div>}
         {help&&!jsonInput&&<p className="cw-entry-marker-help">Tap a line, then + Slide to add # or + Subheading to add ##. Blank lines stay inside the slide.</p>}
-        <div className="cw-entry-field"><label className="cw-entry-sr" htmlFor="cw-source">Your source text</label><textarea ref={field} id="cw-source" className="cw-source" value={source} readOnly={busy} onSelect={rememberSelection} onChange={e=>{selection.current={start:e.target.selectionStart,end:e.target.selectionEnd};changeSource(e.target.value);}} onFocus={()=>setFocused(true)} onBlur={()=>{rememberSelection();setFocused(false);}} placeholder={focused?'Paste text or JSON here…':''}/>
-          {!source&&!focused&&!embedded&&<div className="cw-entry-empty"><span className="cw-entry-empty-icon"><Icon name="text" size={24}/></span><h2>Every post starts with your words.</h2><p>Type, paste text or JSON, or upload a .txt or .json file.</p><button className="cw-primary" onClick={()=>focusSource()}>Start writing</button></div>}
+        <div className="cw-entry-field"><label className="cw-entry-sr" htmlFor="cw-source">Your source text</label><textarea ref={field} id="cw-source" className="cw-source" value={source} readOnly={busy} onSelect={rememberSelection} onChange={e=>{selection.current={start:e.target.selectionStart,end:e.target.selectionEnd};changeSource(e.target.value);}} onFocus={()=>setFocused(true)} onBlur={()=>{rememberSelection();setFocused(false);}} placeholder="Type or paste text or JSON here…"/>
+
         </div>
       </div>
       <div className="cw-entry-wordbar"><span>{words} words · {source.length} characters</span><div>{cleared&&<button className="cw-entry-link" onClick={restore}>Undo clear</button>}<button className="cw-entry-link" disabled={!source||busy} onClick={clear}>Clear</button></div></div>
@@ -551,7 +554,7 @@ function ContentEntryScreen({backLabel,draft,hasSlides=false,embedded=false,dirt
     </div></main>
     {!embedded&&<>{error&&<p className="cw-error" role="alert">{error}</p>}<SaveErrorBanner/></>}
     {embedded?<footer className="cw-entry-footer cw-source-footer"><div className="cw-source-controls">{settings.format!=='post'&&settings.split!=='markers'&&!hasSlideMarks(source)&&<button className="cw-entry-link" onClick={()=>setOptions('split')}>Slide breaks: {settings.split==='balanced'?'Balanced':'Paragraphs'} · Change</button>}<button className="cw-entry-link" onClick={()=>setOptions('caption')}>Caption</button></div></footer>:<footer className="cw-entry-footer"><div className="cw-entry-footer-inner"><button className="cw-entry-options" aria-haspopup="dialog" aria-expanded={!!options} onClick={()=>setOptions('post')} disabled={busy}><Icon name="menu" size={16}/><span>{settings.format==='post'?'Single post':'Carousel'} · {settings.size==='post'?'1:1':'4:5'}{settings.format!=='post'&&` · ${splitLabel}`}</span><span aria-hidden="true">⌄</span></button>
-      <div className="cw-entry-actions"><button disabled={busy||!source.trim()} onClick={onPrepare}>{hasSlides?'View slides':settings.format==='post'?'Prepare post':'Prepare slides'} <span aria-hidden="true">→</span></button><button className="cw-primary" disabled={busy||!source.trim()||jsonInput} onClick={onAi}><Icon name="sparkles" size={16}/>{busy?'Preparing…':'Improve with AI'}</button></div><p>Your words stay as written when you prepare {settings.format==='post'?'a post':'slides'}.</p>
+      <div className="cw-entry-actions"><button disabled={busy||!source.trim()} onClick={onPrepare}>{hasSlides?'View slides':settings.format==='post'?'Prepare post':'Prepare slides'} <span aria-hidden="true">→</span></button><button className="cw-primary" disabled={busy||!source.trim()||jsonInput} onClick={onAi}><Icon name="sparkles" size={16}/>{busy?'Preparing…':'Improve with AI'}</button></div>
     </div></footer>}
     {options&&(embedded?<ContentSourceOptions mode={options} settings={settings} caption={draft.caption} onClose={()=>setOptions(false)} onApply={changes=>{onChange(changes,true);setOptions(false);}}/>:<ContentEntryOptions settings={settings} caption={draft.caption} source={source} onClose={()=>setOptions(false)} onApply={(next,caption)=>{
         if(!draft.projectId&&!draft.contentEntryId){
