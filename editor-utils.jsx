@@ -406,7 +406,9 @@ function slideFontRole(el,canvas){
   if(el.ctaTextSlot==='body'||el.__role==='cta'||role==='cta')return 'cta';
   if(el.__role==='sub'||(!el.__role&&role==='h2'))return 'subheading';
   if(role==='h1'||role==='h2'||el.__role==='heading')return 'heading';
-  return role==='body'?(canvas.standardCta||canvas.slideKind==='cta'?'cta':'body'):null;
+  // Generated standard closings use the body block for the action line.
+  if(canvas.standardCta&&el.contentBlockId&&el.__role==='body')return 'cta';
+  return role==='body'?'body':null;
 }
 // Defaults only seed new text. Existing projects keep their own overrides.
 const KIT_RATIOS=[
@@ -418,7 +420,15 @@ function kitProfileKey(c){
   const kind=c.standardCta||c.slideKind==='cta'||c.name==='Closing slide'?'Closing':c.slideKind==='hook'||c.name==='Cover'?'Cover':'Content';
   return ratio?ratio[0]+'-'+kind:'';
 }
-function kitProfile(c,brand){return brand?.slideProfiles?.[kitProfileKey(c)]||{};}
+function kitProfile(c,brand){
+  const id=kitProfileKey(c),profile=brand?.slideProfiles?.[id]||{};
+  // Keep old saved values intact, but ignore stray CTA overrides on non-closing slides.
+  if(!id.endsWith('-Closing')&&profile.type?.cta){
+    const {cta,...type}=profile.type;
+    return {...profile,type};
+  }
+  return profile;
+}
 function kitText(el,style,scale=1){
   if(!style)return el;
   const next={...el};

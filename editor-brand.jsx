@@ -519,19 +519,11 @@ function BrandKitSection({ onOpenEditor }) {
 
   return (
     <div className="wpr-brand-kit-section" style={{ padding: '10px 40px 30px', maxWidth: 1400, margin: '0 auto', width: '100%', boxSizing: 'border-box' }}>
-      <div style={{ marginBottom: 18, display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 }}>
-        <div>
-          <h2 style={{ margin: 0, fontFamily: 'DM Serif Display', fontWeight: 400, fontSize: 24, color: 'var(--ink)' }}>
-            Brand kit
-          </h2>
-          <p style={{ margin: '2px 0 0', color: 'var(--ink-3)', fontSize: 13 }}>
-            Your logo, handles and colors, reused across every design
-          </p>
-        </div>
-        <button className="btn btn-tonal" onClick={() => setOpen(true)}>
-          <Icon name="brand_kit" size={14} /> Edit brand kit
-        </button>
-      </div>
+      <button className="btn" style={{display:'flex',alignItems:'center',justifyContent:'center',gap:8,
+        width:'100%',minHeight:46,marginBottom:14,background:'#78265f',color:'#fff',border:0,
+        borderRadius:12,fontSize:16,fontWeight:700,whiteSpace:'nowrap'}} onClick={() => setOpen(true)}>
+        <Icon name="brand_kit" size={19} /> Edit brand kit
+      </button>
 
       <div style={{
         display: 'grid', gridTemplateColumns: 'minmax(220px, 300px) 1fr auto',
@@ -911,14 +903,16 @@ Object.assign(window, {
 
 
 function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
-  const [role,setRole]=bS('body'),[item,selectItem]=bS('logo'),[query,search]=bS('');
+  const [selectedRole,setRole]=bS('body'),[item,selectItem]=bS('logo'),[query,search]=bS('');
   const [zoom,setZoom]=bS(false),drag=bR(null);
   const [,w,h]=KIT_RATIOS.find(r=>r[0]===ratio);
   const canvas={w,h,slideKind:kind==='Cover'?'hook':kind==='Closing'?'cta':'content'};
   const id=kitProfileKey(canvas),profiles=brand.slideProfiles||{},profile=profiles[id]||{};
   const items=kitItems(brand),active=items.find(i=>i[0]===item)||items[0];
+  const role=selectedRole==='cta'&&kind!=='Closing'?'body':selectedRole;
   const key=placement?active[0]:role,group=placement?'place':'type';
   const defaults={eyebrow:['CLOTH PAD GUIDE',30],heading:[kind==='Closing'?'Ready to try cloth?':'How many cloth pads do I need?',kind==='Cover'?90:72],subheading:['Start with your routine',46],body:['Think about how often you wash and how long your pads take to dry.',42],cta:['Save this for later',44]};
+  const available=Object.keys(defaults).filter(r=>r!=='cta'||kind==='Closing');
   const typeFor=r=>({family:r==='heading'?'DM Serif Display':'Montserrat',size:defaults[r][1],align:'left',lineHeight:r==='body'?1.4:1.15,letterSpacing:r==='eyebrow'?4:0,fontWeight:['subheading','eyebrow'].includes(r)?700:400,...Object.fromEntries(Object.entries(brand.newTextDefaults?.[r]||{}).filter(([,v])=>v)),...profile.type?.[r]});
   const visibleByDefault=k=>{
     const platform=brand.handles.find(h=>h.id===k)?.platform;
@@ -929,6 +923,7 @@ function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
   const put=(entry,targets=[kind])=>{
     const next={...profiles};
     for(const name of targets){
+      if(!placement&&key==='cta'&&name!=='Closing')continue;
       const bucket=ratio+'-'+name,old=next[bucket]||{},fields={...old[group]};
       if(entry)fields[key]=entry;else delete fields[key];
       next[bucket]={...old,[group]:fields};
@@ -949,7 +944,7 @@ function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
   const el=placed.find(([k])=>k===active[0])[2];
   const wide=w>h, left=w*.07,width=w*(wide?.59:.86);
   let y=h*.09;
-  const roles=Object.keys(defaults).filter(r=>r===role||(kind==='Closing'?['heading','cta','body']:kind==='Cover'?['heading','subheading','eyebrow']:['eyebrow','heading','subheading','body']).includes(r));
+  const roles=available.filter(r=>r===role||(kind==='Closing'?['heading','cta','body']:kind==='Cover'?['heading','subheading','eyebrow']:['eyebrow','heading','subheading','body']).includes(r));
   const text=roles.map(r=>{
     const words=wide?{heading:'How many pads?',subheading:'Your routine',body:'Allow time for drying.',cta:'Save for later'}:{};
     const style=typeFor(r),e=kitText(newElement('text',{text:words[r]||defaults[r][0],x:left,y,w:r==='eyebrow'?width*.8:width}),style,scaled);
@@ -989,7 +984,7 @@ function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
       })}
     </div>
     {!placement&&y>h&&<small role="status">Text extends past the sample. Reduce size or spacing.</small>}
-    <div className="kit-line"><KitRow label={placement?'Brand element':'Text style'} names={placement?items:Object.keys(defaults).map(r=>[r,STUDIO_TEXT_ROLES[r]])} value={key} choose={placement?selectItem:setRole}/>
+    <div className="kit-line"><KitRow label={placement?'Brand element':'Text style'} names={placement?items:available.map(r=>[r,STUDIO_TEXT_ROLES[r]])} value={key} choose={placement?selectItem:setRole}/>
       <button aria-label="Toggle larger preview" onClick={()=>setZoom(!zoom)}>{zoom?'−':'+'}</button></div>
     {placement?<><div className="kit-line"><label><input type="checkbox" checked={value.visible} onChange={e=>change({visible:e.target.checked})}/> Show on {kind.toLowerCase()}</label>{value.visible?'Drag to position':'Hidden · drag to show'}</div>
       {slider('Size','size',key==='logo'?30:12,key==='logo'?420:104,1)}
@@ -1011,7 +1006,7 @@ function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
       {slider('Letter spacing','letterSpacing',-3,12,.5)}
     </>}
     <div className="kit-line"><button className="kit-plain" onClick={()=>put(null)}>Reset item</button>
-      <button onClick={()=>{if(confirm('Copy this item to the other slide types at this ratio?'))put(value,KIT_KINDS);}}>Copy to other slides</button></div>
+      {(placement||key!=='cta')&&<button onClick={()=>{if(confirm('Copy this item to the other slide types at this ratio?'))put(value,KIT_KINDS);}}>Copy to other slides</button>}</div>
     <small>New posts · {w} × {h} · Sample wording only</small>
   </>;
 }
