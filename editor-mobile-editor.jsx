@@ -281,7 +281,7 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
             <ColorFadeOptions el={draft.element} compact onChange={updateFade}/>
           </MobileColorFadePanel>
         </div>}
-        {openSheet==='style' && <MobileSlideStyle key={canvas.id} canvas={canvas} project={proj} onClose={closeSheet} />}
+        {openSheet==='style' && <MobileSlideStyle key={proj.id} canvas={canvas} project={proj} onClose={closeSheet} />}
         {openSheet==='bg' && <MobileSlideBackground key={canvas.id} canvas={canvas} project={proj} onClose={closeSheet} />}
         {(multiSelecting||state.selection.length>1)&&!openSheet&&<div className="mobile-ribbon-context"><MobileMultiTools onDone={clearSelection}/></div>}
         {primaryEl && !multiSelecting&&state.selection.length<2 && !openSheet && (
@@ -317,6 +317,10 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
         <SheetAction icon="sparkle" label="AI" onClick={() => openTool('ai')} />
         {onSource && <SheetAction icon="text" label="Source text" onClick={() => { closeSheet(); onSource(); }} />}
         <SheetAction icon="text" label="Rename design" onClick={() => setOpenSheet('rename')} />
+        <SheetAction icon="duplicate" label="Copy style" onClick={()=>{
+          closeSheet();
+          dispatch({type:'open-copy-slide-style',id:canvas.id});
+        }} />
         <SheetAction icon="fit" label="Fit to screen" onClick={() => { setFitRequest(value => value + 1); closeSheet(); }} />
         {onResize && <SheetAction icon="duplicate" label="Resize as a copy" onClick={() => { closeSheet(); onResize(); }} />}
         {onBulkCreate && <SheetAction icon="grid" label="Bulk create" onClick={() => { closeSheet(); onBulkCreate(); }} />}
@@ -1096,42 +1100,148 @@ function MobileDesignPicker({ title, onClose, children }) {
   </section>;
 }
 
-function MobileSlideStyle({ canvas, project, onClose }) {
-  const { dispatch } = useStore();
-  const [allSlides,setAllSlides] = meS(false);
-  const [section,setSection] = meS(null);
-  const [lookTab,setLookTab] = meS('slide');
-  const text = canvas.elements.filter(el=>el.type==='text' && !el.hidden && !el.fromBrand);
-  const heading = text.find(el=>slideFontRole(el,canvas)==='heading') || text[0];
-  const body = text.find(el=>el!==heading && slideFontRole(el,canvas)==='body');
-  const pick = id => setSection(value=>value===id ? null : id);
+function mobileSlideLooks(){
+  return CONTENT_LOOKS.filter(look=>look.id!=='blank'&&!look.background);
+}
 
+function mobileEndpointPairs(){
+  const starters=(window.STARTER_TEMPLATES||TEMPLATES).map(starter=>({
+    id:'starter-'+starter.name,name:starter.name,starter,
+  }));
+  const coverPair=cover=>({
+    id:cover.id,name:cover.shortName||cover.name,cover,
+    ending:OCCASION_CLOSINGS.find(layout=>layout.id===cover.matchingCtaId) ||
+      (cover.starter?.slideKind==='hook'
+        ? starters.find(layout=>layout.starter.slideKind==='cta'&&layout.starter.bg===cover.starter.bg)
+        : undefined),
+  });
+  return [
+    ...mobileSlideLooks().map(look=>({id:look.id,name:look.name,look})),
+    ...OCCASION_COVERS.map(coverPair),
+    ...CLOSING_LAYOUTS.map(ending=>({id:'ending-'+ending.id,name:ending.name,ending})),
+    ...starters.filter(layout=>layout.starter.slideKind!=='cta').map(coverPair),
+    ...starters.filter(layout=>layout.starter.slideKind==='cta'&&
+      !starters.some(cover=>cover.starter.slideKind==='hook'&&cover.starter.bg===layout.starter.bg))
+      .map(ending=>({id:ending.id,name:ending.name,ending})),
+  ];
+}
+
+function endpointPalette(pair){
+  if(pair.look)return pair.look;
+  const layout=pair.cover||pair.ending;
+  const bg=layout.bg||layout.starter?.bg||'#FFF9FC';
+  return {bg,ink:textContrastColor(bg)};
+}
+
+function renderMobileEndpoint(slide,layout,look,brand){
+  if(layout){
+    const rendered=renderLayoutPreview(slide,brand,layout,{keepWords:true});
+    return rendered&&{...rendered,colourLookId:null};
+  }
+  return applySlideBackground(slide,{replace:true,bg:{type:'color',value:look.bg},ink:look.ink,lookId:look.id});
+}
+
+function EndpointThumbnail({slide,layout,look,brand,fallback}){
+  if(layout)return <SlideLayoutThumbnail canvas={slide} brand={brand} layout={layout} useSlideWords/>;
+  const title=slide.elements.find(el=>el.type==='text'&&!el.hidden&&slideFontRole(el,slide)==='heading');
+  return <span aria-hidden="true" className="mobile-endpoint-sample" style={{background:look.bg,color:look.ink}}>
+    <span style={{fontFamily:title?.fontFamily}}>{title?.text?.trim()||fallback}</span>
+  </span>;
+}
+
+function MobileTemplatePairs({canvas,project,cover,ending}){
+  const {state,dispatch}=useStore();
+  const [error,setError]=meS(false);
+  const pairs=React.useMemo(mobileEndpointPairs,[]);
+  function apply(pair,look){
+    const first=renderMobileEndpoint(cover,pair.cover,look,state.brand);
+    const last=ending&&renderMobileEndpoint(ending,pair.ending,look,state.brand);
+    if(!first||(ending&&!last)){setError(true);return;}
+    setError(false);
+    dispatch({type:'apply-cover-cta-pair',projectId:project.id,canvasId:canvas.id,cover:first,cta:last});
+  }
+  const isApplied=(slide,layout,look)=>layout
+    ? (slide.occasionLayoutId||slide.closingLayoutId)===layout.id
+    : look.id ? slide.colourLookId===look.id
+    : slide.bg?.type==='color'&&slide.bg.value===look.bg;
+  return <div className="mobile-endpoint-list" data-paired={!!ending}>
+    <div className="mobile-endpoint-columns" aria-hidden="true">
+      <span></span><span>Cover</span>{ending&&<span>Ending</span>}
+    </div>
+    {pairs.filter(pair=>ending||pair.cover||pair.look).map(pair=>{
+      const look=endpointPalette(pair);
+      const applied=isApplied(cover,pair.cover,look)&&(!ending||isApplied(ending,pair.ending,look));
+      return <button className="mobile-endpoint-row" key={pair.id} type="button" aria-pressed={applied} onClick={()=>apply(pair,look)}>
+        <span>{pair.name}</span>
+        <EndpointThumbnail slide={cover} layout={pair.cover} look={look} brand={state.brand} fallback="Cover"/>
+        {ending&&<EndpointThumbnail slide={ending} layout={pair.ending} look={look} brand={state.brand} fallback="Ending"/>}
+        <span aria-hidden="true">{applied&&<Icon name="check" size={16}/>}</span>
+      </button>;
+    })}
+    {error&&<p role="alert">This pair could not be applied. Choose another template.</p>}
+  </div>;
+}
+
+function MobileCtaWording({canvas}){
+  const {state,dispatch}=useStore();
+  const [draft,setDraft]=meS(null),[error,setError]=meS(false);
+  const targets=ctaPresetTargets(canvas,true);
+  const current={eyebrow:targets.eyebrow?.text||'',title:targets.title?.text||'',body:targets.body?.text||''};
+  const apply=preset=>{
+    const elements=ctaPresetElements(canvas,state.brand,preset,true);
+    if(!elements){setError(true);return;}
+    dispatch({type:'update-canvas',id:canvas.id,patch:{elements}});
+    dispatch({type:'set-selection',ids:[]});
+    setError(false);
+    setDraft(null);
+  };
+  return <div className="mobile-cta-wording">
+    {draft?<form className="mobile-cta-fields" onSubmit={event=>{event.preventDefault();apply(draft);}}>
+      {[['eyebrow','Eyebrow'],['title','Heading'],['body','Supporting text']].map(([key,label])=>
+        <label key={key}>{label}
+          <textarea rows={key==='body'?3:1} value={draft[key]} onChange={event=>setDraft({...draft,[key]:event.target.value})}/>
+        </label>)}
+      <div className="mobile-cta-actions">
+        <button type="button" onClick={()=>{setDraft(null);setError(false);}}>Cancel</button>
+        <button type="submit">Save wording</button>
+      </div>
+    </form>:<>
+      {CTA_TEXT_PRESETS.map(preset=>{
+        const applied=Object.keys(current).every(key=>current[key]===preset[key]);
+        return <button className="mobile-cta-row" key={preset.id} type="button" aria-pressed={applied} onClick={()=>apply(preset)}>
+          <span><strong>{preset.label}</strong><small>{preset.title}</small></span>
+          {applied&&<Icon name="check" size={16}/>}
+        </button>;
+      })}
+      <button className="mobile-cta-row" type="button" onClick={()=>{setDraft(current);setError(false);}}>Edit wording<Icon name="chevron_r" size={16}/></button>
+    </>}
+    {error&&<p role="alert">The wording could not fit or the CTA text is locked.</p>}
+  </div>;
+}
+
+function MobileSlideStyle({canvas,project,onClose}){
+  const {dispatch}=useStore();
+  const [tab,setTab]=meS('pairs');
+  const cover=project.canvases[0],last=project.canvases.at(-1),ending=last.id!==cover.id?last:null;
+  function chooseTab(next){
+    setTab(next);
+    const target=next==='wording'?last:cover;
+    if(target.id!==canvas.id)dispatch({type:'set-active-canvas',id:target.id});
+  }
   return <div className="mobile-ribbon-context mobile-design-context">
-    {section && <MobileDesignPicker key={section} title={section==='looks' ? 'Style & cover' : 'CTA templates'} onClose={()=>setSection(null)}>
-      {section==='looks' && <div className="mobile-style-tabs" role="group" aria-label="Style and cover choices">
-        <button type="button" aria-pressed={lookTab==='slide'} onClick={()=>setLookTab('slide')}>Slide style</button>
-        <button type="button" aria-pressed={lookTab==='cover'} onClick={()=>setLookTab('cover')}>Cover templates</button>
-      </div>}
-      {section==='looks' && lookTab==='slide' ? <div className="studio-colour-grid" aria-label="Slide style previews">
-        {CONTENT_LOOKS.filter(look=>look.id!=='blank' && !look.background).map(look=>
-          <button type="button" key={look.id} className="mobile-slide-style" aria-label={look.name}
-            aria-pressed={canvas.colourLookId===look.id} style={{background:look.bg,color:look.ink}}
-            onClick={()=>dispatch({type:'set-slide-background',canvasId:canvas.id,allSlides,bg:{type:'color',value:look.bg},ink:look.ink,lookId:look.id})}>
-            <span>{look.name}</span>
-            <strong style={{fontFamily:heading?.fontFamily}}>{heading?.text?.trim() || 'Your heading'}</strong>
-            {body?.text?.trim() && <small style={{fontFamily:body.fontFamily}}>{body.text}</small>}
-          </button>)}
-      </div> : <SlideLayoutsPanel canvas={canvas} mode={section==='looks' ? 'cover' : 'closing'} onApplied={kind=>kind==='cta-text-preset'?onClose():setSection(null)} allowPairs/>}
-    </MobileDesignPicker>}
-    <MobileRibbon label="Style tools" end={<MobileRibbonClose onClose={onClose} label="Close Style"/>}>
-      <button type="button" className="mobile-ribbon-tool" aria-expanded={section==='looks'} onClick={()=>pick('looks')}>Style / Cover</button>
-      <button type="button" className="mobile-ribbon-tool" aria-expanded={section==='cta'} onClick={()=>pick('cta')}>CTA</button>
-      <SlideScopeChip allSlides={allSlides} onToggle={()=>setAllSlides(value=>!value)} disabled={project.canvases.length<2}/>
-      <button type="button" className="mobile-ribbon-tool" onClick={()=>{
-        onClose();
-        dispatch({type:'open-copy-slide-style',id:canvas.id});
-      }}>Copy style</button>
-    </MobileRibbon>
+    <section className="mobile-ribbon-panel mobile-design-picker mobile-style-drawer" aria-label="Style">
+      <header>
+        <div className="mobile-style-drawer-tabs" role="group" aria-label="Style choices">
+          <button type="button" aria-pressed={tab==='pairs'} onClick={()=>chooseTab('pairs')}>{ending?'Cover & ending':'Cover'}</button>
+          <button type="button" aria-pressed={tab==='wording'} onClick={()=>chooseTab('wording')}>CTA wording</button>
+        </div>
+        <button type="button" className="mobile-ribbon-pin" onClick={onClose}>Done</button>
+      </header>
+      <div className="mobile-ribbon-panel-body" key={tab}>
+        {tab==='pairs'?<MobileTemplatePairs canvas={canvas} project={project} cover={cover} ending={ending}/>:
+          <MobileCtaWording canvas={last}/>}
+      </div>
+    </section>
   </div>;
 }
 
@@ -1208,7 +1318,7 @@ function MobileSlideBackground({ canvas, project, onClose }) {
   const uploads = [...new Set(state.uploads||[])].filter(src=>!florals.some(look=>look.background===src));
   const saved = (state.savedBackgrounds||[]).filter(bg=>bg.kind==='bg-only' &&
     !florals.some(look=>look.background===bg.bg.value) && (bg.bg.type==='image')===(mode==='images'));
-  const choices = [['fill','Fill'],['images','Image'],['floral','Floral backgrounds']];
+  const choices = [['fill','Fill'],['images','Image'],['looks','Slide looks'],['floral','Floral backgrounds']];
   return <div className="mobile-ribbon-context mobile-design-context">
     {mode && <MobileDesignPicker key={mode} title={choices.find(([id])=>id===mode)[1]} onClose={()=>setMode(null)}>
     <div className="mobile-design-panel">
@@ -1216,7 +1326,13 @@ function MobileSlideBackground({ canvas, project, onClose }) {
       <button type="button" className="btn btn-tonal" onClick={()=>file.current.click()}>Upload background image</button>
       <input ref={file} hidden type="file" accept="image/*" aria-label="Background image file" onChange={upload}/>
       <div className="mobile-bg-image-grid">{uploads.map((src,i)=>swatch('image',src,'Use background image '+(i+1)))}</div>
-    </> : mode==='floral' ? <div className="mobile-floral-grid" aria-label="Wonder Pads floral backgrounds">
+    </> : mode==='looks' ? <div className="studio-colour-grid" aria-label="Slide looks">
+      {mobileSlideLooks().map(look=><button type="button" key={look.id} className="mobile-slide-style"
+        aria-pressed={canvas.colourLookId===look.id} style={{background:look.bg,color:look.ink}}
+        onClick={()=>dispatch({type:'set-slide-background',canvasId:canvas.id,allSlides,bg:{type:'color',value:look.bg},ink:look.ink,lookId:look.id})}>
+        <strong>{look.name}</strong>
+      </button>)}
+    </div> : mode==='floral' ? <div className="mobile-floral-grid" aria-label="Wonder Pads floral backgrounds">
       {florals.map(look=><button type="button" key={look.id} className="mobile-floral-choice"
         aria-pressed={canvas.bg?.type==='image' && canvas.bg.value===look.background} onClick={()=>choose('image',look.background)}>
         <img src={look.background} alt="" loading="lazy"/><span>{look.name}</span>
@@ -1230,7 +1346,7 @@ function MobileSlideBackground({ canvas, project, onClose }) {
         value={/^#[0-9a-f]{6}$/i.test(canvas.bg?.value) ? canvas.bg.value : '#fdfbfc'}
         onChange={event=>choose('color',event.target.value)}/></label>
     </>}
-    {mode!=='floral' && !!saved.length && <section>
+    {['fill','images'].includes(mode) && !!saved.length && <section>
       <h3>Saved backgrounds</h3>
       <div className="mobile-bg-swatches">{saved.map(bg=><button type="button" key={bg.id}
         className="mobile-bg-swatch" style={{background:renderBg(bg.bg)}} aria-label={'Saved background '+bg.name}

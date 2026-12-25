@@ -484,6 +484,23 @@ function photoCutoutPatch(el,result){
   return {src:result.src,cutout:{originalSrc:el.cutout?.originalSrc||el.src,w:result.w,h:result.h},...(crop?{crop}:{})};
 }
 
+function applySlideBackground(canvas, action) {
+  const previous = canvas.bg || { type: 'color', value: '#FDFBFC' };
+  const bg = action.replace ? action.bg : { ...previous, ...action.bg };
+  const artwork = (action.artwork || []).map(({ id, ...element }) =>
+    newElement(element.type, { ...element, isBackground: true }));
+  const bgEqual = Object.keys(bg).length === Object.keys(previous).length &&
+    Object.entries(bg).every(([key, value]) => previous[key] === value);
+  const recoloured = action.ink && canvas.elements.some(el => el.type === 'text' && !el.locked && el.color !== action.ink);
+  const colourLookId = action.lookId ?? (bgEqual ? canvas.colourLookId : null);
+  const isOldPoster = el => el.type === 'image' && el.fromBrand && el.contentDecoration;
+  const removeOldPoster = action.lookId && canvas.elements.some(isOldPoster);
+  if (!artwork.length && bgEqual && !recoloured && !removeOldPoster && colourLookId === canvas.colourLookId) return canvas;
+  let elements = removeOldPoster ? canvas.elements.filter(el => !isOldPoster(el)) : canvas.elements;
+  if (recoloured) elements = elements.map(el => el.type === 'text' && !el.locked ? { ...el, color: action.ink } : el);
+  return { ...canvas, bg, colourLookId, elements: artwork.length ? [...artwork, ...elements] : elements };
+}
+
 function reducer(state, action) {
   action=normalizeAppProse(action);
   // History is per active project. We mutate state.projects, then push snapshot to state.past.
@@ -675,12 +692,17 @@ function reducer(state, action) {
       const {cover,cta,appendCta} = action;
       const next = activeProjectMutate(proj => {
         const last = proj.canvases.at(-1);
-        if (proj.id!==action.projectId || proj.activeCanvasId!==cover.id ||
+        if (proj.id!==action.projectId) return proj;
+        if (action.canvasId) {
+          if (proj.activeCanvasId!==action.canvasId || proj.canvases[0]?.id!==cover.id ||
+              (cta ? last?.id!==cta.id || cover.id===cta.id : last?.id!==cover.id)) return proj;
+        } else if (proj.activeCanvasId!==cover.id ||
             (appendCta ? last?.id!==cover.id : last?.id!==cta.id || cover.id===cta.id)) return proj;
         const canvases = proj.canvases.map(canvas=>{
-          const layout = canvas.id===cover.id ? cover : canvas.id===cta.id ? cta : null;
+          const layout = canvas.id===cover.id ? cover : canvas.id===cta?.id ? cta : null;
           return layout ? {...canvas,bg:layout.bg,elements:layout.elements,
-            occasionLayoutId:layout.occasionLayoutId,closingLayoutId:layout.closingLayoutId,colourLookId:null} : canvas;
+            occasionLayoutId:layout.occasionLayoutId,closingLayoutId:layout.closingLayoutId,
+            colourLookId:layout.colourLookId ?? null} : canvas;
         });
         if (appendCta) canvases.push(cta);
         return appendCta ? {...proj,canvases,projectType:'carousel',
@@ -720,22 +742,7 @@ function reducer(state, action) {
       return mutateScopedSlides(canvas => applySlideFonts(canvas, action.fonts));
 
     case 'set-slide-background':
-      return mutateScopedSlides(canvas => {
-        const previous = canvas.bg || { type: 'color', value: '#FDFBFC' };
-        const bg = action.replace ? action.bg : { ...previous, ...action.bg };
-        const artwork = (action.artwork || []).map(({ id, ...element }) =>
-          newElement(element.type, { ...element, isBackground: true }));
-        const bgEqual = Object.keys(bg).length === Object.keys(previous).length &&
-          Object.entries(bg).every(([key, value]) => previous[key] === value);
-        const recoloured = action.ink && canvas.elements.some(el => el.type === 'text' && !el.locked && el.color !== action.ink);
-        const colourLookId = action.lookId ?? (bgEqual ? canvas.colourLookId : null);
-        const isOldPoster = el => el.type === 'image' && el.fromBrand && el.contentDecoration;
-        const removeOldPoster = action.lookId && canvas.elements.some(isOldPoster);
-        if (!artwork.length && bgEqual && !recoloured && !removeOldPoster && colourLookId === canvas.colourLookId) return canvas;
-        let elements = removeOldPoster ? canvas.elements.filter(el => !isOldPoster(el)) : canvas.elements;
-        if (recoloured) elements = elements.map(el => el.type === 'text' && !el.locked ? { ...el, color: action.ink } : el);
-        return { ...canvas, bg, colourLookId, elements: artwork.length ? [...artwork, ...elements] : elements };
-      });
+      return mutateScopedSlides(canvas => applySlideBackground(canvas, action));
 
     case 'apply-quick-brand': {
       const next = mutateScopedSlides(canvas => {

@@ -34,6 +34,25 @@ async function main(){
   const state=await poll(s=>s.projects?.[0]?.canvases.length===5),project=state.projects[0],cover=project.canvases[0],heading=cover.elements.find(e=>e.__role==='heading');
   assert.equal(cover.elements.find(e=>e.brandSlot==='logo').w,160);assert.equal(heading.fontWeight,700);assert(heading.italic);assert(cover.elements.find(e=>e.__role==='sub').underline);
   assert(!project.canvases.some(c=>c.elements.some(e=>e.type==='text'&&/[\u2013\u2014]/.test(e.text))));
+  const styleButton=page.getByRole('toolbar',{name:'Page tools',exact:true}).getByRole('button',{name:'Style',exact:true});
+  await styleButton.tap();
+  const styleDrawer=page.getByRole('region',{name:'Style',exact:true});
+  await styleDrawer.getByRole('button',{name:'Orchid question',exact:true}).tap();
+  const styled=(await poll(s=>s.projects[0].canvases[0].colourLookId==='colourful'&&s.projects[0].canvases.at(-1).colourLookId==='colourful')).projects[0];
+  assert.deepEqual(styled.canvases.slice(1,-1),project.canvases.slice(1,-1));
+  assert.equal(styled.canvases[0].elements.find(e=>e.id===heading.id).text,heading.text);
+  await styleDrawer.getByRole('button',{name:'CTA wording',exact:true}).tap();
+  await poll(s=>s.projects[0].activeCanvasId===styled.canvases.at(-1).id);
+  await styleDrawer.getByRole('button',{name:/^Save Save this for later$/}).tap();
+  const withCta=(await poll(s=>s.projects[0].canvases.at(-1).elements.some(e=>e.ctaTextSlot==='title'&&e.text==='Save this for later'))).projects[0];
+  assert.deepEqual(withCta.canvases[0],styled.canvases[0]);
+  assert.deepEqual(withCta.canvases.at(-1).bg,styled.canvases.at(-1).bg);
+  await styleDrawer.getByRole('button',{name:'Cover & ending',exact:true}).tap();
+  await styleDrawer.getByRole('button',{name:'Done',exact:true}).tap();
+  await page.getByRole('button',{name:'Undo',exact:true}).click();
+  await page.getByRole('button',{name:'Undo',exact:true}).click();
+  await poll(s=>s.projects[0].canvases[0].colourLookId===cover.colourLookId);
+
   await element(heading.id).tap();await tools().waitFor();
   for(const width of [390,320]){
    await page.setViewportSize({width,height:844});const ribbon=tools(),fixed=ribbon.getByRole('group',{name:'Selected element actions',exact:true});
