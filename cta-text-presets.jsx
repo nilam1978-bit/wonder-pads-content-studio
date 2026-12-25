@@ -20,11 +20,11 @@ const CTA_TEXT_PRESETS = [
     body: 'Come feel the fabrics in person. Questions before the event? DM @ecoclothpad.' },
 ];
 
-function ctaPresetTargets(canvas) {
-  const copy = canvas.elements.filter(el => el.type === 'text' && !el.hidden && !el.locked &&
+function ctaPresetTargets(canvas, useSlideText=false, includeLocked=false) {
+  const copy = canvas.elements.filter(el => el.type === 'text' && !el.hidden && (includeLocked || !el.locked) &&
     !el.fromBrand && !el.qaCoverBadge && !el.brandSlot && !el.contentDecoration &&
     !el.endpointDecoration && (!el.closingPart || el.closingPart === 'words'));
-  const isClosing = canvas.slideKind === 'cta' || canvas.standardCta || canvas.closingLayoutId ||
+  const isClosing = useSlideText || canvas.slideKind === 'cta' || canvas.standardCta || canvas.closingLayoutId ||
     OCCASION_CLOSINGS.some(layout => layout.id === canvas.occasionLayoutId);
   const hasPreset = canvas.elements.some(el => el.ctaTextSlot);
   const byRole = (slot, roles) => copy.find(el => el.ctaTextSlot === slot) ||
@@ -33,12 +33,13 @@ function ctaPresetTargets(canvas) {
     body: byRole('body', ['body']) };
 }
 
-function ctaPresetElements(canvas, brand, preset) {
+function ctaPresetElements(canvas, brand, preset, useSlideText=false) {
   const { w, h, elements } = canvas, scale = Math.min(w, h) / 1080;
-  const targets = ctaPresetTargets(canvas);
+  const targets = ctaPresetTargets(canvas, useSlideText);
   const replacing = Object.values(targets).filter(Boolean);
   // Avoid doubling a CTA or replacing words the user explicitly locked.
-  if (elements.some(el => el.ctaTextSlot && el.locked)) return null;
+  if (elements.some(el => el.ctaTextSlot && el.locked) ||
+      (useSlideText && Object.values(ctaPresetTargets(canvas,true,true)).some(el=>el?.locked))) return null;
   const anchor = targets.title || targets.body || targets.eyebrow;
   const defaultInk = canvas.bg?.type === 'color' && /^#[0-9a-f]{3,6}$/i.test(canvas.bg.value) ? textContrastColor(canvas.bg.value) : '#361929';
   const inset = 86 * scale, pageTop = 54 * scale, pageBottom = h - pageTop;
@@ -50,7 +51,7 @@ function ctaPresetElements(canvas, brand, preset) {
     ['title', 'heading', 'h2', 80, brand.slideFontHeading || brand.fontHeading, 600, 1.1],
     ['body', 'body', 'body', 39, brand.fontBody, 400, 1.35],
   ];
-  const drafts = slots.map(([slot, role, style, fontSize, fontFamily, fontWeight, lineHeight]) => {
+  const drafts = slots.filter(([slot])=>!useSlideText || targets[slot] || preset[slot]).map(([slot, role, style, fontSize, fontFamily, fontWeight, lineHeight]) => {
     const original = targets[slot];
     const fallback = { x, w: width, align: anchor?.align || 'left', color: anchor?.color || defaultInk,
       fontSize: fontSize * scale, fontFamily: fontFamily || (slot === 'title' ? 'Cormorant Garamond' : 'Montserrat'),
@@ -58,6 +59,8 @@ function ctaPresetElements(canvas, brand, preset) {
     return newElement('text', { ...fallback, ...original, text: preset[slot], __role: role,
       textStyle: style, ctaTextSlot: slot, closingPart: 'words', locked: false, hidden: false });
   });
+
+  if (!drafts.length) return elements;
 
   // Find a clear vertical band without touching artwork, the footer or any other text.
   // Background-size artwork and template decoration (frames, paper, borders) stay behind the words.
