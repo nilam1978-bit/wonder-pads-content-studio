@@ -190,11 +190,11 @@ function brandBackgroundElements(kind, canvas, brand = defaultBrand()) {
     text('website',website,x+col+gap,y+45*s,col,'left',tone);
     for(const el of els.filter(e=>e.type==='text'))el.h=50*s;
   };
-  if(kind==='content-cover'){const size=coverLogoSizeOn(canvas,brand);image(W-86*s-size,70*s,size);return els;}
+  if(kind==='content-cover'){const size=coverLogoSizeOn(canvas,brand);image(W-86*s-size,70*s,size);return positionStudioSlots(els,canvas,brand);}
   if(kind==='content-footer'){
     text('instagram',social,86*s,H-112*s,W-172*s,'left',ink);
     for(const el of els){el.fontSize=28*s;el.h=48*s;}
-    return els;
+    return positionStudioSlots(els,canvas,brand);
   }
   if(kind==='content-closing'){
     image(86*s,H-170*s,80*s);
@@ -206,7 +206,7 @@ function brandBackgroundElements(kind, canvas, brand = defaultBrand()) {
       el.fontSize=28*s;el.h=48*s;
       if(typeof textLayout==='function')while(el.fontSize>18*s&&textLayout(el).height>48*s)el.fontSize-=s;
     }
-    return els;
+    return positionStudioSlots(els,canvas,brand);
   }
   if(kind==='hook'){image(W-160*s,50*s,96*s);return els;}
   if(kind==='header'){
@@ -353,7 +353,7 @@ function starterBackgroundElements(template, canvas, brand = defaultBrand()) {
 function applyBrandSlideFonts(canvas, brand = {}) {
   let changed=false;
   const elements=canvas.elements.map(el=>{
-    if(el.brandLayout==='content-cover'&&el.brandSlot==='logo'&&brand.coverLogoSize){
+    if(!brand.brandPositions?.logo&&el.brandLayout==='content-cover'&&el.brandSlot==='logo'&&brand.coverLogoSize){
       const size=coverLogoSizeOn(canvas,brand);
       if(el.w===size&&el.h===size)return el;
       changed=true;return {...el,x:el.x+el.w-size,w:size,h:size};
@@ -395,12 +395,42 @@ function slideTextRole(el,canvas) {
   if(role==='handle'||role==='website'||role==='instagram') return 'handle';
   return 'body';
 }
-function slideFontRole(el, canvas) {
-  if (el.type !== 'text' || el.qaCoverBadge || el.fromBrand || el.hidden) return null;
-  const role = slideTextRole(el, canvas);
-  if (role === 'eyebrow') return 'eyebrow';
-  if (['h1', 'h2'].includes(role) || ['heading', 'sub'].includes(el.__role)) return 'heading';
-  return role === 'body' ? 'body' : null;
+const STUDIO_TEXT_ROLES={heading:'Heading',subheading:'Subheading',body:'Body',eyebrow:'Eyebrow',cta:'CTA',custom:'Custom'};
+function slideFontRole(el,canvas){
+  if(el.type!=='text'||el.qaCoverBadge||el.fromBrand||el.brandSlot||el.hidden||el.endpointDecoration||el.engagementAction)return null;
+  if(el.fontRole)return el.fontRole==='custom'?null:el.fontRole;
+  const role=slideTextRole(el,canvas);
+  if(role==='eyebrow'||el.__role==='eyebrow')return 'eyebrow';
+  if(['label','handle'].includes(role))return null;
+  if(el.ctaTextSlot||el.__role==='cta'||role==='cta'||canvas.standardCta||canvas.slideKind==='cta')return 'cta';
+  if(el.__role==='sub'||(!el.__role&&role==='h2'))return 'subheading';
+  if(role==='h1'||role==='h2'||el.__role==='heading')return 'heading';
+  return role==='body'?'body':null;
+}
+// Defaults only seed new text. Existing projects keep their own overrides.
+function seedStudioText(el,canvas,brand){
+  const role=slideFontRole(el,canvas);
+  if(!role)return el;
+  const {family,size}=brand?.newTextDefaults?.[role]||{};
+  if(!family&&!size)return el;
+  const next={...el};
+  if(family){next.fontFamily=family;next.fontWeight=nearestWeight(family,el.fontWeight);}
+  if(size)next.fontSize=size;
+  next.h=textLayout(next).height;
+  return next;
+}
+function positionStudioBrand(el,canvas,brand,key){
+  const pref=brand?.brandPositions?.[key];
+  if(!pref)return el;
+  const scale=canvas.w/1080,size=pref.size*scale;
+  const next=el.type==='image'?{...el,w:size,h:size}:{...el,fontSize:size,w:Math.min(canvas.w,Math.max(300*scale,size*(String(el.text).length*.65+2))),align:'center'};
+  if(next.type==='text')next.h=textLayout(next).height;
+  next.x=Math.max(0,canvas.w-next.w)*pref.x;
+  next.y=Math.max(0,canvas.h-next.h)*pref.y;
+  return next;
+}
+function positionStudioSlots(elements,canvas,brand){
+  return elements.map(el=>positionStudioBrand(el,canvas,brand,el.brandSlot==='logo'?'logo':brand.handles?.find(h=>h.platform===el.brandSlot)?.id));
 }
 function applySlideFonts(canvas, fonts) {
   let changed = false;
@@ -928,7 +958,7 @@ function reducer(state, action) {
     case 'add-element':
       return {
         ...activeProjectMutate(proj => patchCanvas(proj, proj.activeCanvasId, {
-          elements: [...proj.canvases.find(c => c.id === proj.activeCanvasId).elements, action.element],
+          elements: [...proj.canvases.find(c => c.id === proj.activeCanvasId).elements, seedStudioText(action.element,activeCanvas(state),state.brand)],
         })),
         selection: [action.element.id],
       };
@@ -1712,6 +1742,6 @@ function prepareStudioRestore(backup) {
   } });
 }
 
-Object.assign(window, { uid, clamp, now, SIZE_PRESETS, defaultCanvas, newElement, framePhotoContext, photoCutoutContext, photoCutoutPatch, isSquareFrame, photoCropContext, photoCropRect, photoImageStyle, photoFilterStyle, photoSizePatch, newProject, newBlankProject, defaultBrand, defaultCarousel, reducer, initialState, computeSnapGuides, brandBackgroundElements, reflowBrandBackground, SLIDE_TEXT_STYLES, newEyebrowText, slideTextRole, styleSlideText, cleanSlideSwipe, starterBackgroundElements, StoreCtx, useStore, StoreProvider, activeProject, activeCanvas, useMediaQuery, useIsMobile, alignElementsToPage, exportEditableProjectFile, parseEditableProjectFile, STORAGE_KEY });
+Object.assign(window, { STUDIO_TEXT_ROLES, seedStudioText, positionStudioBrand, slideFontRole, uid, clamp, now, SIZE_PRESETS, defaultCanvas, newElement, framePhotoContext, photoCutoutContext, photoCutoutPatch, isSquareFrame, photoCropContext, photoCropRect, photoImageStyle, photoFilterStyle, photoSizePatch, newProject, newBlankProject, defaultBrand, defaultCarousel, reducer, initialState, computeSnapGuides, brandBackgroundElements, reflowBrandBackground, SLIDE_TEXT_STYLES, newEyebrowText, slideTextRole, styleSlideText, cleanSlideSwipe, starterBackgroundElements, StoreCtx, useStore, StoreProvider, activeProject, activeCanvas, useMediaQuery, useIsMobile, alignElementsToPage, exportEditableProjectFile, parseEditableProjectFile, STORAGE_KEY });
 
 
