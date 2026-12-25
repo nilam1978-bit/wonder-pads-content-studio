@@ -74,7 +74,7 @@ function StudioStart({projects,drafts,library}){
           {row.canvas?<MiniPreview canvas={row.canvas} maxW={48} maxH={56}/>:<Icon name={row.info.startsWith('Writing')?'edit':'sparkles'} size={22}/>}</span>
         <span style={{flex:1}}><strong>{row.title}</strong><small>{row.info}</small></span>›</button>)}</div></>}
     <h2>Create a post</h2>
-    <button className="simple-action" onClick={()=>{sessionStorage.setItem('wpr-back-words','home');dispatch({type:'start-content-draft',draft:contentDraftNew()});}}><Icon name="edit" size={18}/>Write or paste</button>
+    <button className="simple-action" onClick={()=>{sessionStorage.setItem('wpr-back-words','home');dispatch({type:'start-content-draft',draft:freshWritingDraft()});}}><Icon name="edit" size={18}/>Write or paste</button>
     <button className="simple-action simple-secondary" onClick={library}><Icon name="templates" size={18}/>Choose from Library</button>
     {finished.length>0&&<><h2>Recently completed</h2><div style={{display:'flex',gap:10,overflowX:'auto'}}>{finished.map(p=>
       <button key={p.id} title={p.name} aria-label={p.name} onClick={()=>dispatch({type:'open-project',id:p.id})} style={{flexShrink:0,padding:0,border:0,borderRadius:12,overflow:'hidden'}}>

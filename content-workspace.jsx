@@ -45,6 +45,18 @@ function prepareContentSlides(source,settings) {
   else chunks=[source];
   return contentCarouselSlides(chunks.map((text,i)=>({...contentSlideFromChunk(text,settings.format==='post'?'post':i===0&&settings.cover?'hook':'content'),look:i===0?'gentle':'informative',sourceIndex:i,contentTone:Math.max(0,i-(settings.cover?1:0))%3})),settings);
 }
+function freshWritingDraft(){
+  const draft=contentDraftNew();
+  try{
+    const saved=JSON.parse(localStorage.getItem('wpr-writing-options')||'{}');
+    if(['portrait','post'].includes(saved.size)&&['post','carousel'].includes(saved.format)&&
+      ['markers','balanced','paragraphs'].includes(saved.split)&&typeof saved.cover==='boolean'&&Number.isInteger(saved.count)&&saved.count>=2&&saved.count<=30){
+      const {size,format,split,count,cover}=saved;
+      Object.assign(draft.settings,{size,format,split,count,cover});
+    }
+  }catch{}
+  return draft;
+}
 function contentDraftNew(source='') {
   return {id:uid(),source,slides:[],settings:{size:'portrait',format:'carousel',split:'markers',count:4,cover:true,closing:true},index:0,caption:'',returnView:'home',updatedAt:now()};
 }
@@ -80,7 +92,7 @@ function contentProjectFromDraft(draft,brand){
     generatedSourceText:draft.appliedSource??draft.source,sourceText:draft.source,sourceDraft:draft.source,contentEntryId:draft.contentEntryId,thumbnail:null};
 }
 function isContentText(e) {
-  return e.type==='text'&&!e.fromBrand&&!e.brandSlot&&!e.engagementAction&&!['swipe','number','counter','brandName','shopName','handles','logo','engagementLabel'].includes(e.__role)&&!e.endpointDecoration;
+  return e.type==='text'&&!e.qaCoverBadge&&!e.fromBrand&&!e.brandSlot&&!e.engagementAction&&!['swipe','number','counter','brandName','shopName','handles','logo','engagementLabel'].includes(e.__role)&&!e.endpointDecoration;
 }
 function contentDraftFromProject(project) {
   const draft=contentDraftNew(project.sourceDraft??project.sourceText??'');
@@ -101,7 +113,7 @@ function contentDraftFromProject(project) {
   return {...result,source:saved!==applied?saved:canvasChanged?current:saved,appliedSource:canvasChanged?current:applied};
 }
 function renderContentSlide(slide,settings,brand,options={}) {
-  if(slide.originalCanvas&&!options.force)return applyBrandSlideFonts(slide.originalCanvas,brand);
+  if(slide.originalCanvas&&!options.force)return slide.keepTypography?slide.originalCanvas:applyBrandSlideFonts(slide.originalCanvas,brand);
   const standard=!!slide.standardCta;
   const style=contentLook(options.look||slide.look);
   const look=options.palette
@@ -223,9 +235,124 @@ function contentMarkedLine(text,start,end,marker) {
   const offset=prefix.length-removed;
   return {text:text.slice(0,lineStart)+prefix+line.slice(removed),start:Math.max(lineStart+prefix.length,start+offset),end:Math.max(lineStart+prefix.length,end+offset)};
 }
+// Slide edits follow the slide ID. Preserve an existing canvas when only words change.
+function replaceBlockWords(slide,blocks){
+  if(!slide.originalCanvas)return {...slide,blocks};
+  const edits=new Map(blocks.map(b=>[b.id,b.text]));
+  const elements=slide.originalCanvas.elements.map(el=>{
+    const text=edits.get(el.contentBlockId||el.id);
+    if(!isContentText(el)||el.qaCoverBadge||el.locked||text===undefined||text===el.text)return el;
+    const next={...el,text};
+    return {...next,h:textLayout(next).height};
+  });
+  return {...slide,blocks,keepTypography:true,originalCanvas:{...slide.originalCanvas,elements}};
+}
+
+function wordsOnlySlides(draft,review){
+  if(!review||review.initial||review.slides.length!==draft.slides.length)return null;
+  if(review.settings&&JSON.stringify(review.settings)!==JSON.stringify(draft.settings))return null;
+  const result=[];
+  for(const [i,slide] of draft.slides.entries()){
+    const incoming=review.slides[i];
+    if(!!slide.standardCta!==!!incoming.standardCta)return null;
+    if(slide.standardCta){result.push(slide);continue;}
+    if(slide.blocks.length!==incoming.blocks.length)return null;
+    const blocks=[];
+    for(const [j,block] of slide.blocks.entries()){
+      const next=incoming.blocks[j];
+      if(block.role!==next.role)return null;
+      if(block.text!==next.text&&blockReadOnly(slide,block))return null;
+      blocks.push({...block,text:next.text});
+    }
+    result.push(replaceBlockWords(slide,blocks));
+  }
+  return result;
+}
+function blockReadOnly(slide,block){
+  if(block.hidden)return true;
+  if(!slide.originalCanvas)return false;
+  const matches=slide.originalCanvas.elements.filter(e=>(e.contentBlockId||e.id)===block.id);
+  return matches.length!==1||matches[0].locked||matches[0].qaCoverBadge||!isContentText(matches[0]);
+}
+function newOutlineState(draft,items,index){
+  const settings={...draft.settings,split:'markers'};
+  const slides=items.map((s,i)=>{
+    if(s.standardCta||settings.format==='post')return s;
+    const kind=i===0&&settings.cover?'hook':s.kind==='hook'?'content':s.kind;
+    return s.kind===kind?s:{...s,kind,originalCanvas:s.originalCanvas?{...s.originalCanvas,slideKind:kind,name:kind==='hook'?'Cover':'Slide'}:null};
+  });
+  const source=contentSlidesSource(slides,settings);
+  return {slides,index:Math.max(0,Math.min(index,slides.length-1)),settings,source,appliedSource:source,sourceSettings:null,sourceEncoding:null,sourceReview:null};
+}
+function WritingTabs({words,openWords,openSlides,disabled}){
+  return <nav className="studio-source-tabs" aria-label="Writing workspace">
+    <button aria-pressed={words} disabled={disabled} onClick={openWords}>Words</button>
+    <button aria-pressed={!words} disabled={disabled} onClick={openSlides}>Slides</button>
+  </nav>;
+}
+function SlideOutline({draft,index,patch,overflow,preview}){
+  const {slides,settings}=draft;
+  const focus=React.useRef(slides[index]?.id);
+  const editing=React.useRef(null);
+  React.useLayoutEffect(()=>{
+    if(!focus.current)return;
+    const node=document.getElementById('outline-'+focus.current);
+    node?.scrollIntoView({block:'nearest'});
+    focus.current=null;
+  },[slides]);
+  const update=(items,i,history=true,scroll=true)=>{
+    if(scroll)focus.current=items[i]?.id;
+    patch(newOutlineState(draft,items,i),history);
+  };
+  const editable=slides.filter(s=>!s.standardCta).length;
+  function insert(i){
+    const page={...contentSlideFromChunk('New heading\nBody text'),look:settings.blank?'blank':'informative',fit:true};
+    update([...slides.slice(0,i),page,...slides.slice(i)],i);
+  }
+  function move(i,j){
+    const items=slides.slice();
+    items.splice(j,0,...items.splice(i,1));
+    update(items,j);
+  }
+  function merge(i){
+    const first=slides[i],second=slides[i+1];
+    const blocks=[...first.blocks,...second.blocks.map(b=>b.role==='heading'?{...b,role:'sub'}:b)];
+    const joined={...first,blocks,assets:[...(first.assets||[]),...(second.assets||[])],fit:true};
+    update([...slides.slice(0,i),joined,...slides.slice(i+2)],i);
+  }
+  function canMerge(i){
+    return i>=0&&i+1<editable&&slides.slice(i,i+2).every(s=>!s.originalCanvas&&!s.photo&&!s.assets?.length);
+  }
+  return <div className="outline-list">
+    {slides.map((s,i)=><article id={'outline-'+s.id} key={s.id} className="outline-card" aria-current={i===index}>
+      <header><strong>{i+1} · {s.standardCta?'Closing':s.kind==='hook'?'Cover':settings.format==='post'?'Post':'Slide'}</strong>
+        <button onClick={()=>preview(i)}>{overflow.includes(i)?'Check fit':'Preview'}</button></header>
+      {s.blocks.map((b,j)=><label key={b.id}>{b.role==='heading'?'Heading':b.role==='sub'?'Subheading':'Body'}
+        <textarea rows={b.role==='body'?3:2} readOnly={blockReadOnly(s,b)} value={b.text}
+          onFocus={()=>{editing.current=null;patch({index:i});}}
+          onChange={e=>{const first=editing.current!==b.id;editing.current=b.id;update(slides.map((page,k)=>k!==i?page:replaceBlockWords(s,s.blocks.map((block,n)=>n===j?{...block,text:e.target.value}:block))),i,first,false);}}/>
+      </label>)}
+      {!s.standardCta&&settings.format!=='post'&&<div className="outline-tools">
+        <button onClick={()=>insert(i+1)}>+ Slide</button>
+        <button aria-label={'Move slide '+(i+1)+' up'} disabled={!i} onClick={()=>move(i,i-1)}>↑</button>
+        <button aria-label={'Move slide '+(i+1)+' down'} disabled={i+1>=editable} onClick={()=>move(i,i+1)}>↓</button>
+        {canMerge(i-1)&&<button onClick={()=>merge(i-1)}>Merge above</button>}
+        {canMerge(i)&&<button onClick={()=>merge(i)}>Merge below</button>}
+        {!s.originalCanvas&&!s.photo&&!s.assets?.length&&(s.blocks.find(b=>b.role!=='heading'&&b.text.trim())||s.blocks[0])?.text.trim().length>1&&<button onClick={()=>{
+          const pair=contentSplitSlide(s);
+          if(pair[1].blocks[0].role!=='heading')pair[1].blocks[0]={...pair[1].blocks[0],role:'heading'};
+          update([...slides.slice(0,i),...pair,...slides.slice(i+1)],i+1);
+        }}>Split</button>}
+        {editable>1&&<button onClick={()=>{if(confirm('Remove slide '+(i+1)+'? You can undo this.'))update(slides.filter((_,k)=>k!==i),Math.min(i,editable-2));}}>Remove</button>}
+      </div>}
+    </article>)}
+  </div>;
+}
+
 function ContentWorkspace({startWithWords=false}) {
   const {state,dispatch}=useStore(),mobile=useIsMobile();
   const draft=state.contentDraft;
+  const [preview,setPreview]=React.useState(false);
   const [showEntry,setShowEntry]=React.useState(startWithWords);
   const [tab,setTab]=React.useState(draft?.slides?.length?'design':'text'),[fonts,setFonts]=React.useState(false),[error,setError]=React.useState(''),[review,setReview]=React.useState(draft?.sourceReview||null),[busy,setBusy]=React.useState(false);
   const undo=React.useRef([]),redo=React.useRef([]),touch=React.useRef(null),stageRef=React.useRef(null);
@@ -235,7 +362,7 @@ function ContentWorkspace({startWithWords=false}) {
     const stage=stageRef.current;if(!stage)return;
     const measure=()=>{const w=stage.clientWidth,h=stage.clientHeight;if(w&&h)setStageSize(previous=>previous.w===w&&previous.h===h?previous:{w,h});};
     measure();const observer=new ResizeObserver(measure);observer.observe(stage);return()=>observer.disconnect();
-  },[draft?.slides?.length,mobile,tab,showEntry]);
+  },[draft?.slides?.length,mobile,tab,showEntry,preview]);
   React.useEffect(()=>{if(zoom==='fit'&&stageRef.current)stageRef.current.scrollTo(0,0);},[zoom]);
   React.useEffect(()=>{if(!draft){let input='';try{input=JSON.parse(sessionStorage.getItem('wpr-social-create-draft')||'{}').input||'';}catch{}dispatch({type:'set-content-draft',draft:contentDraftNew(input)});}},[]);
   React.useEffect(()=>{if(draft?.slides?.length&&!draft.settings.blank&&draft.settings.format!=='post'&&draft.settings.autoClosing!==false&&!draft.slides.some(s=>s.standardCta))dispatch({type:'set-content-draft',draft:{...draft,slides:contentCarouselSlides(draft.slides,draft.settings)}});},[draft?.id,draft?.slides,draft?.settings]);
@@ -256,6 +383,11 @@ function ContentWorkspace({startWithWords=false}) {
     try {
       const input = readWritingSource(draft.source, draft.sourceEncoding, sourceSettings);
       const slides = input.slides || prepareSourceUpdate({ ...draft, source: input.source, settings: input.settings });
+      if(!draft.slides.length){
+        patch({...input,slides,index:0,sourceEncoding:null,sourceSettings:null,appliedSource:input.source,originalPaste:draft.source},true);
+        setShowEntry(false);setTab('design');setPreview(false);
+        return;
+      }
       setReview({ ...input, slides, original: draft.slides.length ? contentSlidesSource(draft.slides, settings) : draft.source,
         label: draft.slides.length ? 'Review updated slides' : 'Review your slides', initial: !draft.slides.length });
     } catch(e) { setError(e.message); }
@@ -263,7 +395,7 @@ function ContentWorkspace({startWithWords=false}) {
   const previewSplit=()=>{try{const next=contentSplitSlide(slide),slides=[...draft.slides.slice(0,index),...next,...draft.slides.slice(index+1)],splitSettings={...settings,split:'markers'};setReview({slides,source:contentSlidesSource(slides,splitSettings),settings:splitSettings,original:draft.source,label:'Review split into two slides'});}catch(e){setError(e.message);}};
   const back=()=>{if(draft.projectId)dispatch({type:'open-project',id:draft.projectId});else if(draft.returnView==='ready-content')showLibraryPost(dispatch,draft.contentEntryId);else{setShowEntry(true);setTab('text');}};
   const backLabel=draft.projectId?'Back to saved design':draft.returnView==='ready-content'?'Back to selected post':'Back to your words';
-  const proceed=async()=>{setBusy(true);try{await loadCarouselFonts(state.brand);const pages=draft.slides.map((s,i)=>renderContentSlide(s,settings,state.brand,{slideNumber:i+1,totalSlides:draft.slides.length}));const original=state.projects.find(p=>p.id===draft.projectId);const project={...(original||{}),id:original?.id||uid(),name:draft.name||draft.slides[0]?.blocks[0]?.text?.slice(0,65)||'My design',createdAt:original?.createdAt||now(),updatedAt:now(),canvases:pages,activeCanvasId:pages[index].id,projectType:pages.length===1?'post':'carousel',caption:draft.caption,captionDetached:true,contentWorkspaceSettings:settings,generatedSourceText:draft.appliedSource??draft.source,sourceText:original?.sourceText??draft.source,sourceDraft:draft.source,contentEntryId:draft.contentEntryId||original?.contentEntryId,thumbnail:null};if(!original&&draft.contentEntryId){const sourcePost=state.calendar?.find(p=>p.id===draft.contentEntryId);if(sourcePost)project.librarySnapshot=draft.librarySnapshot??libraryRepurposeSource(sourcePost);}dispatch({type:'finish-content-draft',project});try{sessionStorage.removeItem('wpr-social-create-draft');}catch{}}catch(e){setError(e.message);}finally{setBusy(false);}};
+  const proceed=async()=>{setBusy(true);try{await loadCarouselFonts(state.brand);const pages=draft.slides.map((s,i)=>renderContentSlide(s,settings,state.brand,{slideNumber:i+1,totalSlides:draft.slides.length}));const original=state.projects.find(p=>p.id===draft.projectId);const project={...(original||{}),id:original?.id||uid(),name:draft.name||draft.slides[0]?.blocks[0]?.text?.slice(0,65)||'My design',createdAt:original?.createdAt||now(),updatedAt:now(),canvases:pages,activeCanvasId:pages[index].id,projectType:pages.length===1?'post':'carousel',caption:draft.caption,captionDetached:true,contentWorkspaceSettings:settings,generatedSourceText:draft.appliedSource??draft.source,sourceText:original?.sourceText??draft.originalPaste??draft.source,sourceDraft:draft.source,contentEntryId:draft.contentEntryId||original?.contentEntryId,thumbnail:null};if(!original&&draft.contentEntryId){const sourcePost=state.calendar?.find(p=>p.id===draft.contentEntryId);if(sourcePost)project.librarySnapshot=draft.librarySnapshot??libraryRepurposeSource(sourcePost);}dispatch({type:'finish-content-draft',project});try{sessionStorage.removeItem('wpr-social-create-draft');}catch{}}catch(e){setError(e.message);}finally{setBusy(false);}};
   const previewAi=async()=>{
     setBusy(true);setError('');
     try{
@@ -273,11 +405,42 @@ function ContentWorkspace({startWithWords=false}) {
       setReview({source:text,settings:sourceSettings,slides:prepareContentSlides(text,sourceSettings).map(s=>({...s,look:'gentle'})),label:'Review AI wording'});
     }catch(e){setError(e.message);}finally{setBusy(false);}
   };
-  const contentReview=review&&<ContentReview review={review} original={review.original??draft.source} onCancel={()=>{patch({sourceReview:null});setReview(null);}} onApply={()=>{patch({slides:review.slides,index:Math.min(index,review.slides.length-1),sourceReview:null,sourceSettings:null,sourceEncoding:null,settings:review.settings||settings,appliedSource:review.source??draft.source,
-    ...(review.name ? { name: review.name } : {}), ...(review.caption !== undefined ? { caption: review.caption } : {}),...(review.source?{source:review.source}:{})},true);setReview(null);setShowEntry(false);setTab('design');}}/>;
+  const preserved=wordsOnlySlides(draft,review);
+  const contentReview=review&&<ContentReview preserve={!!preserved} review={review} original={review.original??draft.source} onCancel={()=>{patch({sourceReview:null});setReview(null);}} onApply={keep=>{patch({slides:keep?preserved:review.slides,index:Math.min(index,review.slides.length-1),sourceReview:null,sourceSettings:null,sourceEncoding:null,settings:review.settings||settings,appliedSource:review.source??draft.source,
+    ...(review.name ? { name: review.name } : {}), ...(review.caption !== undefined ? { caption: review.caption } : {}),...(review.source?{source:review.source}:{})},true);setReview(null);setShowEntry(false);setPreview(false);setTab('design');}}/>;
   const changeSourceDraft=(changes,history=false)=>{const sourceChanges={...changes};if(sourceChanges.settings){sourceChanges.sourceSettings=sourceChanges.settings;delete sourceChanges.settings;}patch(sourceChanges,history);};
-  if(showEntry||!slide)return <ContentEntryScreen key={draft.id} draft={{...draft,settings:sourceSettings}} hasSlides={!!slide} onContinue={()=>{setShowEntry(false);setTab('design');}} onChange={draft.slides.length?changeSourceDraft:patch} onBack={()=>draft.returnView==='ready-content'?showLibraryPost(dispatch,draft.contentEntryId):studioBack(dispatch,'words','home')} backLabel={draft.returnView==='ready-content'?'Back to selected post':undefined} onPrepare={prepare} onAi={previewAi} busy={busy} error={error}>{contentReview}</ContentEntryScreen>;
-  return <div className={'cw-shell cw-workspace'+(typingSource?' cw-workspace-typing':'')}><SimpleStudioStyles/><StudioSectionHeader className="cw-header" title="Review slides" subtitle="Wonder Pads · Content Studio" icon="brand_kit" onBack={back} backLabel={backLabel} actions={<SaveIndicator/>}/><nav className="cw-mobile-tabs" aria-label="Text workspace sections">{['text','design'].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t==='text'?'Text':'Design'}</button>)}</nav>
+  function openSlides(){
+    if(!slide||sourceChanged){prepare();return;}
+    setShowEntry(false);setPreview(false);setTab('design');
+  }
+  if(showEntry||!slide)return <ContentEntryScreen key={draft.id} draft={{...draft,settings:sourceSettings}} hasSlides={!!slide} onContinue={openSlides} onChange={draft.slides.length?changeSourceDraft:patch} onBack={()=>draft.projectId?dispatch({type:'open-project',id:draft.projectId}):draft.returnView==='ready-content'?showLibraryPost(dispatch,draft.contentEntryId):studioBack(dispatch,'words','home')} backLabel={draft.returnView==='ready-content'?'Back to selected post':undefined} onPrepare={openSlides} onAi={previewAi} busy={busy} error={error}>{contentReview}</ContentEntryScreen>;
+  if(!preview&&!sourceChanged)return <div className="cw-shell">
+    <SimpleStudioStyles/>
+    <style>{`
+      .outline-list{flex:1;min-height:0;overflow:auto;padding:8px 12px 36px;overscroll-behavior:contain}
+      .outline-card{max-width:670px;margin:0 auto 12px;border:1px solid #efdae7;border-radius:16px;padding:12px;background:white}
+      .outline-card[aria-current=true]{border-color:#c587ae}
+      .outline-card header,.outline-tools,.outline-history{display:flex;align-items:center;gap:6px}
+      .outline-card header{justify-content:space-between;color:#672d53}
+      .outline-card label{display:block;font-size:12px;color:#805775;margin:5px 0}
+      .outline-card textarea{display:block;box-sizing:border-box;width:100%;margin-top:3px;background:#fffafd;border:1px solid #ebdce7;border-radius:9px;padding:8px;font-family:inherit;font-size:16px;line-height:1.35;color:#352432;resize:vertical}
+      .outline-tools{overflow-x:auto}
+      .outline-tools button,.outline-card header button,.outline-history button{flex-shrink:0;border:none;background:#faebf5;color:#702750;border-radius:10px;min-height:38px;padding:6px 10px;font-size:13px;font-weight:600}
+      .outline-tools button:disabled,.outline-history button:disabled{opacity:.4}
+      .outline-history{justify-content:center;flex-wrap:wrap;padding:4px;font-size:13px}
+    `}</style>
+    <StudioSectionHeader className="cw-header" title="Prepare post" icon="text" onBack={back} backLabel={backLabel} actions={<SaveIndicator/>}/>
+    <WritingTabs words={false} openWords={()=>setShowEntry(true)} openSlides={()=>{}} disabled={busy}/>
+    <div className="outline-history"><button disabled={!undo.current.length} onClick={()=>travel(undo,redo)}>Undo</button>
+      <button disabled={!redo.current.length} onClick={()=>travel(redo,undo)}>Redo</button>
+      <span>{single?'Single post':canvases.length+' slides'}</span></div>
+    <SlideOutline draft={draft} index={index} patch={patch} overflow={overflow} preview={i=>{patch({index:i});setTab('design');setPreview(true);}}/>
+    {error&&<p role="alert">{error}</p>}<SaveErrorBanner/>
+    <footer className="cw-footer"><button disabled={busy} onClick={()=>{setTab('design');setPreview(true);}}>Preview{overflow.length?' · Check '+overflow.length:''}</button>
+      <button className="cw-primary" disabled={busy} onClick={proceed}>{busy?'Preparing…':'Design my post'}</button></footer>
+    {contentReview}
+  </div>;
+  return <div className={'cw-shell cw-workspace'+(typingSource?' cw-workspace-typing':'')}><SimpleStudioStyles/><StudioSectionHeader className="cw-header" title="Slide preview" subtitle="Wonder Pads · Content Studio" icon="brand_kit" onBack={()=>sourceChanged?back():setPreview(false)} backLabel={sourceChanged?backLabel:"Back to slides"} actions={<SaveIndicator/>}/><nav className="cw-mobile-tabs" aria-label="Text workspace sections">{['text','design'].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t==='text'?'Words':'Preview'}</button>)}</nav>
     <div className="cw-body"><div className="cw-columns"><div className="cw-source-column" hidden={mobile&&tab!=='text'}><ContentEntryScreen key={draft.id} embedded hasSlides draft={{...draft,settings:sourceSettings}} dirty={sourceChanged} onChange={changeSourceDraft} onPrepare={prepare} onTypingChange={setTypingSource} busy={busy}/></div><main className="cw-design" hidden={mobile&&tab!=='design'}>{canvas?<><div className="cw-preview-tools" aria-label="Preview controls"><div className="cw-history"><button aria-label="Undo" disabled={!undo.current.length} onClick={()=>travel(undo,redo)}><Icon name="undo" size={16}/><span className="cw-tool-label">Undo</span></button><button aria-label="Redo" disabled={!redo.current.length} onClick={()=>travel(redo,undo)}><Icon name="redo" size={16}/><span className="cw-tool-label">Redo</span></button></div>
       <div className="cw-zoom" role="group" aria-label="Preview zoom"><button aria-pressed={zoom==='fit'} onClick={()=>setZoom('fit')}>Fit</button><button aria-label="Preview at 100 percent" aria-pressed={zoom===1} onClick={()=>setZoom(1)}>100%</button><button aria-label="Zoom out" disabled={previewScale<=.1} onClick={()=>changeZoom(-1)}>−</button><output className="cw-zoom-value" aria-label="Preview zoom level">{Math.round(previewScale*100)}%</output><button aria-label="Zoom in" disabled={previewScale>=2} onClick={()=>changeZoom(1)}>+</button></div></div>
       <div className="cw-preview-heading"><span>{single?'Single post':`Slide ${index+1} of ${canvases.length} · ${slide.kind==='hook'?'Cover':slide.kind==='cta'?'Closing':'Content'}`}</span></div>
@@ -286,7 +449,7 @@ function ContentWorkspace({startWithWords=false}) {
       <section className="cw-template-browser" aria-label="Slide previews">{!single&&<nav className="cw-thumbnails" aria-label="Carousel slides"><button className="cw-slide-arrow" aria-label="Previous slide" disabled={!index} onClick={()=>patch({index:index-1})}>‹</button>{canvases.map((c,i)=><button key={c.id} aria-label={`Slide ${i+1}${overflow.includes(i)?' needs fitting':''}`} aria-pressed={i===index} onClick={()=>patch({index:i})}><MiniPreview canvas={c} maxW={34} maxH={38}/><span>{i+1}{overflow.includes(i)?' ⚠':''}</span></button>)}<button className="cw-slide-arrow" aria-label="Next slide" disabled={index===canvases.length-1} onClick={()=>patch({index:index+1})}>›</button></nav>}
       </section>
     </>:<div className="cw-empty"><h2>Your words, your look.</h2><p>Prepare your slides to review the wording and slide breaks.</p>{mobile&&<button onClick={()=>setTab('text')}>Enter your text</button>}</div>}</main></div></div>
-    {error&&<p className="cw-error" role="alert">{error}</p>}<SaveErrorBanner/><footer className={"cw-footer"+(sourceChanged?" cw-footer-pending":"")}><span>{canvases.length?`${single?'Single post':canvases.length+' slides'}${overflow.length?` · check ${overflow.length} for overflow`:''}`:'Start with your words'}</span>{sourceChanged?<div className="cw-update-choice"><p role="status">Text changes saved. Update slides to apply.</p><div className="cw-choice-actions" role="group" aria-label="Apply source changes"><button disabled={busy||!canvas} onClick={proceed} title="Continue with the current slides. Your text draft stays saved.">Keep current</button><button className="cw-primary" disabled={busy||!draft.source.trim()} onClick={()=>{document.activeElement?.blur();prepare();}}>Update slides</button></div></div>:<button className="cw-primary" disabled={busy||!canvas} onClick={proceed}>{busy?'Preparing…':'Continue editing'}</button>}</footer>
+    {error&&<p className="cw-error" role="alert">{error}</p>}<SaveErrorBanner/><footer className={"cw-footer"+(sourceChanged?" cw-footer-pending":"")}><span>{canvases.length?`${single?'Single post':canvases.length+' slides'}${overflow.length?` · check ${overflow.length} for overflow`:''}`:'Start with your words'}</span>{sourceChanged?<div className="cw-update-choice"><p role="status">Text changes saved. Update slides to apply.</p><div className="cw-choice-actions" role="group" aria-label="Apply source changes"><button disabled={busy||!canvas} onClick={proceed} title="Continue with the current slides. Your text draft stays saved.">Keep current</button><button className="cw-primary" disabled={busy||!draft.source.trim()} onClick={()=>{document.activeElement?.blur();prepare();}}>Update slides</button></div></div>:<button className="cw-primary" disabled={busy||!canvas} onClick={proceed}>{busy?'Preparing…':'Design my post'}</button>}</footer>
     {contentReview}
   </div>;
 }
@@ -360,6 +523,7 @@ function ContentEntryScreen({backLabel,draft,hasSlides=false,embedded=false,dirt
   const restore=()=>{const saved=cleared;selection.current={start:saved.start,end:saved.end};pendingSelection.current={...selection.current,scrollTop:saved.scrollTop};onChange({source:saved.source,sourceEncoding:saved.sourceEncoding});setCleared(null);};
   return <div ref={shell} className={(embedded?'cw-source-panel':'cw-shell')+' cw-entry-shell'+(focused&&shortViewport?' cw-entry-typing':'')}>{!embedded&&<SimpleStudioStyles/>}
     {!embedded&&<StudioSectionHeader className="cw-header" title="Your words" subtitle="Wonder Pads · Content Studio" icon="text" onBack={onBack} backLabel={backLabel||studioBackLabel('words','home')} disabled={busy} actions={<SaveIndicator/>}/>}
+    {!embedded&&<WritingTabs words openWords={()=>{}} openSlides={onContinue} disabled={busy||!source.trim()}/>}
     {!embedded&&<nav className="studio-source-tabs" aria-label="Writing actions">
       <button disabled={busy||jsonInput||!source.trim()} onClick={()=>keepWriting(false)}>Save for later</button>
       <button disabled={busy||jsonInput||!source.trim()} onClick={()=>keepWriting(true)}>Repurpose</button>
@@ -374,7 +538,7 @@ function ContentEntryScreen({backLabel,draft,hasSlides=false,embedded=false,dirt
       </div>}
       {uploadError && <p className="cw-error" role="alert">{uploadError}</p>}
       {blank && <StartBlankDialog onClose={()=>setBlank(false)} />}
-      {!embedded&&hasSlides&&<button className="cw-entry-resume" onClick={onContinue} disabled={busy}>Continue with prepared slides</button>}
+
       <div className="cw-entry-writing">
         {!jsonInput && <div className="cw-entry-markers" role="toolbar" aria-label="Mark slides"><button onMouseDown={e=>e.preventDefault()} onClick={()=>mark('# ')} disabled={busy}>+ Slide</button><button onMouseDown={e=>e.preventDefault()} onClick={()=>mark('## ')} disabled={busy}>+ Subheading</button><button className="cw-entry-help" aria-label="Help with slide markers" aria-expanded={help} onClick={()=>setHelp(!help)}>?</button><button className="cw-entry-keyboard-done" onClick={()=>field.current?.blur()}>Done</button></div>}
         {help&&!jsonInput&&<p className="cw-entry-marker-help">Tap a line, then + Slide to add # or + Subheading to add ##. Blank lines stay inside the slide.</p>}
@@ -387,9 +551,14 @@ function ContentEntryScreen({backLabel,draft,hasSlides=false,embedded=false,dirt
     </div></main>
     {!embedded&&<>{error&&<p className="cw-error" role="alert">{error}</p>}<SaveErrorBanner/></>}
     {embedded?<footer className="cw-entry-footer cw-source-footer"><div className="cw-source-controls">{settings.format!=='post'&&settings.split!=='markers'&&!hasSlideMarks(source)&&<button className="cw-entry-link" onClick={()=>setOptions('split')}>Slide breaks: {settings.split==='balanced'?'Balanced':'Paragraphs'} · Change</button>}<button className="cw-entry-link" onClick={()=>setOptions('caption')}>Caption</button></div></footer>:<footer className="cw-entry-footer"><div className="cw-entry-footer-inner"><button className="cw-entry-options" aria-haspopup="dialog" aria-expanded={!!options} onClick={()=>setOptions('post')} disabled={busy}><Icon name="menu" size={16}/><span>{settings.format==='post'?'Single post':'Carousel'} · {settings.size==='post'?'1:1':'4:5'}{settings.format!=='post'&&` · ${splitLabel}`}</span><span aria-hidden="true">⌄</span></button>
-      <div className="cw-entry-actions"><button disabled={busy||!source.trim()} onClick={onPrepare}>{settings.format==='post'?'Prepare post':'Prepare slides'} <span aria-hidden="true">→</span></button><button className="cw-primary" disabled={busy||!source.trim()||jsonInput} onClick={onAi}><Icon name="sparkles" size={16}/>{busy?'Preparing…':'Improve with AI'}</button></div><p>Your words stay as written when you prepare {settings.format==='post'?'a post':'slides'}.</p>
+      <div className="cw-entry-actions"><button disabled={busy||!source.trim()} onClick={onPrepare}>{hasSlides?'View slides':settings.format==='post'?'Prepare post':'Prepare slides'} <span aria-hidden="true">→</span></button><button className="cw-primary" disabled={busy||!source.trim()||jsonInput} onClick={onAi}><Icon name="sparkles" size={16}/>{busy?'Preparing…':'Improve with AI'}</button></div><p>Your words stay as written when you prepare {settings.format==='post'?'a post':'slides'}.</p>
     </div></footer>}
-    {options&&(embedded?<ContentSourceOptions mode={options} settings={settings} caption={draft.caption} onClose={()=>setOptions(false)} onApply={changes=>{onChange(changes,true);setOptions(false);}}/>:<ContentEntryOptions settings={settings} caption={draft.caption} source={source} onClose={()=>setOptions(false)} onApply={(next,caption)=>{onChange({settings:next,caption},true);setOptions(false);}}/>)}{children}
+    {options&&(embedded?<ContentSourceOptions mode={options} settings={settings} caption={draft.caption} onClose={()=>setOptions(false)} onApply={changes=>{onChange(changes,true);setOptions(false);}}/>:<ContentEntryOptions settings={settings} caption={draft.caption} source={source} onClose={()=>setOptions(false)} onApply={(next,caption)=>{
+        if(!draft.projectId&&!draft.contentEntryId){
+          const {size,format,split,count,cover}=next;
+          try{localStorage.setItem('wpr-writing-options',JSON.stringify({size,format,split,count,cover}));}catch{}
+        }
+        onChange({settings:next,caption},true);setOptions(false);}}/>)}{children}
   </div>;
 }
 function ContentSourceOptions({mode,settings,caption,onClose,onApply}) {
@@ -448,12 +617,13 @@ function ContentSplitOptions({settings,source,onChange,showFormat=true}) {
     </>}
   </div>;
 }
-function ContentReview({review,original,onCancel,onApply}) {
+function ContentReview({review,original,onCancel,onApply,preserve}) {
   const ref=React.useRef(null);React.useEffect(()=>{ref.current.showModal();ref.current.querySelector('h2')?.focus();},[]);
   return <dialog className="cw-review" ref={ref} onCancel={onCancel} aria-labelledby="cw-review-title">
     <header className="cw-review-header"><h2 id="cw-review-title" tabIndex={-1}>{review.label}</h2><p>{review.slides.length} slides. Check the wording and breaks before applying.</p></header>
     <div className="cw-review-body">{review.source&&<details><summary>Original wording</summary><pre>{original}</pre></details>}{review.slides.map((s,i)=><section key={s.id}><strong>Slide {i+1}{s.standardCta?' · Closing':''}</strong>{s.blocks.map(b=><p key={b.id} style={{whiteSpace:'pre-wrap'}}>{b.text}</p>)}</section>)}</div>
-    <footer className="cw-review-footer cw-choice-actions"><button onClick={onCancel}>{review.initial?'Back to writing':'Keep current'}</button><button className="cw-primary" onClick={onApply}>{review.initial?'Use these slides':'Apply update'}</button></footer>
+    {!review.initial&&<p style={{fontSize:13,margin:'6px 16px'}}>{preserve?'Update words only keeps your layout. Rebuilding may move artwork.':'Rebuilding may change layouts and move artwork. Check each slide before designing.'}</p>}
+    <footer className="cw-review-footer cw-choice-actions" style={{flexWrap:'wrap'}}><button onClick={onCancel}>{review.initial?'Back to writing':'Keep current'}</button><button className={preserve?'':'cw-primary'} onClick={()=>onApply(false)}>{review.initial?'Use these slides':'Rebuild slides'}</button>{preserve&&<button className="cw-primary" onClick={()=>onApply(true)}>Update words only</button>}</footer>
   </dialog>;
 }
 
@@ -482,5 +652,5 @@ function SavedWritingGallery() {
   const writing=entries.flatMap(entry=>{const preferred=entry.outputs?.['instagram-carousel']||entry.outputs?.carousel||entry.sourceText;const text=Array.isArray(preferred)?preferred.join('\n\n'):preferred;return text?[{id:entry.id,text,title:text.split('\n')[0].replace(/^#+\s*/,''),ts:entry.ts}]:[];}).filter(e=>(e.title+' '+e.text).toLowerCase().includes(search.toLowerCase()));
   return <><label className="studio-work-search">Find writing<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label><div className="simple-grid">{writing.map(e=><div className="simple-card" key={e.id}><h3>{e.title.slice(0,90)}</h3><p className="cw-writing-excerpt">{e.text}</p><button className="simple-action" onClick={()=>openContentWords(state,dispatch,e.text)}>Use these words</button></div>)}</div>{!writing.length&&<p>No saved writing matches here.</p>}<button className="simple-action simple-secondary" onClick={()=>studioOpen(dispatch,'history','work')}>Open all saved writing and versions</button></>;
 }
-Object.assign(window,{CONTENT_LOOKS,contentLook,contentDraftNew,contentDraftFromPost,contentDraftFromProject,renderContentSlide,contentOverflow,prepareContentSlides,prepareSourceUpdate,contentDraftForSource,contentSplitSlide,ContentWorkspace,ProjectSourceEditor,SavedWritingGallery});
+Object.assign(window,{freshWritingDraft,CONTENT_LOOKS,contentLook,contentDraftNew,contentDraftFromPost,contentDraftFromProject,renderContentSlide,contentOverflow,prepareContentSlides,prepareSourceUpdate,contentDraftForSource,contentSplitSlide,ContentWorkspace,ProjectSourceEditor,SavedWritingGallery});
 
