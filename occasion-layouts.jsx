@@ -13,7 +13,7 @@ const OCCASION_CLOSINGS = [
   { id: 'see-you-at-market', name: 'See You There', heading: 'See you there!', body: 'Save the details or send them to a friend.', bg: '#E6EBDD', sticker: 'watercolor-pop-up-booth', kind: 'signature' },
 ];
 
-function occasionLayoutCanvas(canvas, brand, layout) {
+function occasionLayoutCanvas(canvas, brand, layout, {keepWords=false} = {}) {
   const W = 1080, H = 1350;
   const ink = '#303247', paper = '#FFFDF9', ring = '#C995B6', sage = '#DCE6D8';
   const isPhoto = layout.kind === 'photo';
@@ -22,7 +22,7 @@ function occasionLayoutCanvas(canvas, brand, layout) {
     !element.fromBrand && !element.brandSlot && !element.endpointDecoration && !element.engagementAction &&
     !['handle', 'action'].includes(element.closingPart) &&
     !['swipe', 'number', 'counter', 'engagementLabel'].includes(element.__role) &&
-    element.text !== element.closingSample);
+    (keepWords || element.text !== element.closingSample));
   const heading = authored.find(element => element.__role === 'heading') || authored.find(element => !element.hidden);
   const signature = canvas.elements.find(element => element.closingPart === 'handle' || element.brandSlot === 'instagram');
   const handle = brand.handles?.find(entry => entry.platform === (layout.website ? 'website' : 'instagram'))?.value;
@@ -130,7 +130,7 @@ function occasionLayoutCanvas(canvas, brand, layout) {
   const words = applyBrandSlideFonts({ elements: [
     word(heading, layout.heading, 'heading', isClosing ? 96 : headingSize, titleArea),
     ...(remainder.length ? remainder.map(element => word(element, '', element.__role === 'sub' ? 'sub' : 'body', 39, details)) :
-      layout.body ? [word(null, layout.body, 'body', 39, details)] : []),
+      layout.body && (!keepWords || !heading) ? [word(null, layout.body, 'body', 39, details)] : []),
   ] }, brand).elements;
 
   const placeWords = (group, area) => {
