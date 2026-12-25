@@ -258,38 +258,42 @@
 .mobile-ai-status { padding: 6px 12px; font-size: 12px; color: #78265f; }
 .mobile-library-drawer .shape-preset-grid { flex: 1 1 auto; min-height: 0; overflow-y: auto; align-content: start; overscroll-behavior: contain; }
 
-.mobile-style-drawer { box-sizing: border-box; }
-.mobile-style-drawer > header { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #ead9e5; }
-.mobile-style-drawer-tabs { display: flex; align-items: stretch; gap: 12px; min-width: 0; flex: 1; }
+.mobile-style-drawer-tabs {
+  display: flex; gap: 12px; border-bottom: 1px solid #ead9e5; padding-inline: 3px;
+}
 .mobile-style-drawer-tabs button {
-  border: 0; border-bottom: 2px solid transparent; padding: 0 0 2px; min-height: 44px;
+  border: 0; border-bottom: 2px solid transparent; padding: 0 0 2px; min-height: 42px;
   color: #72566a; background: transparent; font-size: 13px; font-weight: 650; text-align: left;
 }
 .mobile-style-drawer-tabs button[aria-pressed=true] { color: #78265f; border-bottom-color: currentColor; }
-.mobile-style-drawer > header .mobile-ribbon-pin { flex-shrink: 0; min-height: 36px; }
-.mobile-endpoint-columns, .mobile-endpoint-row {
-  display: grid; align-items: center; grid-template-columns: minmax(0,1fr) 49px 18px; gap: 8px;
-  width: 100%; box-sizing: border-box; padding: 0 6px;
+.mobile-layout-rail {
+  display: flex; overflow-x: auto; gap: 9px; padding: 5px 4px 7px;
+  scrollbar-width: thin; scroll-snap-type: x proximity;
 }
-.mobile-endpoint-list[data-paired=true] :is(.mobile-endpoint-columns,.mobile-endpoint-row) {
-  grid-template-columns: minmax(0,1fr) 49px 49px 18px;
+.mobile-layout-thumb {
+  flex: 0 0 clamp(76px, 23vw, 108px); min-width: 0; padding: 0; border: 1px solid #ead9e5;
+  border-radius: 6px; background: #fff9fc; overflow: hidden; scroll-snap-align: start;
 }
-.mobile-endpoint-columns { min-height: 28px; color: #72566a; font-size: 10px; text-align: center; }
-.mobile-endpoint-row, .mobile-cta-row {
+.mobile-layout-thumb[aria-pressed=true] { outline: 2px solid #78265f; outline-offset: 1px; }
+.mobile-layout-thumb .mobile-page-art { border-radius: 0; }
+.mobile-layout-colours { padding: 2px 3px 0; color: #72566a; font-size: 12px; }
+.mobile-layout-swatches { display: flex; flex-wrap: wrap; gap: 1px; margin-top: 2px; }
+.mobile-layout-swatches button {
+  display: grid; place-items: center; border: 1px solid transparent; border-radius: 50%; padding: 0;
+  background: transparent; width: clamp(28px, 8vw, 33px); height: 32px;
+}
+.mobile-layout-swatches button[aria-pressed=true] { border-color: #78265f; }
+.mobile-layout-swatches span {
+  display: grid; place-items: center; width: 22px; height: 22px;
+  border: 1px solid #4a2a4436; border-radius: 50%;
+}
+.mobile-layout-swatches button[aria-pressed=false] svg { visibility: hidden; }
+.mobile-cta-row {
   min-height: 46px; border: 0; border-bottom: 1px solid #ead9e5; border-radius: 0; background: transparent;
   color: #2a2028; font: inherit; font-size: 13px; text-align: left;
 }
-.mobile-endpoint-row[aria-pressed=true], .mobile-cta-row[aria-pressed=true] { background: #f8eaf3; color: #702355; }
-.mobile-endpoint-row > span:first-child { overflow-wrap: anywhere; }
-.mobile-endpoint-row .closing-layout-art, .mobile-endpoint-sample {
-  width: 49px; height: 36px; margin: 0;
-  border: 0; border-radius: 4px; box-shadow: none; overflow: hidden;
-}
-.mobile-endpoint-row .closing-layout-art { display: grid; place-items: center; }
-.mobile-endpoint-row .closing-layout-art .mobile-page-art { width: 100%; height: 36px; position: relative; }
-.mobile-endpoint-row .closing-layout-art svg { width: 100%; height: 100%; }
-.mobile-endpoint-sample { display: grid; align-items: center; padding: 4px; box-sizing: border-box; font-size: 8px; }
-.mobile-endpoint-sample > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.mobile-cta-row[aria-pressed=true] { background: #f8eaf3; color: #702355; }
+.mobile-text-cta { min-height: 44px; justify-content: flex-start; }
 .mobile-cta-row { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; }
 .mobile-cta-row small { display: block; color: #72566a; margin-top: 2px; }
 .mobile-cta-fields { display: grid; gap: 8px; padding: 6px; }
