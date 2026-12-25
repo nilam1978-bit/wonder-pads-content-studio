@@ -18,7 +18,7 @@ const CLOSING_SOCIAL_ICONS = [
   { name: 'bookmark', label: 'Save' },
 ];
 
-function closingLayoutCanvas(canvas, brand, layout) {
+function closingLayoutCanvas(canvas, brand, layout, {keepWords=false} = {}) {
   const cream = '#FFF9F3', plum = '#592F50', blush = '#F1CFEA', sage = '#DAE6D6';
   const { paper, ink, berry, ring, pink, blue, green, lilac } = CLOSING_LOGO_PALETTE;
   const logoPalette = ['save', 'helpful', 'engage'].includes(layout.id);
@@ -30,7 +30,7 @@ function closingLayoutCanvas(canvas, brand, layout) {
     !el.brandSlot && !el.engagementAction && !el.endpointDecoration &&
     !['handle', 'action'].includes(el.closingPart) &&
     !['swipe', 'number', 'counter', 'engagementLabel'].includes(el.__role) &&
-    el.text !== el.closingSample);
+    (keepWords || el.text !== el.closingSample));
   const heading = authoredText.find(el => el.__role === 'heading') || authoredText.find(el => !el.hidden);
   const body = authoredText.filter(el => el !== heading);
   const oldHandle = old.find(el => el.closingPart === 'handle' || el.brandSlot === 'instagram');
@@ -129,7 +129,8 @@ function closingLayoutCanvas(canvas, brand, layout) {
   };
   const words = applyBrandSlideFonts({ elements: [
     makeWord(heading, layout.title, 'heading', 105),
-    ...(body.length ? body.map(el => makeWord(el, '', 'body', 41)) : [makeWord(null, layout.body, 'body', 41)]),
+    ...(body.length ? body.map(el => makeWord(el, '', 'body', 41)) :
+      keepWords && heading ? [] : [makeWord(null, layout.body, 'body', 41)]),
   ] }, brand).elements;
   const visible = words.filter(el => !el.hidden);
   const gap = 24, available = wordsBottom - wordsTop - gap * (visible.length - 1);
@@ -210,13 +211,13 @@ function closingLayoutCanvas(canvas, brand, layout) {
     elements: [...backgroundPhoto, ...assets, ...fitted.elements] };
 }
 
-function starterSlideLayoutCanvas(canvas, brand, layout) {
+function starterSlideLayoutCanvas(canvas, brand, layout, {keepWords=false} = {}) {
   const starter = layout.starter;
   const fitted = starter.brandLayout ? brandBackgroundElements(starter.brandLayout, canvas, brand) : fitTemplateToCanvas(starter, canvas);
   const editable = canvas.elements.filter(el => !el.fromBrand && !el.contentDecoration && !el.ctaGroup &&
     !el.endpointDecoration && !el.engagementAction && !['swipe', 'counter', 'number'].includes(el.__role) &&
     (!el.closingPart || el.closingPart === 'photo' && el.src ||
-      el.type === 'text' && el.closingPart === 'words' && el.text !== el.closingSample));
+      el.type === 'text' && el.closingPart === 'words' && (keepWords || el.text !== el.closingSample)));
   const artwork = fitted.filter(el => el.type !== 'text' || el.fromBrand);
   const sample = starter.slideKind ? starterBackgroundElements(starter, canvas, brand).filter(el => !el.fromBrand) :
     fitted.filter(el => el.type === 'text' && !el.fromBrand);
@@ -226,16 +227,16 @@ function starterSlideLayoutCanvas(canvas, brand, layout) {
     elements: cleanSlideSwipe([...artwork.filter(el => el.type === 'rect'), ...elements, ...artwork.filter(el => el.type !== 'rect')], canvas) };
 }
 
-function renderLayoutPreview(canvas, brand, layout) {
+function renderLayoutPreview(canvas, brand, layout, options) {
   try {
-    return (layout.starter ? starterSlideLayoutCanvas : layout.kind ? occasionLayoutCanvas : closingLayoutCanvas)(canvas, brand, layout);
+    return (layout.starter ? starterSlideLayoutCanvas : layout.kind ? occasionLayoutCanvas : closingLayoutCanvas)(canvas, brand, layout, options);
   } catch (error) {
     console.warn('Could not prepare slide layout', layout.id, error);
     return null;
   }
 }
 
-function SlideLayoutThumbnail({ canvas, brand, layout }) {
+function SlideLayoutThumbnail({ canvas, brand, layout, useSlideWords=false }) {
   const ref = React.useRef(null);
   const [visible, setVisible] = React.useState(false);
   React.useEffect(() => {
@@ -253,8 +254,9 @@ function SlideLayoutThumbnail({ canvas, brand, layout }) {
     return () => observer.disconnect();
   }, []);
   const thumbnail = React.useMemo(() => visible
-    ? renderLayoutPreview({ w: canvas.w, h: canvas.h, bg: canvas.bg, elements: [] }, brand, layout)
-    : null, [visible, canvas.w, canvas.h, canvas.bg, brand, layout]);
+    ? renderLayoutPreview(useSlideWords ? canvas : { w: canvas.w, h: canvas.h, bg: canvas.bg, elements: [] },
+      brand, layout, {keepWords:useSlideWords})
+    : null, [visible, canvas, brand, layout, useSlideWords]);
   return <div ref={ref} className="closing-layout-art studio-layout-placeholder"
     aria-hidden="true" style={{ aspectRatio: canvas.w + ' / ' + canvas.h }}>
     {thumbnail ? <MiniPreview canvas={thumbnail} fluid/> : visible ? 'Preview unavailable' : null}
