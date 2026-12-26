@@ -825,7 +825,7 @@ function reducer(state, action) {
       const dup = JSON.parse(JSON.stringify(src));
       dup.id = uid();
       dup.name = src.name + ' (copy)';
-      dup.finished = false; dup.finishedAt = null;
+      dup.finished = false; dup.finishedAt = null; dup.archived = false; dup.favourite = false;
       dup.createdAt = now();
       dup.updatedAt = now();
       dup.canvases = dup.canvases.map(c => ({ ...c, id: uid(), elements: c.elements.map(el => ({ ...el, id: uid() })) }));
@@ -1310,6 +1310,14 @@ function reducer(state, action) {
     }
     case 'undo-content-batch':
       return {...state,calendar:(state.calendar||[]).filter(p=>p.importBatchId!==action.batchId)};
+    case 'remove-writing-draft':
+      return {...state,contentDraft:state.contentDraft?.id===action.id?null:state.contentDraft,
+        contentDrafts:(state.contentDrafts||[]).filter(d=>d.id!==action.id)};
+    case 'remove-library-item':
+      if(action.idea)return {...state,repurposeIdeas:(state.repurposeIdeas||[]).filter(i=>i.id!==action.id)};
+      // Keep seeded IDs so startup imports cannot resurrect removed cards.
+      return {...state,calendar:(state.calendar||[]).filter(p=>p.id!==action.id||p.packId==='wp-weeks-1-8'||p.qaNumber!=null||action.seeded)
+        .map(p=>p.id===action.id?{...p,libraryRemoved:true}:p)};
     case 'update-content-entry':
       return { ...state, calendar: (state.calendar || []).map(e => e.id === action.id ? { ...e, ...action.patch } : e) };
 
