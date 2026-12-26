@@ -437,22 +437,22 @@ function EditorScreen({ progressNav, onResize, onBulkCreate, onBack, backLabel }
   // Regenerate thumbnail when the project's element data changes.
   // Depend on a serialized signature of just the first canvas so this doesn't
   // re-fire on unrelated state updates (like our own thumbnail update).
-  const thumbSig = proj ? sigForThumb(proj.canvases[0]) : '';
+  const thumbSig = React.useMemo(()=>proj ? sigForThumb(proj.canvases[0]) : '',[proj?.canvases[0]]);
   mE(() => {
     if (!proj) return;
+    let cancelled=false;
     const t = setTimeout(async () => {
       try {
         const p = activeProject(state);
         const c = p?.canvases[0];
         if (!c) return;
-        const svg = canvasToSVG(c);
-        const blob = c.elements.some(hasTextAppearance)?await rasterizeDesign(c,'image/jpeg',.4,.72):await rasterizeSVG(svg,c.w,c.h,'image/jpeg',.72,.4);
-        if (!blob) return;
+        const blob = c.elements.some(hasTextAppearance)?await rasterizeDesign(c,'image/jpeg',.4,.72):await rasterizeSVG(canvasToSVG(c),c.w,c.h,'image/jpeg',.72,.4);
+        if (!blob||cancelled) return;
         const url = await blobToDataURL(blob);
-        dispatch({ type: 'update-project-thumbnail', id: p.id, thumbnail: url });
+        if(!cancelled)dispatch({ type: 'update-project-thumbnail', id: p.id, thumbnail: url });
       } catch (e) { /* ignore thumbnail errors */ }
     }, 1500);
-    return () => clearTimeout(t);
+    return () => {cancelled=true;clearTimeout(t);};
   }, [thumbSig, proj?.id]);
 
   // Keyboard
@@ -516,13 +516,18 @@ function sigForThumb(canvas) {
   if (!canvas) return '';
   try {
     const sources=sigForThumb.sourceCache||(sigForThumb.sourceCache=new Map());
+    // Retain only sources still used on the current cover.
+    const live=new Set(canvas.elements.map(e=>e.src));
+    if(canvas.bg?.type==='image')live.add(canvas.bg.value);
+    for(const key of sources.keys())if(!live.has(key))sources.delete(key);
     const sourceKey=src=>{
       if(!src)return '';
       if(sources.has(src))return sources.get(src);
       let hash=2166136261;for(let i=0;i<src.length;i++)hash=Math.imul(hash^src.charCodeAt(i),16777619);
       const key=src.length+':'+(hash>>>0);sources.set(src,key);if(sources.size>24)sources.delete(sources.keys().next().value);return key;
     };
-    return canvas.w + 'x' + canvas.h + '|' + JSON.stringify(canvas.bg) + '|' +
+    const bg=canvas.bg?.type==='image'?{...canvas.bg,value:sourceKey(canvas.bg.value)}:canvas.bg;
+    return canvas.w + 'x' + canvas.h + '|' + JSON.stringify(bg) + '|' +
       canvas.elements.map(e => e.id + ':' + Math.round(e.x) + ',' + Math.round(e.y) + ',' +
         Math.round(e.w) + ',' + Math.round(e.h) + ',' + Math.round(e.rot||0) + ',' +
         (e.text||'') + ',' + (e.fill||'') + ',' + (e.color||'') + ',' + !!e.flipX + ',' + !!e.flipY + ',' +

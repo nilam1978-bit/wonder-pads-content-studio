@@ -614,13 +614,25 @@ function ImagesPanel({replacement,onReplaced} = {}) {
   const uploads = state.uploads;
   const fileRef = pR(null);
 
-  const handleFiles = (files) => {
-    Array.from(files).forEach(file => {
-      const reader = new FileReader();
-      reader.onload = e => dispatch({ type: 'add-upload', src: e.target.result });
-      reader.readAsDataURL(file);
-    });
-  };
+  const [reading,setReading]=pS(false),[readError,setReadError]=pS(false);
+  async function handleFiles(files){
+    const batch=Array.from(files);
+    fileRef.current.value='';
+    setReading(true);setReadError(false);
+    try{
+      for(const file of batch){
+        try{
+          const src=await new Promise((resolve,reject)=>{
+            const reader=new FileReader();
+            reader.onload=()=>resolve(reader.result);
+            reader.onerror=reader.onabort=reject;
+            reader.readAsDataURL(file);
+          });
+          dispatch({type:'add-upload',src});
+        }catch{setReadError(true);}
+      }
+    }finally{setReading(false);}
+  }
 
   const addImage = (src) => {
     if(replacement){if(!replacement.locked){dispatch({type:'update-element',id:replacement.id,patch:{src}});onReplaced?.();}return;}
@@ -650,12 +662,13 @@ function ImagesPanel({replacement,onReplaced} = {}) {
     <>
       <PanelHeader title="Images" subtitle="Upload or pick from your library" />
       <button className="btn btn-primary" style={{ width: '100%', justifyContent: 'center', padding: '12px 16px' }}
-        onClick={() => fileRef.current?.click()}>
-        <Icon name="upload" size={16} /> Upload image
+        disabled={reading} onClick={() => fileRef.current?.click()}>
+        <Icon name="upload" size={16} /> {reading?'Loading images…':'Upload image'}
       </button>
       <input type="file" ref={fileRef} accept="image/*" multiple style={{ display: 'none' }}
         onChange={(e) => handleFiles(e.target.files)} />
 
+      {readError&&<small role="alert">Some images could not be read. Please retry those files.</small>}
       <SectionLabel>Your library</SectionLabel>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
         {[...uploads, ...stockImages].map((src, i) => (
@@ -668,7 +681,7 @@ function ImagesPanel({replacement,onReplaced} = {}) {
             onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.05)'}
             onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'}
           >
-            <img src={src} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            <img src={src} loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
           </button>
         ))}
         {!uploads.length && (
@@ -788,8 +801,10 @@ function IconsPanel({ replacement = null, onReplaced, showAddedCount = false } =
       const cut = document.createElement('canvas');
       cut.width = w;
       cut.height = h;
-      cut.getContext('2d').drawImage(img, x, y, w, h, 0, 0, w, h);
-      return { item, src: cut.toDataURL('image/png') };
+      try{
+        cut.getContext('2d').drawImage(img, x, y, w, h, 0, 0, w, h);
+        return { item, src: cut.toDataURL('image/png') };
+      }finally{cut.width=cut.height=0;}
     });
   }
 
@@ -833,8 +848,10 @@ function IconsPanel({ replacement = null, onReplaced, showAddedCount = false } =
         const scale = 2048 / Math.max(img.naturalWidth, img.naturalHeight);
         bitmap.width = Math.max(1, Math.round(img.naturalWidth * scale));
         bitmap.height = Math.max(1, Math.round(img.naturalHeight * scale));
-        bitmap.getContext('2d').drawImage(img, 0, 0, bitmap.width, bitmap.height);
-        src = bitmap.toDataURL('image/png');
+        try{
+          bitmap.getContext('2d').drawImage(img, 0, 0, bitmap.width, bitmap.height);
+          src = bitmap.toDataURL('image/png');
+        }finally{bitmap.width=bitmap.height=0;}
       }
       return { item: { id:'uploaded-artwork', label:file.name, width:img.naturalWidth, height:img.naturalHeight }, src };
 
@@ -1517,7 +1534,7 @@ function useLiveElementEdit(elId) {
   const snap = pR(null);
   const stateRef = pR(state); stateRef.current = state;
   const live = (patch) => {
-    if (!snap.current) snap.current = JSON.parse(JSON.stringify(activeProject(stateRef.current)));
+    if (!snap.current) snap.current = activeProject(stateRef.current);
     dispatch({ type: 'update-element', id: elId, transient: true, patch });
   };
   const done = () => {

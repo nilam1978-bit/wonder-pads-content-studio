@@ -11,7 +11,7 @@ function useMobileBatchEdit(){
   const {state,dispatch}=useStore(),latest=React.useRef(state),snapshot=React.useRef(null);latest.current=state;
   const done=()=>{if(snapshot.current){dispatch({type:'commit-transient',snapshot:snapshot.current});snapshot.current=null;}};
   React.useEffect(()=>()=>done(),[]);
-  return {live:updates=>{if(!snapshot.current)snapshot.current=JSON.parse(JSON.stringify(activeProject(latest.current)));dispatch({type:'update-elements-batch',updates,transient:true});},done};
+  return {live:updates=>{if(!snapshot.current)snapshot.current=activeProject(latest.current);dispatch({type:'update-elements-batch',updates,transient:true});},done};
 }
 
 function MobileMultiOverlay({zoom}){
@@ -19,7 +19,7 @@ function MobileMultiOverlay({zoom}){
   React.useEffect(()=>()=>cleanup.current?.(),[]);
   if(!bounds)return null;
   const gesture=(event,kind)=>{
-    event.preventDefault();event.stopPropagation();cleanup.current?.();const x=event.clientX,y=event.clientY,pointer=event.pointerId,snapshot=JSON.parse(JSON.stringify(activeProject(state)));let moved=false;
+    event.preventDefault();event.stopPropagation();cleanup.current?.();const x=event.clientX,y=event.clientY,pointer=event.pointerId,snapshot=activeProject(state);let moved=false;
     const move=e=>{if(e.pointerId!==pointer)return;e.preventDefault();const dx=(e.clientX-x)/zoom,dy=(e.clientY-y)/zoom;if(!moved&&Math.hypot(e.clientX-x,e.clientY-y)<3)return;moved=true;
       let updates;if(kind==='move')updates=elements.map(el=>({id:el.id,patch:{x:el.x+dx,y:el.y+dy}}));else{const min=Math.max(.01,...elements.map(el=>el.type==='text'?6/el.fontSize:10/Math.min(el.w,el.h))),max=Math.min(20,...elements.filter(el=>el.type==='text').map(el=>600/el.fontSize));const factor=clamp(1+(dx*bounds.w+dy*bounds.h)/Math.max(1,bounds.w*bounds.w+bounds.h*bounds.h),min,max);updates=mobileScaleSelection(elements,bounds,factor);}
       dispatch({type:'update-elements-batch',updates,transient:true});};
