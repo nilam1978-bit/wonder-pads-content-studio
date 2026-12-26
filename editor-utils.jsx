@@ -1366,12 +1366,12 @@ function reducer(state, action) {
         const cId = proj.activeCanvasId;
         return patchCanvas(proj, cId, {
           elements: proj.canvases.find(c => c.id === cId).elements
-            .map(e => {if(!patchMap.has(e.id)||e.locked)return e;const next=deepMerge(e,patchMap.get(e.id));if(next.type==='text'){
-    if(pref.family)next.fontFamily=pref.family;
-    for(const k of ['italic','underline','align','fontWeight'])if(pref[k]!=null)next[k]=pref[k];
-    if(pref.letterSpacing!=null)next.letterSpacing=pref.letterSpacing*scale;
-    next.h=textLayout(next).height;
-  }return next;}),
+            .map(e => {
+              if (e.locked || !patchMap.has(e.id)) return e;
+              const next = deepMerge(e, patchMap.get(e.id));
+              if (next.type === 'text') next.h = textLayout(next).height;
+              return next;
+            }),
         });
       }, {transient:action.transient});
     }
