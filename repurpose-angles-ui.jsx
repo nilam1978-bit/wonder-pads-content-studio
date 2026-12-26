@@ -88,6 +88,23 @@ function RepurposeLibraryPicker({ onClose, onPick }) {
 
 function RepurposeVersionCard({ version, number, newest, busy, onEdit, onCopy, onRegenerate, onMake, onEditOutput, onOpenEditor, projects }) {
   const [format, setFormat] = React.useState('');
+  const [feedback, setFeedback] = React.useState(null);
+  const outputNode = React.useRef(null);
+  React.useEffect(() => {
+    if (feedback?.id) outputNode.current?.scrollIntoView({block:'nearest'});
+  }, [feedback]);
+  const create = async () => {
+    setFeedback({pending:true});
+    try {
+      const output = await onMake(format);
+      setFeedback(output ? {id:output.id} : null);
+    } catch (err) {
+      setFeedback({error:err?.message || 'Could not create this version. Please try again.'});
+    }
+  };
+  const outputs = [...version.formats].reverse();
+  const matching = outputs.filter(item => item.format === format);
+  const ordered = [...matching, ...outputs.filter(item => item.format !== format)];
   return <details id={'version-'+version.id} className="simple-card rp-angle-card" open={newest}>
     <summary>{REPURPOSE_ANGLES[version.angle].label} · Version {number}</summary>
     <label>Hook<textarea rows={2} value={version.hook} onChange={event => onEdit({ hook: event.target.value })}/></label>
@@ -98,16 +115,24 @@ function RepurposeVersionCard({ version, number, newest, busy, onEdit, onCopy, o
       <button type="button" className="simple-action simple-secondary" disabled={busy || !version.source.trim()} onClick={onRegenerate}>Regenerate angle</button>
     </div>
     <div className="rp-format-picker">
-      <label>Make it into…<select value={format} onChange={event => setFormat(event.target.value)}>
+      <label>Make it into…<select value={format} disabled={busy} onChange={event => { setFeedback(null); setFormat(event.target.value); }}>
         <option value="">Choose a format</option>
         {Object.entries(REPURPOSE_FORMATS).map(([key, option]) => <option key={key} value={key}>{option.label}</option>)}
       </select></label>
-      <button type="button" className="simple-action" disabled={busy || !format || !version.hook.trim()} onClick={() => onMake(format)}>Create version</button>
+      <button type="button" className="simple-action" disabled={busy || !format || !version.hook.trim()} onClick={create}>
+        {feedback?.pending ? 'Creating…' : format === 'carousel' ? 'Create carousel' : 'Create version'}
+      </button>
     </div>
-    {[...version.formats].reverse().map(output => {
+    {feedback?.error ? <p role="alert">{feedback.error}</p> :
+      <div role="status" aria-live="polite">
+        {feedback?.pending ? 'Creating ' + REPURPOSE_FORMATS[format].label.toLowerCase() + '…'
+          : feedback?.id && matching.some(o=>o.id===feedback.id) ? (format==='carousel' ? 'Carousel ready. Tap Open in editor to design your slides.' : 'Version ready.')
+          : format && !matching.length && outputs.length ? 'No ' + REPURPOSE_FORMATS[format].label.toLowerCase() + ' yet. Your earlier versions are below.' : ''}
+      </div>}
+    {ordered.map(output => {
       const spec = REPURPOSE_FORMATS[output.format];
       const savedDesign = projects.some(project => project.id === output.projectId);
-      return <div className="rp-output" key={output.id}>
+      return <div className="rp-output" key={output.id} ref={feedback?.id===output.id ? outputNode : null}>
         <label>{spec.label}<textarea rows={5} value={output.text} onChange={event => onEditOutput(output.id, { text: event.target.value })}/></label>
         <div className="rp-angle-actions">
           <button type="button" className="simple-action simple-secondary" disabled={!output.text.trim()} onClick={() => onCopy(output.text)}>{spec.copyLabel}</button>
@@ -184,17 +209,18 @@ function RepurposeScreen() {
     if (angles.includes(angle)) patch({ angles: angles.filter(value => value !== angle) });
     else if (angles.length < 3) patch({ angles: [...angles, angle] });
   };
-  const run = async (label, task) => {
+  const run = async (label, task, inline = false) => {
     if (operation.current) return;
     operation.current = true;
     setBusy(label); setError(''); setNotice('');
-    try { await task(); }
-    catch (err) { setError(err.message || 'Could not complete that request. Try again.'); }
+    try { return await task(); }
+    catch (err) { if (inline) throw err; setError(err.message || 'Could not complete that request. Try again.'); }
     finally { operation.current = false; setBusy(''); }
   };
   const makeFormat = async (version, choice) => {
     const output = await generateRepurposeFormat({ version, format: choice, brand: state.brand, vocab: state.vocab, provider });
     update({ versionId: version.id, output });
+    return output;
   };
   const generate = () => run('Writing angles…', async () => {
     const generated = await generateRepurposeAngles({ source, angles, brand: state.brand, vocab: state.vocab, provider });
@@ -296,7 +322,7 @@ function RepurposeScreen() {
           setNotice('New version added to My Content.');
         })}
         onEditOutput={(outputId, outputPatch) => update({ versionId: version.id, outputId, outputPatch })}
-        onMake={choice => run('Writing ' + REPURPOSE_FORMATS[choice].label.toLowerCase() + '…', () => makeFormat(version, choice))}
+        onMake={choice => run('Writing ' + REPURPOSE_FORMATS[choice].label.toLowerCase() + '…', () => makeFormat(version, choice), true)}
         onOpenEditor={output => openEditor(version, output)}/>)}
     </div></main>
   </div>;

@@ -74,12 +74,14 @@ async function generateRepurposeFormat({ version, format, brand, vocab, provider
   const result = parseRepurposeResponse(raw);
   let text = repurposeText(result?.text, brand);
   if (format === 'carousel') {
-    const slides = result?.slides;
+    const slides = Array.isArray(result) ? result : result?.slides;
     if (!Array.isArray(slides) || slides.length < 3 || slides.length > 8) throw new Error('The writer did not return 3–8 slides. Try again.');
     text = slides.map(slide => {
-      const heading = repurposeText(slide?.heading, brand).replace(/\s+/g, ' ');
+      const heading = repurposeText(slide?.heading ?? slide?.title, brand).replace(/\s+/g, ' ');
       if (!heading) throw new Error('A slide is missing its heading. Try again.');
-      const body = repurposeText(slide?.body, brand);
+      const rawBody = slide?.body ?? slide?.text ?? slide?.content;
+      if (rawBody != null && typeof rawBody !== 'string') throw new Error('A slide has unreadable text. Try again.');
+      const body = repurposeText(rawBody, brand);
       return ['# ' + heading, body].filter(Boolean).join('\n');
     }).join('\n\n');
   }
