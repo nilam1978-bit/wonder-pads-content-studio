@@ -64,16 +64,40 @@ function StudioDock({current,change}){
   </nav>;
 }
 
+function StudioQuickActions({title,favourite,onFavourite,checked,onCheck,checkLabel,onDelete,children}){
+  return <div className="studio-quick" role="group" aria-label={'Actions for '+title}>
+    <button type="button" aria-label={'Favourite '+title} aria-pressed={!!favourite} onClick={onFavourite}><Icon name="heart" size={18}/></button>
+    {onCheck&&<button type="button" aria-label={checkLabel+' '+title} aria-pressed={!!checked} onClick={onCheck}><Icon name="check" size={18}/></button>}
+    <button type="button" aria-label={'Delete '+title} onClick={onDelete}><Icon name="trash" size={17}/></button>
+    {children}
+  </div>;
+}
+window.StudioQuickActions=StudioQuickActions;
+
+function DesignActions({p,dispatch,completed=false}){
+  const change=patch=>dispatch({type:'update-project',id:p.id,patch});
+  return <StudioQuickActions title={p.name} favourite={p.favourite} onFavourite={()=>change({favourite:!p.favourite})}
+    checked={p.finished} checkLabel={p.finished?'Move back to in progress':'Mark completed'}
+    onCheck={completed?null:()=>change({finished:!p.finished,finishedAt:p.finished?null:now()})}
+    onDelete={()=>{if(confirm('Delete design “'+p.name+'” and its editable slides? Downloads will stay on your device.'))dispatch({type:'delete-project',id:p.id});}}>
+    <button type="button" className="quick-label" onClick={()=>dispatch({type:'duplicate-project',id:p.id})}>Duplicate</button>
+    <button type="button" className="quick-label" onClick={()=>dispatch(studioPreviewAction(p))}>Edit</button>
+    {completed&&<button type="button" className="quick-label" onClick={()=>{studioSession.setItem('wpr-back-repurpose','home');showRepurpose(dispatch,{input:canvasSlideText(p.canvases)||p.sourceText||p.name});}}>Repurpose</button>}
+  </StudioQuickActions>;
+}
+
 function StudioStart({projects,drafts,library}){
   const {state,dispatch}=useStore();
   const [expanded,expand]=React.useState(false);
+  const [previewId,preview]=React.useState(null);
   const finished=projects.filter(p=>p.finished).slice(0,6);
+  const selected=finished.find(p=>p.id===previewId);
   const rows=[
     ...projects.filter(p=>!p.finished).map(p=>{
       const index=Math.max(0,p.canvases.findIndex(c=>c.id===p.activeCanvasId));
-      return {id:p.id,title:p.name,time:p.updatedAt,canvas:p.canvases[index],info:'Design · Slide '+(index+1)+' of '+p.canvases.length,run:()=>dispatch(studioPreviewAction(p))};
+      return {project:p,id:p.id,title:p.name,time:p.updatedAt,canvas:p.canvases[index],info:'Design · Slide '+(index+1)+' of '+p.canvases.length,run:()=>dispatch(studioPreviewAction(p))};
     }),
-    ...drafts.map(d=>({id:d.id,title:d.name||repurposeIdeaTitle(d.source||''),time:d.updatedAt,info:d.slides?.length?'Writing · '+d.slides.length+' slides':'Writing draft',run:()=>dispatch({type:'resume-content-draft',id:d.id})})),
+    ...drafts.map(d=>({draft:d,id:d.id,title:d.name||repurposeIdeaTitle(d.source||''),time:d.updatedAt,info:d.slides?.length?'Writing · '+d.slides.length+' slides':'Writing draft',run:()=>dispatch({type:'resume-content-draft',id:d.id})})),
     ...(state.repurposeIdeas||[]).filter(i=>i.versions.length&&!projects.some(p=>p.repurposeIdeaId===i.id&&p.updatedAt>=i.updatedAt)).map(i=>({
       id:i.id,title:state.calendar?.find(p=>p.id===i.libraryPostId)?.title||repurposeIdeaTitle(i.source),time:i.updatedAt,
       info:i.versions.length+(i.versions.length===1?' version ready':' versions ready'),run:()=>openRepurposeIdea(dispatch,i.id)}))
@@ -89,16 +113,20 @@ function StudioStart({projects,drafts,library}){
     `}</style>
     {rows.length>0&&<><div style={{display:'flex',alignItems:'baseline',justifyContent:'space-between'}}><h2>Continue working</h2>
       {rows.length>3&&<button className="btn-ghost" onClick={()=>expand(!expanded)}>{expanded?"Show less":"See all"}</button>}</div>
-      <div style={{borderRadius:18,overflow:'hidden'}}>{rows.slice(0,expanded?rows.length:3).map(row=><button className="resume-row" key={row.id} onClick={row.run}>
+      <div style={{borderRadius:18,overflow:'hidden'}}>{rows.slice(0,expanded?rows.length:3).map(row=><div key={row.id} style={{position:'relative',background:"white",borderBottom:"1px solid #ecd3e6"}}><button className="resume-row" style={row.draft?{paddingRight:48}:undefined} onClick={row.run}>
         <span style={{width:48,height:56,display:'grid',placeItems:'center',background:'#f8e9f3',borderRadius:8,overflow:'hidden',flexShrink:0}}>
           {row.canvas?<MiniPreview canvas={row.canvas} maxW={48} maxH={56}/>:<Icon name={row.info.startsWith('Writing')?'edit':'sparkles'} size={22}/>}</span>
-        <span style={{flex:1}}><strong>{row.title}</strong><small>{row.info}</small></span>›</button>)}</div></>}
+        <span style={{flex:1}}><strong>{row.title}</strong><small>{row.info}</small></span>{row.draft?null:'›'}</button>{row.draft&&<button type="button" style={{position:'absolute',right:4,top:'50%',transform:'translateY(-50%)',width:42,height:42,border:0,color:'#782958',background:'white'}} aria-label={'Delete draft '+row.title} onClick={()=>{if(confirm('Delete writing draft “'+row.title+'”?'))dispatch({type:'remove-writing-draft',id:row.id});}}><Icon name="trash" size={17}/></button>}{row.project&&<DesignActions p={row.project} dispatch={dispatch}/>}</div>)}</div></>}
     <h2>Create a post</h2>
     <button className="simple-action" onClick={()=>{studioSession.setItem('wpr-back-words','home');dispatch({type:'start-content-draft',draft:freshWritingDraft()});}}><Icon name="edit" size={18}/>Write or paste</button>
     <button className="simple-action simple-secondary" onClick={library}><Icon name="templates" size={18}/>Choose from Library</button>
     {finished.length>0&&<><h2>Recently completed</h2><div style={{display:'flex',gap:10,overflowX:'auto'}}>{finished.map(p=>
-      <button key={p.id} title={p.name} aria-label={p.name} onClick={()=>dispatch({type:'open-project',id:p.id})} style={{flexShrink:0,padding:0,border:0,borderRadius:12,overflow:'hidden'}}>
-        <MiniPreview canvas={p.canvases[0]} maxW={106} maxH={130}/></button>)}</div></>}
+      <button key={p.id} title={p.name} aria-label={p.name} aria-pressed={previewId===p.id} onClick={()=>preview(previewId===p.id?null:p.id)} style={{outline:previewId===p.id?'3px solid #79285d':undefined,outlineOffset:-3,flexShrink:0,padding:0,border:0,borderRadius:12,overflow:'hidden'}}>
+        <MiniPreview canvas={p.canvases[0]} maxW={106} maxH={130}/></button>)}</div>
+      {selected&&<div style={{background:'white',borderRadius:14,marginTop:8,paddingTop:9}}>
+        <button className="resume-row" onClick={()=>dispatch(studioPreviewAction(selected))}><MiniPreview canvas={selected.canvases[0]} maxW={80} maxH={100}/><strong>{selected.name}</strong></button>
+        <DesignActions p={selected} dispatch={dispatch} completed/>
+      </div>}</>}
   </section>;
 }
 function StudioSectionHeader({title,subtitle,icon='text',onBack,backLabel='Back',backText,actions,disabled=false,className=''}) {
@@ -183,6 +211,17 @@ function SimpleStudioStyles() {
     .tile .frame img{width:100%;height:100%;object-fit:contain}.tile:hover .frame{border-color:#c260a8}.tile[aria-current=true] .frame{border-color:#7d2960;box-shadow:0 0 0 3px rgba(125,41,96,.2)}
     .tile h3{font:17px/1.2 'DM Serif Display',serif;margin:10px 2px 2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.tile small{display:block;margin:0 2px;font-size:12px;color:#826d7e}
     .tile .chip{position:absolute;left:8px;top:8px;background:rgba(255,255,255,.92);color:#893773;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:4px 9px}
+    .studio-quick{display:flex;align-items:center;gap:3px;flex-wrap:wrap;padding:3px 7px;background:white;border-radius:12px;color:#782958}
+    .studio-quick button{display:grid;place-items:center;min-width:36px;min-height:38px;border:0;background:transparent;color:inherit;border-radius:10px;padding:0;font-family:inherit;font-size:13px;font-weight:700}
+    .studio-quick button[aria-pressed=true]{background:#f7ddee;color:#772457}
+    .studio-quick button[aria-pressed=true] svg path:first-child{stroke-width:2.6}
+    .studio-quick button:first-child[aria-pressed=true] svg{fill:currentColor}
+    .studio-quick button.quick-label{padding:0 9px;border:1px solid #e7cedf}
+    .studio-quick button:not(.quick-label)+.quick-label{margin-left:auto}
+    .studio-quick button.quick-label:last-child{background:#fcf0f8}
+    .studio-quick button:disabled{opacity:.45}
+    .tile-wrap .studio-quick{margin-top:5px;justify-content:center;padding:3px}
+    .tile-wrap .studio-quick button.quick-label{margin:0;flex:1;padding:0 5px}
     .tile-wrap{position:relative}.tile-menu-btn{position:absolute;top:8px;right:8px;width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.94);border:0;font-size:18px;line-height:1;color:#2a1f2a;box-shadow:0 2px 8px rgba(0,0,0,.14)}
     .tile-menu{position:absolute;top:48px;right:8px;z-index:20;background:#fff;border:1px solid #ecd3e6;border-radius:14px;box-shadow:0 12px 30px rgba(80,30,70,.22);min-width:190px;padding:6px;display:grid}
     .tile-menu button{text-align:left;background:transparent;border:0;padding:11px 12px;border-radius:10px;font:inherit;font-size:14px;color:#2a1f2a}.tile-menu button:hover{background:#f7e1f0}.tile-menu .danger{color:#a02e63}
@@ -199,10 +238,7 @@ function ProjectMenu({p,dispatch}) {
     <button className="tile-menu-btn" aria-label={`Actions for ${p.name}`} aria-expanded={on} onClick={e=>{e.stopPropagation();setOn(v=>!v);}}>⋯</button>
     {on&&<div className="tile-menu" role="menu">
       <button role="menuitem" onClick={()=>{const name=prompt('Rename design',p.name);if(name?.trim())dispatch({type:'rename-project',id:p.id,name:name.trim()});}}>Rename</button>
-      <button role="menuitem" onClick={()=>dispatch({type:'update-project',id:p.id,patch:{finished:!p.finished,finishedAt:p.finished?null:now()}})}>{p.finished?'Move back to in progress':'Mark as finished'}</button>
-      <button role="menuitem" onClick={()=>dispatch({type:'duplicate-project',id:p.id})}>Duplicate design</button>
       <button role="menuitem" onClick={()=>dispatch({type:'update-project',id:p.id,patch:{archived:!p.archived}})}>{p.archived?'Return to My Work':'Move to archive'}</button>
-      <button role="menuitem" className="danger" onClick={()=>{if(confirm(`Delete design “${p.name}”? This removes its saved slides from this browser. Download an editable backup first if needed.`))dispatch({type:'delete-project',id:p.id});}}>Delete design</button>
     </div>}
   </>;
 }
@@ -219,7 +255,7 @@ function SimpleStudioHome() {
   });
   const [workFilter,setWorkFilter]=React.useState(()=>{
     const saved=studioSession.getItem('wpr-work-filter');
-    return ['all','progress','finished','archive'].includes(saved) ? saved : 'all';
+    return ['all','progress','finished','favourites','archive'].includes(saved) ? saved : 'all';
   });
   const [query,setQuery]=React.useState(()=>studioSession.getItem('wpr-work-query') || '');
   const go=view=>{const target=['carousel','words'].includes(view)?'ready-content':view;if(target==='ready-content')studioSession.removeItem('wpr-ready-selected');studioOpen(dispatch,target,section);};
@@ -229,7 +265,7 @@ function SimpleStudioHome() {
   const allProjects=[...state.projects].sort((a,b)=>b.updatedAt-a.updatedAt);
   const projects=allProjects.filter(p=>!p.archived);
   const inProgress=projects.filter(p=>!p.finished),finishedList=projects.filter(p=>p.finished);
-  const shownProjects=allProjects.filter(p=>(workFilter==='archive'?p.archived:!p.archived)&&(workFilter==='all'||workFilter==='archive'||(workFilter==='finished'?p.finished:!p.finished))&&p.name.toLowerCase().includes(query.toLowerCase()));
+  const shownProjects=allProjects.filter(p=>(workFilter==='archive'?p.archived:!p.archived)&&(workFilter==='all'||workFilter==='archive'||(workFilter==='favourites'?p.favourite:workFilter==='finished'?p.finished:!p.finished))&&p.name.toLowerCase().includes(query.toLowerCase()));
   const textDrafts=[state.contentDraft,...(state.contentDrafts||[])].filter(d=>d&&(d.source?.trim()||d.slides?.length));
   // A draft is only "unfinished" while it has slides and has not yet been saved as a design.
   const hasUnsavedDraft=(state.carousel.slides?.length>0)&&!state.projects.some(p=>p.id===state.carousel.simpleProjectId);
@@ -245,6 +281,7 @@ function SimpleStudioHome() {
       <h3>{p.name}</h3><small>{p.canvases.length===1?'Single post':`${p.canvases.length} slides`} · Edited {timeAgo(p.updatedAt)}</small>
     </button>
     <span className="chip" style={{position:'absolute',left:8,top:8,background:'rgba(255,255,255,.92)',color:'#893773',borderRadius:999,fontSize:10,fontWeight:700,letterSpacing:'.06em',textTransform:'uppercase',padding:'4px 9px'}}>{p.finished?'Finished':'In progress'}</span>
+    <DesignActions p={p} dispatch={dispatch}/>
     <ProjectMenu p={p} dispatch={dispatch}/>
   </div>;
   return <div className="simple-shell"><SimpleStudioStyles/>
@@ -258,8 +295,8 @@ function SimpleStudioHome() {
     <main className="simple-content"><div className="simple-inner">
       {section==='home'&&<><StudioStart projects={projects} drafts={textDrafts} library={()=>go('ready-content')}/>
       {hasUnsavedDraft&&<button className="studio-strip" onClick={()=>openCarouselDraft(state,dispatch)}>Continue unfinished carousel ›</button>}</>}
-      {section==='work'&&<><div className="studio-hero"><div><span className="studio-eyebrow">My work</span><h1>Everything you've made.</h1><p>Tap a design to open it. Use the ⋯ on a design to rename, finish, copy or delete.</p></div><div className="hero-count"><b>{projects.length}</b>Designs</div></div><nav className="simple-nav" aria-label="My Work sections" style={{padding:'0 0 12px'}}>{[['designs','Designs'],['writing','Saved writing'],['backup','Backup & restore']].map(([id,label])=><button key={id} aria-current={workTab===id} onClick={()=>setWorkTab(id)}>{label}</button>)}</nav>
-        {workTab==='designs'&&<><p className="simple-muted">{finishedList.length} finished · {inProgress.length} in progress. A design counts as finished once you download it. You can change that on any card.</p><nav className="simple-nav" aria-label="Filter designs" style={{padding:'0 0 12px'}}>{[['all','All'],['progress','In progress'],['finished','Finished'],['archive','Archive']].map(([id,label])=><button key={id} aria-current={workFilter===id} onClick={()=>setWorkFilter(id)}>{label}</button>)}</nav><label className="simple-muted studio-work-search">Find a design <input aria-label="Find a design" value={query} onChange={e=>setQuery(e.target.value)}/></label>{['all','progress'].includes(workFilter)&&textDrafts.filter(d=>(String(d.name||'')+d.source).toLowerCase().includes(query.toLowerCase())).map(d=><button className="studio-draft-card" key={d.id} onClick={()=>dispatch({type:'resume-content-draft',id:d.id})}><strong>Continue with your words</strong><span>{d.name||d.source?.split('\n')[0]?.replace(/^#+\s*/,'')||'Untitled draft'}</span><span>{d.slides?.length?`${d.slides.length} slides · `:''}Edited {timeAgo(d.updatedAt)}</span></button>)}<div className="tile-grid work-gallery">{shownProjects.map(projectCard)}</div>{!shownProjects.length&&<p>{projects.length?'Nothing matches here. Try another filter.':'No designs yet. Start a post from Home.'}</p>}</>}
+      {section==='work'&&<><div className="studio-hero"><div><span className="studio-eyebrow">My work</span><h1>Everything you've made.</h1><p>Tap a design to open it. Use the ⋯ on a design to rename or archive.</p></div><div className="hero-count"><b>{projects.length}</b>Designs</div></div><nav className="simple-nav" aria-label="My Work sections" style={{padding:'0 0 12px'}}>{[['designs','Designs'],['writing','Saved writing'],['backup','Backup & restore']].map(([id,label])=><button key={id} aria-current={workTab===id} onClick={()=>setWorkTab(id)}>{label}</button>)}</nav>
+        {workTab==='designs'&&<><p className="simple-muted">{finishedList.length} finished · {inProgress.length} in progress. A design counts as finished once you download it. You can change that on any card.</p><nav className="simple-nav" aria-label="Filter designs" style={{padding:'0 0 12px'}}>{[['all','All'],['progress','In progress'],['finished','Finished'],['favourites','Favourites'],['archive','Archive']].map(([id,label])=><button key={id} aria-current={workFilter===id} onClick={()=>setWorkFilter(id)}>{label}</button>)}</nav><label className="simple-muted studio-work-search">Find a design <input aria-label="Find a design" value={query} onChange={e=>setQuery(e.target.value)}/></label>{['all','progress'].includes(workFilter)&&textDrafts.filter(d=>(String(d.name||'')+d.source).toLowerCase().includes(query.toLowerCase())).map(d=><button className="studio-draft-card" key={d.id} onClick={()=>dispatch({type:'resume-content-draft',id:d.id})}><strong>Continue with your words</strong><span>{d.name||d.source?.split('\n')[0]?.replace(/^#+\s*/,'')||'Untitled draft'}</span><span>{d.slides?.length?`${d.slides.length} slides · `:''}Edited {timeAgo(d.updatedAt)}</span></button>)}<div className="tile-grid work-gallery">{shownProjects.map(projectCard)}</div>{!shownProjects.length&&<p>{projects.length?'Nothing matches here. Try another filter.':'No designs yet. Start a post from Home.'}</p>}</>}
         {workTab==='backup'&&<BackupRestoreCard/>}
         {workTab==='writing'&&<SavedWritingGallery/>}</>}
       {section==='brand'&&<><div className="studio-hero"><div><span className="studio-eyebrow">My brand</span><h1>Your look, set once.</h1><p>Your logo, colours and handles are reused on every design.</p></div></div><BrandKitSection/></>}

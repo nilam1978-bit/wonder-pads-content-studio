@@ -63,7 +63,7 @@ function RepurposeLibraryPicker({ onClose, onPick }) {
     node.showModal();
     return () => node.close();
   }, []);
-  const posts = (state.calendar || []).filter(post => ['wp-weeks-1-8', 'user-uploads'].includes(post.packId));
+  const posts = (state.calendar || []).filter(post => !post.libraryRemoved && ['wp-weeks-1-8', 'user-uploads'].includes(post.packId));
   const matches = filterReadyLibrary(posts, { search }).sort(compareReadyLibraryPosts);
   return <dialog ref={dialog} className="cw-review" aria-labelledby="rp-library-picker-title"
     onCancel={event => { event.preventDefault(); onClose(); }}>

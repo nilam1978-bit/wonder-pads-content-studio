@@ -102,7 +102,7 @@ function ContentLibrary() {
   const [selected,setSelected]=React.useState(()=>studioSession.getItem('wpr-ready-selected')||''),[edit,setEdit]=React.useState(null),[upload,setUpload]=React.useState(false),[batch,setBatch]=React.useState(browse.batch||''),[notice,setNotice]=React.useState(''),[opening,setOpening]=React.useState(false);
   React.useEffect(()=>{dispatch({type:'import-ready-posts',posts:window.WONDER_READY_POSTS||[]});},[]);
   React.useEffect(()=>{if(edit)editHeading.current?.focus();},[edit]);
-  const posts=(state.calendar||[]).filter(p=>p.packId==='wp-weeks-1-8'||p.packId==='user-uploads').slice().sort(compareReadyLibraryPosts);
+  const posts=(state.calendar||[]).filter(p=>!p.libraryRemoved&&(p.packId==='wp-weeks-1-8'||p.packId==='user-uploads')).slice().sort(compareReadyLibraryPosts);
   const ideas=state.repurposeIdeas||[];
   const groups=new Map(),designs=new Map();
   const add=(map,key,value)=>{if(!map.has(key))map.set(key,[]);map.get(key).push(value);};
@@ -117,6 +117,7 @@ function ContentLibrary() {
   for(const design of state.projects) add(designs,owner.get(design.repurposeIdeaId)||design.contentEntryId,design);
   const versions=id=>(groups.get(id)||[]).flatMap(idea=>idea.versions.map(version=>({idea,version})));
   const statusOf=p=>{
+    if((p.idea||p).libraryUsed)return 'Used';
     const list=designs.get(p.id)||[];
     return list.some(d=>!d.finished)?'In progress':list.length||p.status==='posted'?'Completed':'Unused';
   };
@@ -199,17 +200,105 @@ function ContentLibrary() {
   const slides=post&&!isDraft&&post.format!=='Reel'?contentDraftFromPost(post).slides:[];
   const featuredTopics=['all','questions',WEBSITE_QA_SECTION,'brand','start','fit','care','small'];
   const topicIds=[...featuredTopics,...READY_CONTENT_SECTIONS.map(s=>s.id).filter(id=>!featuredTopics.includes(id))];
-  return <div className="simple-shell ready-library-shell"><SimpleStudioStyles/><StudioSectionHeader title="Content library" icon="templates" onBack={back} backLabel={post?'Back to all posts':'Home'}/><main ref={main} className="simple-content" onScroll={e=>studioSession.setItem(scrollKey,String(e.currentTarget.scrollTop))}><div className="simple-inner">
-    {!post?<>{!upload&&<>{receipt&&<LibraryImportNotice receipt={receipt} onOpen={()=>select(receipt.ids[0])} onView={viewAdded} onUndo={undoImport}/>}{addedOnly&&<div className="content-added-filter"><span>Showing your last addition</span><button className="simple-action simple-secondary" onClick={()=>setAddedOnly(false)}>Show all uploads</button></div>}<div className="ready-library-tools"><button className="simple-action simple-secondary" onClick={()=>setUpload(true)}>+ Add content</button>{batch&&!receipt&&<button className="simple-action simple-secondary" onClick={undoImport}>Undo last import</button>}</div>
-      {!addedOnly&&<><nav aria-label="Library collections" style={{display:'flex',gap:6,overflowX:'auto',padding:'6px 0'}}>
-      {['All','Ready-made','Website Q&A','My Content','Favourites'].map(label=><button type="button" key={label} aria-pressed={tab===label}
-        style={{whiteSpace:'nowrap',padding:'10px 13px',border:0,borderRadius:18,fontWeight:600,fontSize:13,color:tab===label?'white':'#652c53',background:tab===label?'#702657':'#fff'}}
-        onClick={()=>{clearFilters();setTab(label);}}>{label}</button>)}</nav>
-      <div className="ready-filters ready-search"><label>Search posts<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search topics or words…"/></label>
-      <label>Status<select value={progress} onChange={e=>setProgress(e.target.value)}><option value="">Any status</option>{['Unused','In progress','Completed'].map(x=><option key={x}>{x}</option>)}</select></label></div>
-      <div className="ready-filters ready-library-filters"><label>Format<select value={format} onChange={e=>setFormat(e.target.value)}><option value="">All formats</option><option value="Carousel">Carousel</option><option value="Static post">Single post</option><option value="Draft">Draft</option><option value="Reel">Reel script</option></select></label><label>Topic<select aria-label="Topic" value={section} onChange={e=>{setSection(e.target.value);setAddedOnly(false);}}>{topicIds.map(id=><option key={id} value={id}>{({all:'All topics',brand:'My handmade story',start:'Starting cloth',fit:'Fit & flow',care:'Washing & care',small:'Small switches'})[id]||READY_CONTENT_SECTIONS.find(s=>s.id===id)?.name}</option>)}</select></label></div></>}</>}
+  const countLabel=<span role="status" style={{whiteSpace:'nowrap',fontSize:12,color:'#73536a'}}>{visible.length} {visible.length===1?'post':'posts'}</span>;
+  const filtered=!!(search||progress||format||section!=='all');
+  const topicNames={all:'Topic',brand:'My handmade story',start:'Starting cloth',fit:'Fit & flow',care:'Washing & care',small:'Small switches'};
+  const filterSelect=(label,value,set,options,compact={})=>{
+    const active=value!==options[0][0];
+    return <label className="library-choice" data-active={active}>
+      <span aria-hidden="true">{compact[value]||options.find(([key])=>key===value)?.[1]||label}</span>
+      <select aria-label={label} value={value} onChange={e=>set(e.target.value)}>
+        {options.map(([key,name])=><option key={key} value={key}>{name}</option>)}
+      </select>
+    </label>;
+  };
+  return <div className="simple-shell ready-library-shell"><SimpleStudioStyles/><StudioSectionHeader title="Content library" icon="templates" className="library-heading"
+    actions={!post&&!upload&&<button className="library-add" type="button" aria-label="Add content" onClick={()=>setUpload(true)}>+ Add</button>} onBack={back} backLabel={post?'Back to all posts':'Home'}/><main ref={main} className="simple-content" onScroll={e=>studioSession.setItem(scrollKey,String(e.currentTarget.scrollTop))}><div className="simple-inner">
+    {!post?<>{!upload&&<>{receipt&&<LibraryImportNotice receipt={receipt} onOpen={()=>select(receipt.ids[0])} onView={viewAdded} onUndo={undoImport}/>}{addedOnly&&<div className="content-added-filter"><span>Showing your last addition</span><button className="simple-action simple-secondary" onClick={()=>setAddedOnly(false)}>Show all uploads</button></div>}{batch&&!receipt&&<div className="ready-library-tools"><button className="simple-action simple-secondary" onClick={undoImport}>Undo last import</button></div>}
+      {addedOnly?countLabel:<div className="library-browse">
+        <nav aria-label="Library collections">
+          {['All','Ready-made','Website Q&A','My Content','Favourites'].map(label=><button type="button" key={label} aria-label={label} aria-pressed={tab===label}
+            onClick={()=>{clearFilters();setTab(label);}}>{label==='Favourites'?<Icon name="heart" size={17}/>:label}</button>)}
+        </nav>
+        <div className="library-find">
+          <label><Icon name="search" size={16}/><input aria-label="Search posts" type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search posts…"/></label>
+          {countLabel}
+          {filtered&&<button type="button" aria-label="Clear search and filters" onClick={()=>{setSearch('');setProgress('');setFormat('');setSection('all');}}>Clear</button>}
+        </div>
+        <div className="library-choices">
+          {filterSelect('Status',progress,setProgress,[['','Status'],...['Unused','Used','In progress','Completed'].map(x=>[x,x])])}
+          {filterSelect('Format',format,setFormat,[['','Format'],['Carousel','Carousel'],['Static post','Single post'],['Draft','Draft'],['Reel','Reel script']])}
+          {filterSelect('Topic',section,setSection,topicIds.map(id=>[id,topicNames[id]||READY_CONTENT_SECTIONS.find(s=>s.id===id)?.name||id]),{brand:'My story',start:'Starting',care:'Care',small:'Switches',[WEBSITE_QA_SECTION]:'Website Q&A'})}
+        </div>
+      </div>}</>}
       {upload&&<ContentUpload existing={posts} onImport={importBatch} onClose={()=>setUpload(false)}/>}
-      {!upload&&<><p className="simple-muted ready-result-count" role="status">{visible.length} {visible.length===1?'post':'posts'}</p><div className="ready-library-grid">{visible.map(p=>{const look=contentLook(p.stylePair),count=p.format==='Reel'||p.layout==='source-draft'?0:contentDraftFromPost(p).slides.length,status=readyContentStatus(p);return <div key={p.id} style={{position:"relative",minWidth:0}}><button className="simple-card" style={{width:"100%",height:"100%"}} onClick={()=>p.idea?openRepurposeIdea(dispatch,p.idea.id):select(p.id)}><span className="ready-library-cover" style={{background:look.bg,color:look.ink}}>{p.title}</span><span className="ready-library-info">{p.packId==='user-uploads'&&Date.now()-(p.ts||0)<86400000&&<small className="content-new-badge">New</small>}<span>{p.format==='Static post'?'Single post':p.format}{count?` · ${count===1?'1 page':count+' slides'}`:''}</span><h3>{p.idea?'My Content':readySectionName(p)}</h3><strong>{statusOf(p)}</strong><small>{versions(p.id).length||0} {versions(p.id).length===1?'version':'versions'} · {designs.get(p.id)?.length||0} {designs.get(p.id)?.length===1?'design':'designs'}</small><span>{status==='draft'?'Saved writing · choose a format later':status==='posted'?'Posted':status==='check'?'Check details first':p.format==='Reel'?'Script ready · filming needed':p.notes&&/photo/i.test(p.notes)?'Text ready · photo suggested':'Text ready · choose any look'}</span></span></button><button type="button" aria-label={'Favourite '+p.title} aria-pressed={!!(p.idea||p).favourite} style={{position:'absolute',top:3,right:3,width:36,height:36,border:0,borderRadius:20,fontSize:21,background:'#fff',color:'#7a2958'}} onClick={()=>dispatch(p.idea?{type:'update-repurpose-idea',id:p.idea.id,patch:{favourite:!p.idea.favourite}}:{type:'update-content-entry',id:p.id,patch:{favourite:!p.favourite}})}>{(p.idea||p).favourite?'★':'☆'}</button></div>;})}</div>{!visible.length&&<div><p>No matching posts.</p><button type="button" className="simple-action simple-secondary" onClick={clearFilters}>Clear filters</button></div>}</>}
+      {!upload&&<><style>{`
+        .library-heading .library-add{background:#76265b;color:white;border:0;border-radius:12px;padding:0 13px;min-height:38px;white-space:nowrap;font-size:14px;font-weight:700}
+        @media(max-width:640px){.ready-library-shell .library-heading{gap:6px;padding:4px 12px 4px 6px}.ready-library-shell .library-heading .studio-section-heading h1{font-size:clamp(18px,5vw,21px)}}
+        @media(max-width:370px){.ready-library-shell .library-heading .studio-section-icon{display:none}}
+        .library-browse{display:grid;gap:7px;margin:0 0 10px;grid-template-columns:minmax(0,1fr)}
+        .library-browse nav,.library-find,.library-find label{display:flex;align-items:center;gap:6px}
+        .library-browse nav{overflow-x:auto;scrollbar-width:none}
+        .library-browse button{background:white;color:#692850;border:none;border-radius:18px;white-space:nowrap;font-size:12px;font-weight:700;min-height:36px;padding:0 10px;display:grid;place-items:center}
+        .library-browse button[aria-pressed=true]{background:#702657;color:white}
+        .library-find label{flex:1;min-width:0;position:relative;color:#82446b}
+        .library-find label svg{position:absolute;left:10px;pointer-events:none}
+        .library-find input[type=search]{width:100%;min-width:0;box-sizing:border-box;font-size:16px;background:white;border:1px solid #e6ccdd;border-radius:11px;height:39px;padding:0 8px 0 32px}
+        .library-find button{background:none;padding:0 3px;text-decoration:underline}
+        .library-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+        .library-choices .library-choice{position:relative;display:flex;align-items:center;justify-content:space-between;background:white;color:#622249;border:1px solid #e6ccdd;border-radius:10px;min-height:37px;padding:0 9px;gap:4px;font-size:13px;font-weight:600}
+        .library-choice span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .library-choice:after{content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg);flex:none}
+        .library-choice[data-active=true]{background:#fadced;border-color:#b55e96}
+        .library-choice:focus-within{outline:2px solid #76265b}
+        .library-choice select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;cursor:pointer}
+        .post-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:10px}
+        .post-list article{background:white;border:1px solid #e9cde0;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+        .post-list .post-summary{flex:1;width:100%;text-align:left;padding:12px 14px 9px;background:none;border:none;color:#482139;display:flex;flex-direction:column;gap:5px}
+        .post-summary .post-meta{display:flex;align-items:center;width:100%;gap:6px;flex-wrap:wrap;font-size:12px;font-weight:700;color:#782958}
+        .post-meta span:last-child{margin-left:auto;background:#fbf0f7;padding:3px 6px;border-radius:6px}
+        .post-summary strong,.post-summary .excerpt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;font-size:16px;line-height:1.3}
+        .post-summary .excerpt{font-size:14px;color:#755269}
+        .post-list .studio-quick{border-top:1px solid #f0dfea;border-radius:0;margin:0 6px;padding:5px 1px}
+      `}</style><div className="post-list">{visible.map(p=>{
+        const item=p.idea||p,source=p.idea?p.idea.source:libraryRepurposeSource(p);
+        const prepared=p.format==='Reel'||p.layout==='source-draft'?null:contentDraftFromPost(p);
+        const count=prepared?.slides.length||0,n=versions(p.id).length;
+        const excerpt=String(prepared?.source||source||'').replace(/^#+\s*/gm,'').replace(/\s+/g,' ').trim();
+        const title=p.title.trim().replace(/\s+/g,' ');
+        let preview=excerpt;
+        while(title&&preview.toLowerCase().startsWith(title.toLowerCase()))preview=preview.slice(title.length).trim();
+        const open=()=>p.idea?openRepurposeIdea(dispatch,item.id):select(p.id);
+        const change=patch=>dispatch({type:p.idea?'update-repurpose-idea':'update-content-entry',id:item.id,patch});
+        const hasDesign=state.projects.some(d=>d.contentEntryId===p.id&&!d.repurposeIdeaId);
+        const write=()=>{
+          const existing=[state.contentDraft,...(state.contentDrafts||[])].find(d=>d&&d.contentEntryId===p.id&&!d.projectId);
+          if(existing)return dispatch({type:'resume-content-draft',id:existing.id});
+          if(hasDesign||(!p.idea&&(readyPostHasPlaceholders(p)||p.confirmation&&!p.confirmed)))return open();
+          const draft=prepared||contentDraftNew(source);
+          dispatch({type:'start-content-draft',draft:{...draft,name:p.title,contentEntryId:p.id,caption:p.caption||'',librarySnapshot:source,returnView:'ready-content'}});
+        };
+        const remove=()=>{
+          if(confirm('Delete “'+p.title+'” from Library? '+(p.idea?'This also deletes its saved versions. ':'')+'Your designs and writing drafts will stay.'))
+            dispatch({type:'remove-library-item',id:item.id,idea:!!p.idea,seeded:p.librarySection===WEBSITE_QA_SECTION});
+        };
+        return <article key={p.id}>
+          <button type="button" className="post-summary" onClick={open}>
+            <span className="post-meta"><span>{p.idea?'My Content':readySectionName(p)}</span>
+              <span>{p.format==='Static post'?'Single post':p.format}{count>1?' · '+count+' slides':''}</span>
+              {n>0&&<span>{n} {n===1?'version':'versions'}</span>}
+              <span>{p.status==='posted'?'Posted':statusOf(p)}</span></span>
+            <strong>{p.title}</strong>
+            {preview&&<span className="excerpt">{preview}</span>}
+            {readyContentStatus(p)==='check'&&<small>Check details first</small>}
+          </button>
+          <StudioQuickActions title={p.title} favourite={item.favourite} onFavourite={()=>change({favourite:!item.favourite})}
+            checked={item.libraryUsed} checkLabel={item.libraryUsed?'Clear used mark for':'Mark used'} onCheck={()=>change({libraryUsed:!item.libraryUsed})} onDelete={remove}>
+            <button type="button" className="quick-label" onClick={write}>{hasDesign?'Continue':'Write'}</button>
+            <button type="button" className="quick-label" disabled={!source&&!p.idea} onClick={()=>p.idea?open():showRepurpose(dispatch,{input:source,postId:p.id,returnTo:{postId:p.id}})}>Repurpose</button>
+          </StudioQuickActions>
+        </article>;
+      })}</div>{!visible.length&&<div><p>No matching posts.</p><button type="button" className="simple-action simple-secondary" onClick={clearFilters}>Clear filters</button></div>}</>}
     </>:<section className="ready-fields library-post-detail">
       <div className="library-post-heading">
         <div>
