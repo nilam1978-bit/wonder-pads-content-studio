@@ -553,34 +553,56 @@ function App() {
   return <SimpleStudioHome />;
 }
 
+function RecoveryScreen({retry}){
+  const {state,dispatch,retrySave}=useStore();
+  mE(()=>{retrySave();},[retrySave]);
+  return <main role="alert" style={{padding:24,maxWidth:460,margin:'10vh auto',color:'#48223b'}}>
+    <h2 style={{fontFamily:'DM Serif Display'}}>The editor stopped responding</h2>
+    <p>The last action may not have worked. Check the save status before leaving.</p>
+    <SaveIndicator/>
+    <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:16}}>
+      <button className="btn btn-primary" onClick={retry}>Try again</button>
+      <button className="btn btn-tonal" onClick={()=>{dispatch({type:'close-project'});retry();}}>Back to Home</button>
+      <button className="btn btn-tonal" onClick={()=>exportEditableProjectFile(state)}>Download editable backup</button>
+    </div>
+  </main>;
+}
+
 class ErrorBoundary extends React.Component {
   constructor(props) { super(props); this.state = { err: null }; }
   static getDerivedStateFromError(err) { return { err }; }
   componentDidCatch(err, info) { console.error('App crash:', err, info); }
   render() {
-    if (this.state.err) {
-      return (
-        <div style={{ padding: 40, fontFamily: 'monospace', background: 'white', color: '#900', height: '100vh', overflow: 'auto' }}>
-          <h2 style={{ fontFamily: 'DM Serif Display', color: '#2A1F2A' }}>Something went wrong</h2>
-          <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12 }}>{String(this.state.err?.stack || this.state.err)}</pre>
-          <button style={{ marginTop: 20, padding: '10px 16px', background: '#2A1F2A', color: 'white', borderRadius: 8, border: 'none', cursor: 'pointer' }}
-            onClick={() => { this.setState({ err: null }); }}>
-            Try again
-          </button>
-        </div>
-      );
-    }
-    return this.props.children;
+    if(!this.state.err)return this.props.children;
+    if(this.props.workspace)return <RecoveryScreen retry={()=>this.setState({err:null})}/>;
+    return <main role="alert" style={{padding:24,marginTop:'12vh'}}>
+      <h2>Content Studio couldn’t open</h2>
+      <p>Reload to open the last saved version. Recent unsaved changes may be missing.</p>
+      <button className="btn btn-primary" onClick={()=>location.reload()}>Reload studio</button>
+    </main>;
   }
+}
+
+function EditFailureNotice(){
+  const {state,dispatch}=useStore();
+  if(!state.editFailed)return null;
+  return <aside role="alert" style={{position:'fixed',top:'calc(10px + env(safe-area-inset-top))',left:12,right:12,zIndex:5100,
+    padding:12,background:'#fff0f5',color:'#68244f',borderRadius:12,display:'flex',alignItems:'center',gap:10}}>
+    <span>That edit couldn’t be applied. Your previous work is still open.</span>
+    <button className="btn btn-tonal" onClick={()=>dispatch({type:'dismiss-edit-error'})}>OK</button>
+  </aside>;
 }
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <ErrorBoundary>
     <StoreProvider>
-      <App />
-      <FramePhotoPicker />
-      <PhotoCropPicker />
-      <PhotoCutoutPicker />
+      <ErrorBoundary workspace>
+        <App />
+        <FramePhotoPicker />
+        <PhotoCropPicker />
+        <PhotoCutoutPicker />
+      </ErrorBoundary>
+      <EditFailureNotice/>
       <SaveErrorBanner />
     </StoreProvider>
   </ErrorBoundary>
