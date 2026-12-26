@@ -60,7 +60,7 @@ function StudioDock({current,change}){
   return <nav aria-label="Main navigation" style={{display:'flex',flexShrink:0,background:'#fff',borderTop:'1px solid #ead5e2',padding:'5px 8px max(5px,env(safe-area-inset-bottom))'}}>
     {[['home','Home','home'],['ready-content','Library','templates'],['work','My Work','layer']].map(([id,title,icon])=>
       <button key={id} type="button" aria-current={id===current?'page':undefined} onClick={()=>open(id)}
-        style={{display:'grid',placeItems:'center',gap:3,padding:6,flex:1,border:0,borderRadius:14,fontSize:12,fontWeight:700,color:'#652c53',background:id===current?'#f9e4f2':'transparent'}}><Icon name={icon} size={19}/>{title}</button>)}
+        style={{display:'grid',placeItems:'center',gap:2,padding:4,minHeight:44,flex:1,border:0,borderRadius:11,fontSize:12,fontWeight:700,color:'#652c53',background:id===current?'#f9e4f2':'transparent'}}><Icon name={icon} size={19}/>{title}</button>)}
   </nav>;
 }
 
@@ -105,21 +105,37 @@ function StudioStart({projects,drafts,library}){
   return <section className="studio-start">
     <style>{`
       .studio-start{max-width:680px;margin:auto;color:#53203e}
-      .studio-start h2{font:24px 'DM Serif Display',serif;margin:14px 0 9px}
+      .studio-start h2{font:21px 'DM Serif Display',serif;margin:8px 0 6px}
       .studio-start .resume-row{display:flex;align-items:center;gap:13px;width:100%;padding:9px 12px;border:0;border-bottom:1px solid #f3e5ef;background:white;color:inherit;text-align:left}
       .studio-start .resume-row strong{font-size:15px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
       .studio-start small{display:block;margin-top:4px;color:#79596d}
-      .studio-start .simple-action{min-height:46px;width:100%;margin-bottom:8px}
+      .studio-start .resume-design{display:grid;grid-template-columns:72px minmax(0,1fr);gap:0 10px;padding:7px 9px;align-items:center}
+      .resume-design .resume-art{grid-row:1/3;display:grid;place-items:center;width:72px;height:90px;overflow:hidden;background:#fbf3f8;border:0;border-radius:9px;padding:0}
+      .resume-design .resume-row{padding:0 2px;border:0;min-width:0;overflow-wrap:anywhere}
+      .resume-design .resume-row strong{font-size:14px;line-height:1.2}
+      .resume-design .resume-row small{margin-top:2px;font-size:11px}
+      .studio-start .resume-design .studio-quick{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));max-width:240px;gap:0;padding:0}
+      .studio-start .resume-design .studio-quick button{min-width:0;min-height:38px;padding:0}
+      .resume-design .studio-quick svg{width:16px;height:16px}
+      .studio-start .create-options{display:grid;grid-template-columns:1fr 1.15fr;gap:7px}
+      .studio-start .create-options .simple-action,.simple-header .studio-brand-kit{min-height:40px;padding:6px;display:flex;justify-content:center;align-items:center;gap:5px;font-size:13px;font-weight:600;border-radius:10px}
+      .simple-header .studio-brand-kit{padding-inline:12px}
+      @media(max-width:640px){.simple-shell header.simple-header{padding:6px 12px 0}.simple-header .brand-lockup{gap:8px}.simple-header .brand-lockup img{width:40px;height:40px}.simple-header .brand-lockup strong{font-size:20px}.simple-header+.simple-content{padding-top:3px}}
+      @media(max-width:350px){.studio-start .create-options{grid-template-columns:1fr}}
     `}</style>
     {rows.length>0&&<><div style={{display:'flex',alignItems:'baseline',justifyContent:'space-between'}}><h2>Continue working</h2>
       {rows.length>3&&<button className="btn-ghost" onClick={()=>expand(!expanded)}>{expanded?"Show less":"See all"}</button>}</div>
-      <div style={{borderRadius:18,overflow:'hidden'}}>{rows.slice(0,expanded?rows.length:3).map(row=><div key={row.id} style={{position:'relative',background:"white",borderBottom:"1px solid #ecd3e6"}}><button className="resume-row" style={row.draft?{paddingRight:48}:undefined} onClick={row.run}>
+      <div style={{borderRadius:18,overflow:'hidden'}}>{rows.slice(0,expanded?rows.length:3).map(row=>row.project?<div key={row.id} className="resume-design" style={{background:'white',borderBottom:'1px solid #ecd3e6'}}>
+        <button className="resume-art" aria-label={'Open '+row.title} onClick={row.run}><MiniPreview canvas={row.canvas} maxW={72} maxH={90}/></button>
+        <button className="resume-row" onClick={row.run}><span><strong>{row.title}</strong><small>{row.info}</small></span></button>
+        <DesignActions p={row.project} dispatch={dispatch} gallery/>
+      </div>:<div key={row.id} style={{position:'relative',background:"white",borderBottom:"1px solid #ecd3e6"}}><button className="resume-row" style={row.draft?{paddingRight:48}:undefined} onClick={row.run}>
         <span style={{width:48,height:56,display:'grid',placeItems:'center',background:'#f8e9f3',borderRadius:8,overflow:'hidden',flexShrink:0}}>
-          {row.canvas?<MiniPreview canvas={row.canvas} maxW={48} maxH={56}/>:<Icon name={row.info.startsWith('Writing')?'edit':'sparkles'} size={22}/>}</span>
-        <span style={{flex:1}}><strong>{row.title}</strong><small>{row.info}</small></span>{row.draft?null:'›'}</button>{row.draft&&<button type="button" style={{position:'absolute',right:4,top:'50%',transform:'translateY(-50%)',width:42,height:42,border:0,color:'#782958',background:'white'}} aria-label={'Delete draft '+row.title} onClick={()=>{if(confirm('Delete writing draft “'+row.title+'”?'))dispatch({type:'remove-writing-draft',id:row.id});}}><Icon name="trash" size={17}/></button>}{row.project&&<DesignActions p={row.project} dispatch={dispatch}/>}</div>)}</div></>}
-    <h2>Create a post</h2>
+          <Icon name={row.info.startsWith('Writing')?'edit':'sparkles'} size={22}/></span>
+        <span style={{flex:1}}><strong>{row.title}</strong><small>{row.info}</small></span>{row.draft?null:'›'}</button>{row.draft&&<button type="button" style={{position:'absolute',right:4,top:'50%',transform:'translateY(-50%)',width:42,height:42,border:0,color:'#782958',background:'white'}} aria-label={'Delete draft '+row.title} onClick={()=>{if(confirm('Delete writing draft “'+row.title+'”?'))dispatch({type:'remove-writing-draft',id:row.id});}}><Icon name="trash" size={17}/></button>}</div>)}</div></>}
+    <h2>Create a post</h2><div className="create-options">
     <button className="simple-action" onClick={()=>{studioSession.setItem('wpr-back-words','home');dispatch({type:'start-content-draft',draft:freshWritingDraft()});}}><Icon name="edit" size={18}/>Write or paste</button>
-    <button className="simple-action simple-secondary" onClick={library}><Icon name="templates" size={18}/>Choose from Library</button>
+    <button className="simple-action simple-secondary" onClick={library}><Icon name="templates" size={18}/>From Library</button></div>
     {finished.length>0&&<><h2>Recently completed</h2><div style={{display:'flex',gap:10,overflowX:'auto'}}>{finished.map(p=>
       <button key={p.id} title={p.name} aria-label={p.name} aria-pressed={previewId===p.id} onClick={()=>preview(previewId===p.id?null:p.id)} style={{outline:previewId===p.id?'3px solid #79285d':undefined,outlineOffset:-3,flexShrink:0,padding:0,border:0,borderRadius:12,overflow:'hidden'}}>
         <MiniPreview canvas={p.canvases[0]} maxW={106} maxH={130}/></button>)}</div>
