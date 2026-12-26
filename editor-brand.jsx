@@ -691,7 +691,7 @@ function BrandKitModal({onClose}){
         .kit-visual .kit-line label{flex:none}
         .kit-visual .kit-placement .kit-line{margin:2px 0;gap:4px}
         .kit-placement label{display:flex;align-items:center;gap:4px;min-height:34px}
-        .kit-edit .kit-placement input[type=checkbox]{width:18px;height:18px;min-height:0;margin:0;accent-color:#78265f}
+        @media(max-width:365px){.kit-placement>.kit-line:first-child{flex-wrap:wrap}.kit-placement .kit-align{min-width:200px}}
         .kit-placement .kit-align{display:flex;gap:3px;flex:1}
         .kit-placement .kit-align button{flex:1;padding:2px;font-size:17px}
         .kit-placement .kit-align button:nth-child(4){margin-left:5px}
@@ -1112,7 +1112,13 @@ function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
   const items=kitItems(brand),active=items.find(i=>i[0]===item)||items[0];
   const role=selectedRole==='cta'&&kind!=='Closing'?'body':selectedRole;
   const key=placement?active[0]:role,group=placement?'place':'type';
-  const defaults={eyebrow:['CLOTH PAD GUIDE',30],heading:[kind==='Closing'?'Ready to try cloth?':'How many cloth pads do I need?',kind==='Cover'?90:72],subheading:['Start with your routine',46],body:['Think about how often you wash and how long your pads take to dry.',42],cta:['Save this for later',44]};
+  const defaults={
+    eyebrow:['CLOTH PAD GUIDE',30],
+    heading:[kind==='Closing'?'Ready to try cloth?':kind==='Content'?'Your washing routine':'How many cloth pads do I need?',kind==='Cover'?90:72],
+    subheading:[kind==='Content'?'Start with your lifestyle':'Start with your routine',46],
+    body:[kind==='Closing'?'Find a pad that fits your flow and your routine.':kind==='Content'?'How often do you do laundry? Count how many pads you use between washes.\n\nAllow a few extra for drying days.':'Think about how often you wash and how long your pads take to dry.',42],
+    cta:['Explore your options',44]
+  };
   const available=Object.keys(defaults).filter(r=>r!=='cta'||kind==='Closing');
   const typeFor=r=>({family:r==='heading'?'DM Serif Display':'Montserrat',size:defaults[r][1],align:'left',lineHeight:r==='body'?1.4:1.15,letterSpacing:r==='eyebrow'?4:0,fontWeight:['subheading','eyebrow'].includes(r)?700:400,...Object.fromEntries(Object.entries(brand.newTextDefaults?.[r]||{}).filter(([,v])=>v)),...(layout&&r==='heading'?{size:Math.round(124*(layout.headingScale||1)),family:layout.id==='statement'?'Montserrat':'DM Serif Display',fontWeight:layout.id==='statement'?800:400,align:layout.id==='large-text'?'center':'left'}:{}),...profile.type?.[r]});
   const visibleByDefault=k=>{
@@ -1131,23 +1137,22 @@ function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
     }
     update({slideProfiles:next});
   };
-  const change=patch=>put({...value,...(placement?{visible:true}:{}),...patch});
+  const change=patch=>put({...value,...patch});
   const [,redraw]=bS(0);
   React.useEffect(()=>{
     let live=true;
     if(value.family)fontChangePatch({fontWeight:value.fontWeight,italic:value.italic},value.family).then(()=>{if(live)redraw(n=>n+1);}).catch(()=>{});
     return ()=>{live=false;};
   },[placement,value.family,value.fontWeight,value.italic]);
-  const art=React.useMemo(()=>searchIllustrations('pad stack','').find(a=>!a.crop)||searchIllustrations('pad','').find(a=>!a.crop),[]);
   const scaled=w/1080;
   const sampleBrand={...brand,slideProfiles:{[id]:{place:Object.fromEntries(items.map(([k])=>[k,placeFor(k)]))}}};
   const placed=items.map(([k,label,v])=>[k,label,kitElement(k,v,canvas,sampleBrand)]);
   const el=placed.find(([k])=>k===active[0])[2];
-  const wide=w>h, left=w*.07,width=w*(wide?.59:.86);
+  const wide=w>h, left=w*.07,width=w*.86;
   let y=h*.09;
   const roles=available.filter(r=>r===role||profile.type?.[r]?.position||(kind==='Closing'?['heading','cta','body']:kind==='Cover'?['heading','subheading','eyebrow']:['eyebrow','heading','subheading','body']).includes(r));
   const text=roles.map(r=>{
-    const words=wide?{heading:'How many pads?',subheading:'Your routine',body:'Allow time for drying.',cta:'Save for later'}:{};
+    const words=wide?{heading:kind==='Cover'?'How many pads?':defaults.heading[0],subheading:'Your routine',body:kind==='Closing'?'Find your fit.':'Allow time for drying.',cta:'Explore your options'}:{};
     const style=typeFor(r),e=kitText(newElement('text',{text:words[r]||defaults[r][0],x:left,y,w:r==='eyebrow'?width*.8:width}),style,scaled);
     const positioned=positionKitText(e,style,canvas);
     y=Math.max(y,positioned.y+e.h+h*.025);
@@ -1198,11 +1203,10 @@ function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
       }}
       onLostPointerCapture={()=>{drag.current=null;}}
       style={{...box(e),touchAction:'none',cursor:'move',pointerEvents:placement?'none':'auto',color:r==='eyebrow'||r==='subheading'?'#822959':'#35232e'}} onClick={()=>setRole(r)}>{e.text}</button>)}
-      {art&&<img data-muted={placement} alt="" src={art.src} style={{position:'absolute',left:wide?'65%':'25%',width:wide?'29%':'50%',top:wide?'23%':100*y/h+'%',height:wide?'52%':Math.max(0,87-100*y/h)+'%',pointerEvents:'none'}}/>}
       {placed.map(([k,label,e])=>{
         const current=placement&&k===key;
         const visible=placeFor(k).visible;
-        if(!visible&&!current)return null;
+        if(!visible)return null;
         return <button key={k} disabled={!placement} aria-label={'Select '+label} data-active={current} data-muted={!current}
           style={{...box(e),touchAction:placement?'none':'auto',zIndex:current?4:placement?2:0,pointerEvents:placement?'auto':'none'}}
           onClick={()=>selectItem(k)}
@@ -1225,11 +1229,15 @@ function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
       <button aria-label="Toggle larger preview" onClick={()=>setZoom(!zoom)}>{zoom?'−':'+'}</button></div>
     {placement?<div className="kit-placement">
       <div className="kit-line">
-        <label><input type="checkbox" checked={value.visible} aria-label={'Show on '+kind} onChange={e=>change({visible:e.target.checked})}/> Show</label>
-        <div role="group" aria-label="Position on slide" className="kit-align">
+        <button style={{background:'#78265f',color:'white',flex:value.visible?'0 0 auto':1}}
+          onClick={()=>change({visible:!value.visible})}>
+          {value.visible?'Hide':'Show'} {active[1]}
+        </button>
+        {value.visible&&<div role="group" aria-label="Position on slide" className="kit-align">
           {['←','↔︎','→','↑','↕︎','↓'].map((symbol,i)=><button key={i} aria-label={['Left','Centre horizontally','Right','Top','Centre vertically','Bottom'][i]} onClick={()=>change({[i<3?'x':'y']:(i%3)/2})}>{symbol}</button>)}
-        </div>
+        </div>}
       </div>
+      {value.visible&&<>
       {key!=='logo'&&<>
         <div className="kit-line kit-font-row">{picker}</div>
         {fontControls}
@@ -1238,6 +1246,7 @@ function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
         {slider('Size','size',key==='logo'?30:12,key==='logo'?420:104,1)}
         {key!=='logo'&&<label className="kit-line">Spacing<input aria-label="Letter spacing" type="range" min="-3" max="12" step=".5" value={value.letterSpacing??0} onChange={e=>change({letterSpacing:+e.target.value})}/><output>{value.letterSpacing??0}</output></label>}
       </div>
+      </>}
     </div>:<>
       <div className="kit-line kit-font-row">{picker}
       <button aria-label="Smaller" onClick={()=>change({size:Math.max(8,value.size-1)})}>−</button>
@@ -1252,8 +1261,8 @@ function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
       {slider('Line spacing','lineHeight',.8,2.4,.05)}
       {slider('Letter spacing','letterSpacing',-3,12,.5)}
     </>}
-    <div className="kit-line"><button className="kit-plain" onClick={()=>put(null)}>Reset item</button>
-      {(placement||key!=='cta')&&<button onClick={()=>{if(confirm('Copy this item to the other slide types at this ratio?'))put(value,KIT_KINDS);}}>Copy to other slides</button>}</div>
-    <small>{placement?(value.visible?'Drag to position':'Drag to show'):'New posts'} · {w} × {h}{!placement&&' · Sample wording only'}</small>
+    {(!placement||value.visible)&&<div className="kit-line"><button className="kit-plain" onClick={()=>put(null)}>Reset item</button>
+      {(placement||key!=='cta')&&<button onClick={()=>{if(confirm('Copy this item to the other slide types at this ratio?'))put(value,KIT_KINDS);}}>Copy to other slides</button>}</div>}
+    <small>{placement?(value.visible?'Drag to position':active[1]+' hidden on '+kind):'New posts'} · {w} × {h}{!placement&&' · Sample wording only'}</small>
   </>;
 }
