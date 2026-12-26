@@ -130,13 +130,14 @@ function renderContentSlide(slide,settings,brand,options={}) {
     c.elements=slide.blocks.map(b=>{
       const e=newElement('text',{__role:b.role,contentBlockId:b.id,text:b.text,hidden:!!b.hidden,x:86,y,w:W-172,
         fontFamily:'Montserrat',fontSize:b.role==='heading'?64:b.role==='sub'?48:40,color:'#2A1F2A',align:'left',lineHeight:1.3});
-      Object.assign(e,seedStudioText(e,c,brand));e.h=textLayout(e).height;if(!e.hidden)y+=e.h+28;return e;
+      Object.assign(e,seedStudioText(e,c,brand),{y});e.h=textLayout(e).height;if(!e.hidden)y+=e.h+28;return e;
     });
     if(slide.fit||options.fit)for(let pass=0;pass<60&&y-28>H-86;pass++){
       let changed=false;y=top;
       for(const e of c.elements){if(e.hidden)continue;const next=Math.max(e.__role==='heading'?40:28,Math.floor(e.fontSize*.95));if(next<e.fontSize)changed=true;e.fontSize=next;e.y=y;e.h=textLayout(e).height;y+=e.h+28;}
       if(!changed)break;
     }
+    anchorKitBlocks(c.elements,c,brand);
     c.elements.push(...(slide.assets||[]),...positionStudioSlots([],c,brand));
     if(badge)c.elements.push(badge);
     return c;
@@ -162,6 +163,7 @@ function renderContentSlide(slide,settings,brand,options={}) {
   let end=measure();
   if(standard||floralBackground||slide.fit||options.fit){for(let pass=0;pass<60&&end>bottom;pass++){let changed=false;for(const e of blocks){const next=Math.max(e.__role==='heading'?40:28,Math.floor(e.fontSize*.95));if(next<e.fontSize){e.fontSize=next;changed=true;}}end=measure();if(!changed)break;}}
   if(!standard&&look.layout==='center'&&!slide.photo&&end<=bottom){const dy=(bottom-end)/2;blocks.forEach(e=>e.y+=dy);}
+  anchorKitBlocks(blocks,c,brand);
   els.push(...blocks);
   if(slide.photo)shape('rect',{x:m,y:photoY,w:W-m*2,h:Math.round(H*.22),fill:'#E8D8E3',radius:16});
   els.push(...(slide.assets||[]));

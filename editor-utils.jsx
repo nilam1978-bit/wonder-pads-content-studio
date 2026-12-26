@@ -438,15 +438,45 @@ function kitText(el,style,scale=1){
   for(const key of ['lineHeight','italic','underline','align','fontWeight'])if(style[key]!=null)next[key]=style[key];
   if(style.family||style.fontWeight)next.fontWeight=nearestWeight(next.fontFamily,next.fontWeight);
   delete next.brandFontBase;
+  if(style.boxWidth)next.w=1080*scale*style.boxWidth/100;
   next.h=textLayout(next).height;
   return next;
+}
+function positionKitText(el,style,canvas){
+  if(!style?.position)return el;
+  const {x,y}=style.position;
+  return {...el,x:clamp(x*canvas.w,0,Math.max(0,canvas.w-el.w)),
+    y:clamp(y*canvas.h,0,Math.max(0,canvas.h-el.h))};
+}
+// Layout and auto-fit compute their own Y coordinates. Restore the first
+// anchor per role afterwards and keep repeated paragraphs in reading order.
+function anchorKitBlocks(blocks,canvas,brand){
+  const styles=kitProfile(canvas,brand).type;
+  if(!styles)return;
+  const seen=new Set();
+  const original=blocks.map(e=>[e.x,e.y]);
+  let bottom=0,anchored=false;
+  for(const e of blocks){
+    if(e.hidden||e.locked)continue;
+    const role=slideFontRole(e,canvas),style=styles[role];
+    if(style?.position&&!seen.has(role)){
+      Object.assign(e,positionKitText(e,style,canvas));
+      seen.add(role);
+      anchored=true;
+    }else if(anchored&&e.y<bottom)e.y=bottom;
+    if(anchored&&e.y+e.h>canvas.h){
+      blocks.forEach((block,i)=>{[block.x,block.y]=original[i];});
+      return;
+    }
+    bottom=e.y+e.h+26;
+  }
 }
 function seedStudioText(el,canvas,brand){
   const role=slideFontRole(el,canvas);
   if(!role||el.locked)return el;
   const profile=kitProfile(canvas,brand);
   const next=kitText(el,brand?.newTextDefaults?.[role]);
-  return kitText(next,profile.type?.[role],canvas.w/1080);
+  return positionKitText(kitText(next,profile.type?.[role],canvas.w/1080),profile.type?.[role],canvas);
 }
 function kitItems(brand){
   return [['logo','Logo',brand.logo],['shopName','Name',brand.shopName],['tagline','Tagline',brand.tagline],
@@ -492,6 +522,7 @@ function applyKitToCopy(canvas,brand){
   const profile=kitProfile(canvas,brand);
   if(!profile.type&&!profile.place)return canvas;
   const elements=canvas.elements.map(el=>el.locked?el:kitText(el,profile.type?.[slideFontRole(el,canvas)],canvas.w/1080));
+  anchorKitBlocks(elements.filter(e=>!e.locked&&profile.type?.[slideFontRole(e,canvas)]?.position),canvas,brand);
   return {...canvas,elements:positionStudioSlots(elements,canvas,brand)};
 }
 function applySlideFonts(canvas, fonts) {
@@ -1804,6 +1835,6 @@ function prepareStudioRestore(backup) {
   } });
 }
 
-Object.assign(window, { KIT_RATIOS,kitProfileKey,kitProfile,kitText,kitItems,kitItemDefault,kitElement,applyKitToCopy,positionStudioSlots,STUDIO_TEXT_ROLES, seedStudioText, positionStudioBrand, slideFontRole, uid, clamp, now, SIZE_PRESETS, defaultCanvas, newElement, framePhotoContext, photoCutoutContext, photoCutoutPatch, isSquareFrame, photoCropContext, photoCropRect, photoImageStyle, photoFilterStyle, photoSizePatch, newProject, newBlankProject, defaultBrand, defaultCarousel, reducer, initialState, computeSnapGuides, brandBackgroundElements, reflowBrandBackground, SLIDE_TEXT_STYLES, newEyebrowText, slideTextRole, styleSlideText, cleanSlideSwipe, starterBackgroundElements, StoreCtx, useStore, StoreProvider, activeProject, activeCanvas, useMediaQuery, useIsMobile, alignElementsToPage, exportEditableProjectFile, parseEditableProjectFile, STORAGE_KEY });
+Object.assign(window, { KIT_RATIOS,positionKitText,anchorKitBlocks,kitProfileKey,kitProfile,kitText,kitItems,kitItemDefault,kitElement,applyKitToCopy,positionStudioSlots,STUDIO_TEXT_ROLES, seedStudioText, positionStudioBrand, slideFontRole, uid, clamp, now, SIZE_PRESETS, defaultCanvas, newElement, framePhotoContext, photoCutoutContext, photoCutoutPatch, isSquareFrame, photoCropContext, photoCropRect, photoImageStyle, photoFilterStyle, photoSizePatch, newProject, newBlankProject, defaultBrand, defaultCarousel, reducer, initialState, computeSnapGuides, brandBackgroundElements, reflowBrandBackground, SLIDE_TEXT_STYLES, newEyebrowText, slideTextRole, styleSlideText, cleanSlideSwipe, starterBackgroundElements, StoreCtx, useStore, StoreProvider, activeProject, activeCanvas, useMediaQuery, useIsMobile, alignElementsToPage, exportEditableProjectFile, parseEditableProjectFile, STORAGE_KEY });
 
 

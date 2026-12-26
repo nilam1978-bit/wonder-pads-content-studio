@@ -963,12 +963,13 @@ function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
   const el=placed.find(([k])=>k===active[0])[2];
   const wide=w>h, left=w*.07,width=w*(wide?.59:.86);
   let y=h*.09;
-  const roles=available.filter(r=>r===role||(kind==='Closing'?['heading','cta','body']:kind==='Cover'?['heading','subheading','eyebrow']:['eyebrow','heading','subheading','body']).includes(r));
+  const roles=available.filter(r=>r===role||profile.type?.[r]?.position||(kind==='Closing'?['heading','cta','body']:kind==='Cover'?['heading','subheading','eyebrow']:['eyebrow','heading','subheading','body']).includes(r));
   const text=roles.map(r=>{
     const words=wide?{heading:'How many pads?',subheading:'Your routine',body:'Allow time for drying.',cta:'Save for later'}:{};
     const style=typeFor(r),e=kitText(newElement('text',{text:words[r]||defaults[r][0],x:left,y,w:r==='eyebrow'?width*.8:width}),style,scaled);
-    y+=e.h+h*.025;
-    return [r,e];
+    const positioned=positionKitText(e,style,canvas);
+    y=Math.max(y,positioned.y+e.h+h*.025);
+    return [r,positioned];
   });
   const box=e=>({left:100*e.x/w+'%',top:100*e.y/h+'%',width:100*e.w/w+'%',height:100*e.h/h+'%',
     fontFamily:e.fontFamily,fontSize:(e.fontSize||28)*100/w+'cqw',fontWeight:e.fontWeight,fontStyle:e.italic?'italic':'normal',textDecoration:e.underline?'underline':'none',
@@ -979,13 +980,31 @@ function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
     <div className="kit-line"><KitRow names={KIT_KINDS} label="Slide type" value={kind} choose={setKind}/>
       <select style={{flex:'0 0 82px'}} aria-label="Aspect ratio" value={ratio} onChange={e=>setRatio(e.target.value)}>{KIT_RATIOS.map(([name])=><option key={name}>{name}</option>)}</select></div>
     <div className="kit-stage" style={{aspectRatio:w+'/'+h,width:zoom?'100%':'min(100%, '+(42*w/h)+'dvh)'}}>
-      {text.map(([r,e])=><button key={r} aria-label={'Select '+STUDIO_TEXT_ROLES[r]} data-active={!placement&&r===role} data-muted={placement} disabled={placement} style={{...box(e),color:r==='eyebrow'||r==='subheading'?'#822959':'#35232e'}} onClick={()=>setRole(r)}>{e.text}</button>)}
+      {text.map(([r,e])=><button key={r} aria-label={'Select '+STUDIO_TEXT_ROLES[r]} data-active={!placement&&r===role} data-muted={placement} disabled={placement} onPointerDown={ev=>{
+        if(placement||!ev.isPrimary||ev.button!==0)return;
+        setRole(r);
+        ev.currentTarget.setPointerCapture(ev.pointerId);
+        const rect=ev.currentTarget.parentElement.getBoundingClientRect();
+        drag.current={role:r,id:ev.pointerId,x:ev.clientX,y:ev.clientY,left:e.x/w,top:e.y/h,rect};
+      }}
+      onPointerMove={ev=>{
+        const d=drag.current;
+        if(!d||d.role!==r||d.id!==ev.pointerId||key!==r||placement)return;
+        const dx=ev.clientX-d.x,dy=ev.clientY-d.y;
+        if(!d.moved&&Math.hypot(dx,dy)<3)return;
+        d.moved=true;
+        change({boxWidth:value.boxWidth??100*e.w/w,position:{
+          x:clamp(d.left+dx/d.rect.width,0,Math.max(0,1-e.w/w)),
+          y:clamp(d.top+dy/d.rect.height,0,Math.max(0,1-e.h/h))}});
+      }}
+      onLostPointerCapture={()=>{drag.current=null;}}
+      style={{...box(e),touchAction:'none',cursor:'move',pointerEvents:placement?'none':'auto',color:r==='eyebrow'||r==='subheading'?'#822959':'#35232e'}} onClick={()=>setRole(r)}>{e.text}</button>)}
       {art&&<img data-muted={placement} alt="" src={art.src} style={{position:'absolute',left:wide?'65%':'25%',width:wide?'29%':'50%',top:wide?'23%':100*y/h+'%',height:wide?'52%':Math.max(0,87-100*y/h)+'%',pointerEvents:'none'}}/>}
       {placed.map(([k,label,e])=>{
         const current=placement&&k===key;
         const visible=placeFor(k).visible;
         if(!visible&&!current)return null;
-        return <button key={k} disabled={!placement} aria-label={'Select '+label} data-active={current} data-muted={placement&&!current}
+        return <button key={k} disabled={!placement} aria-label={'Select '+label} data-active={current} data-muted={!current}
           style={{...box(e),touchAction:placement?'none':'auto',zIndex:current?4:placement?2:0,pointerEvents:placement?'auto':'none'}}
           onClick={()=>selectItem(k)}
           onPointerDown={ev=>{
@@ -1021,6 +1040,11 @@ function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
         <button aria-pressed={!!value.italic} onClick={()=>change({italic:!value.italic})}><i>I</i></button>
         <button aria-pressed={!!value.underline} onClick={()=>change({underline:!value.underline})}><u>U</u></button>
         {['left','center','right'].map(a=><button key={a} aria-label={'Align '+a} aria-pressed={value.align===a} onClick={()=>change({align:a})}><Icon name={'align_'+a[0]} size={15}/></button>)}</div>
+      <div className="kit-line"><small>Drag text to position</small>
+        {value.position&&<button onClick={()=>{const {position,boxWidth,...rest}=value;put(rest);}}>Reset position</button>}</div>
+      <label className="kit-line">Text width<input type="range" min="15" max="100"
+        value={Math.round(value.boxWidth??100*width*(role==='eyebrow'?.8:1)/w)}
+        onChange={ev=>change({boxWidth:Number(ev.target.value),position:value.position||{x:left/w,y:text.find(([r])=>r===role)[1].y/h}})}/></label>
       {slider('Line spacing','lineHeight',.8,2.4,.05)}
       {slider('Letter spacing','letterSpacing',-3,12,.5)}
     </>}
