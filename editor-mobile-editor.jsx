@@ -144,7 +144,7 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
   meE(()=>setFontOffer(null),[canvas?.id,state.selection.join(","),textStyleAllSlides]);
   const [fitRequest,setFitRequest]=meS(0);
   // Edit words in the compact popover above the existing ribbon.
-  const [wordDraft,setWordDraft]=meS(null);
+  const [wordDraft,setWordDraft]=meS(null),[wordPreview,setWordPreview]=meS(null);
   const canvasHost=meR(null);
   const editingId=null,setEditingId=()=>{},endEdit=()=>{};
   const beginEdit=id=>{
@@ -284,7 +284,7 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
 
       {/* Canvas area */}
       <div ref={canvasHost} style={{ flex: 1, minHeight: 0, position: 'relative' }}>
-        {openSheet==='pages'?<MobilePagesOverview inline onClose={closeSheet}/>:<MobileCanvasArea showActions={!wordDraft&&!openSheet&&!activeTray} fadePreview={draft?.colourChosen ? draft.element : null} fitRequest={fitRequest} onSwipe={openSheet ? undefined : swipeSlide} editingId={editingId} setEditingId={setEditingId}
+        {openSheet==='pages'?<MobilePagesOverview inline onClose={closeSheet}/>:<MobileCanvasArea wordPreview={wordDraft?.id===wordPreview?.id?wordPreview:null} showActions={!wordDraft&&!openSheet&&!activeTray} fadePreview={draft?.colourChosen ? draft.element : null} fitRequest={fitRequest} onSwipe={openSheet ? undefined : swipeSlide} editingId={editingId} setEditingId={setEditingId}
           showTransformHandles={!activeTray && !openSheet&&!multiSelecting&&state.selection.length<2} multiSelecting={multiSelecting} onToggleSelection={toggleSelected}
           onOverview={!openSheet && !multiSelecting ? () => openTool('pages') : undefined}
           onEditWords={beginEdit} onBackground={()=>{if(!multiSelecting)clearSelection();}} />}
@@ -307,7 +307,7 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
         {(multiSelecting||state.selection.length>1)&&!openSheet&&<div className="mobile-ribbon-context"><MobileMultiTools onDone={clearSelection}/></div>}
         {primaryEl && !multiSelecting&&state.selection.length<2 && !openSheet && (
           <div className="mobile-ribbon-context">
-            {wordDraft?.id===primaryEl.id&&primaryEl.type==='text'&&!primaryEl.locked&&<CompactTextEditor key={canvas.id+primaryEl.id} el={primaryEl} onDone={closeWords}/>}
+            {wordDraft?.id===primaryEl.id&&primaryEl.type==='text'&&!primaryEl.locked&&<CompactTextEditor key={canvas.id+primaryEl.id} el={primaryEl} preview={wordPreview} setPreview={setWordPreview} onDone={closeWords}/>}
             {activeTray==='adjust'&&!openSheet&&!wordDraft?<MobileImageAdjustments key={canvas.id+primaryEl.id} el={primaryEl} onClose={()=>setTray(null)}/>:<>
             {activeTray && !openSheet && !wordDraft && (
               <MobileToolTray offerFont={setFontOffer} key={primaryEl.id + activeTray} el={primaryEl} tool={activeTray} allSlides={textStyleAllSlides} onClose={() => setTray(null)} />
@@ -458,7 +458,7 @@ function MobilePagesStrip({ proj, onOpen }) {
   );
 }
 
-function MobileCanvasArea({ showActions, fadePreview, fitRequest, onSwipe, onEditWords, editingId: editingIdProp, setEditingId: setEditingIdProp, showTransformHandles = true, onOverview, onBackground, multiSelecting=false, onToggleSelection }) {
+function MobileCanvasArea({ wordPreview, showActions, fadePreview, fitRequest, onSwipe, onEditWords, editingId: editingIdProp, setEditingId: setEditingIdProp, showTransformHandles = true, onOverview, onBackground, multiSelecting=false, onToggleSelection }) {
   const { state, dispatch } = useStore();
   const canvas = activeCanvas(state);
   const swipeStart = meR(null);
@@ -791,7 +791,9 @@ function MobileCanvasArea({ showActions, fadePreview, fitRequest, onSwipe, onEdi
 
   if (!canvas) return null;
 
-  const visibleElements=fadePreview ? insertColorFade(canvas.elements,fadePreview) : canvas.elements;
+  const visibleElements=fadePreview ? insertColorFade(canvas.elements,fadePreview)
+    :wordPreview?.canvasId===canvas.id?canvas.elements.map(el=>el.id===wordPreview.id&&el.text===wordPreview.source
+      ?{...el,text:wordPreview.text,h:wordPreview.h}:el):canvas.elements;
   const primary = canvas.elements.find(el => state.selection.includes(el.id));
   const handlePosition = primary && stageSize && !primary.locked && !primary.hidden && !editingId && showTransformHandles
     ? mobileTransformHandlePosition(primary, state.zoom, pan, stageSize)
