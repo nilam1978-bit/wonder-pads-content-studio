@@ -174,22 +174,22 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
   meE(()=>{if(openSheet)setWordDraft(null);},[openSheet]);
 
   // Regenerate thumbnail
-  const thumbSig = proj ? sigForThumb(proj.canvases[0]) : '';
+  const thumbSig = React.useMemo(()=>proj ? sigForThumb(proj.canvases[0]) : '',[proj?.canvases[0]]);
   meE(() => {
     if (!proj) return;
+    let cancelled=false;
     const t = setTimeout(async () => {
       try {
         const p = activeProject(state);
         const c = p?.canvases[0];
         if (!c) return;
-        const svg = canvasToSVG(c);
-        const blob = c.elements.some(hasTextAppearance)?await rasterizeDesign(c,'image/jpeg',.4,.72):await rasterizeSVG(svg,c.w,c.h,'image/jpeg',.72,.4);
-        if (!blob) return;
+        const blob = c.elements.some(hasTextAppearance)?await rasterizeDesign(c,'image/jpeg',.4,.72):await rasterizeSVG(canvasToSVG(c),c.w,c.h,'image/jpeg',.72,.4);
+        if (!blob||cancelled) return;
         const url = await blobToDataURL(blob);
-        dispatch({ type: 'update-project-thumbnail', id: p.id, thumbnail: url });
+        if(!cancelled)dispatch({ type: 'update-project-thumbnail', id: p.id, thumbnail: url });
       } catch (e) { /* ignore */ }
     }, 1500);
-    return () => clearTimeout(t);
+    return () => {cancelled=true;clearTimeout(t);};
   }, [thumbSig, proj?.id]);
 
   meE(()=>{
@@ -556,7 +556,7 @@ function MobileCanvasArea({ wordPreview, showActions, fadePreview, fitRequest, o
     startDataRef.current = {
       startX: clientX, startY: clientY,
       origEls: [{ ...el }],
-      canvasSnapshot: JSON.parse(JSON.stringify(activeProject(state))),
+      canvasSnapshot: activeProject(state),
       moved: false,
     };
 
@@ -626,7 +626,7 @@ function MobileCanvasArea({ wordPreview, showActions, fadePreview, fitRequest, o
     const startData = {
       startX: clientX, startY: clientY,
       orig: { ...el },
-      canvasSnapshot: JSON.parse(JSON.stringify(activeProject(state))),
+      canvasSnapshot: activeProject(state),
       handle: handleKey,
     };
     const move = (ev) => {
@@ -691,7 +691,7 @@ function MobileCanvasArea({ wordPreview, showActions, fadePreview, fitRequest, o
     const startData = {
       startAngle,
       startRotation: el.rot || 0,
-      canvasSnapshot: JSON.parse(JSON.stringify(activeProject(state))),
+      canvasSnapshot: activeProject(state),
     };
     const move = (ev) => {
       const p = ev.touches ? ev.touches[0] : ev;

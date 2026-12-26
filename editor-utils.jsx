@@ -688,7 +688,9 @@ function applySlideBackground(canvas, action) {
 }
 
 function reducer(state, action) {
-  action=normalizeAppProse(action);
+  // Gesture history already contains an immutable project from this store.
+  // Walking it again would duplicate the entire object graph for every drag.
+  if(action.type!=='commit-transient')action=normalizeAppProse(action);
   // History is per active project. We mutate state.projects, then push snapshot to state.past.
   const activeProjectMutate = (mutator, opts = {}) => {
     const idx = state.projects.findIndex(p => p.id === state.activeProjectId);
@@ -1129,6 +1131,7 @@ function reducer(state, action) {
       }, { transient: action.transient });
 
     case 'commit-transient': {
+      if(!action.snapshot||action.snapshot.id!==state.activeProjectId)return state;
       const past = [...state.past, action.snapshot].slice(-HISTORY_LIMIT);
       return { ...state, past, future: [] };
     }
@@ -1654,16 +1657,16 @@ function StoreProvider({ children }) {
         if (!saved.savedBackgrounds) saved.savedBackgrounds = [];
         if(typeof refreshWonderBrandCopy==='function')refreshWonderBrandCopy(saved);
         refreshStockHookLogos(saved);
-        // Let saved fonts register before measuring a resumed design. Keep offline startup bounded.
-        if(saved.brand.fontImports?.length){
-          await Promise.race([window.restoreKitFonts(saved.brand),new Promise(resolve=>setTimeout(resolve,2500))]);
-          if(!active)return;
-        }
         // A tab that reloads while editing resumes its saved design.
         let openDesign;
         try { openDesign = sessionStorage.getItem(OPEN_DESIGN_KEY); } catch {}
         const project = saved.projects?.find(project => project.id === openDesign &&
           project.canvases?.some(canvas => canvas.id === project.activeCanvasId));
+        // Let saved fonts register before measuring a resumed design. Keep offline startup bounded.
+        if(saved.brand.fontImports?.length){
+          await Promise.race([window.restoreKitFonts(saved.brand,project),new Promise(resolve=>setTimeout(resolve,2500))]);
+          if(!active)return;
+        }
         dispatch({ type: 'load-state', state: {
           ...saved, editFailed:false, loadFailed:false, view: project ? saved.view || 'home' : 'home',
           activeProjectId: project?.id || null, past: [], future: [], selection: [],
@@ -1713,6 +1716,7 @@ function StoreProvider({ children }) {
       pending.current = null;
       const next = { ...restored, saveStatus: 'saved', savedAt: now() };
       restoredState.current = next;
+      window.restoreKitFonts?.(next.brand);
       dispatch({ type: 'restore-studio', state: next });
     } catch (error) {
       if (pending.current) timer.current = setTimeout(flush, 250);

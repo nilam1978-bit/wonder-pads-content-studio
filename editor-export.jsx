@@ -283,51 +283,73 @@ function downloadBlob(blob, filename) {
 
 // ---------- SVG → PNG/JPEG raster via <canvas> ----------
 async function rasterizeSVG(svgString, w, h, mime = 'image/png', quality = 0.92, scale = 2) {
-  return new Promise((resolve, reject) => {
-    const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(svgBlob);
-    const img = new Image();
-    img.onload = () => {
-      const c = document.createElement('canvas');
-      c.width = w * scale;
-      c.height = h * scale;
-      const ctx = c.getContext('2d');
-      // white bg for JPEG (no alpha)
-      if (mime === 'image/jpeg') { ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, c.width, c.height); }
-      ctx.drawImage(img, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(url);
-      c.toBlob(blob => resolve(blob), mime, quality);
-    };
-    img.onerror = (e) => { URL.revokeObjectURL(url); reject(e); };
-    img.src = url;
-  });
+  const output=document.createElement('canvas');
+  try {
+    output.width=w*scale;
+    output.height=h*scale;
+    const ctx=output.getContext('2d');
+    if(!ctx)throw Error('Not enough memory to prepare this image.');
+    if(mime==='image/jpeg'){ctx.fillStyle='#FFFFFF';ctx.fillRect(0,0,output.width,output.height);}
+    await paintDesignSVG(ctx,svgString,output.width,output.height);
+    return await encodeDesignImage(output,mime,quality);
+  }finally{output.width=output.height=0;}
+}
+
+function encodeDesignImage(canvas,mime,quality){
+  return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('Could not prepare image')),mime,quality));
+}
+
+async function paintDesignSVG(ctx,svg,w,h){
+  const url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml;charset=utf-8'}));
+  const img=new Image();
+  try{
+    await new Promise((resolve,reject)=>{
+      img.onload=resolve;
+      img.onerror=()=>reject(Error('Could not render artwork.'));
+      img.src=url;
+    });
+    ctx.drawImage(img,0,0,w,h);
+  }finally{
+    img.onload=img.onerror=null;
+    img.removeAttribute('src');
+    URL.revokeObjectURL(url);
+  }
 }
 
 // ---------- Export orchestrator ----------
 async function rasterizeDesign(canvas,mime='image/png',scale=1,quality=.95){
+  await window.ensureDesignFonts?.(canvas);
   if(typeof QA_COVER_BADGE_FONT!=='undefined'&&canvas.elements.some(el=>!el.hidden&&el.type==='text'&&el.fontFamily===QA_COVER_BADGE_FONT))
     await document.fonts.load('400 45px "'+QA_COVER_BADGE_FONT+'"');
   await document.fonts.ready;
+  const fetchDesignImage=async src=>{
+    const response=await fetch(src);
+    if(!response.ok)throw new Error('An image could not be loaded for download. Replace it and try again.');
+    return response.blob();
+  };
   const embed=async src=>{
     if(!src||src.startsWith('data:'))return src;
-    const response=await fetch(src);if(!response.ok)throw new Error('An image could not be loaded for download. Replace it and try again.');
-    const blob=await response.blob();return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob);});
+    const blob=await fetchDesignImage(src);return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob);});
   };
   const background=canvas.bg?.type==='image'?{...canvas.bg,value:await embed(canvas.bg.value)}:canvas.bg;
   const output=document.createElement('canvas');output.width=Math.max(1,Math.round(canvas.w*scale));output.height=Math.max(1,Math.round(canvas.h*scale));
-  const ctx=output.getContext('2d');if(scale!==1)ctx.scale(scale,scale);
-  const paintSVG=async svg=>{
-    const blob=await rasterizeSVG(svg,canvas.w,canvas.h,'image/png',1,1);
-    const url=URL.createObjectURL(blob);
-    try{const img=new Image();img.src=url;await img.decode();ctx.drawImage(img,0,0);}finally{URL.revokeObjectURL(url);}
-  };
+  try {
+  const ctx=output.getContext('2d');
+  if(!ctx)throw Error('Not enough memory to prepare this image.');
+  if(scale!==1)ctx.scale(scale,scale);
+  // Paint layers directly without encoding and decoding another full-slide PNG.
+  const paintSVG=svg=>paintDesignSVG(ctx,svg,canvas.w,canvas.h);
   await paintSVG(canvasToSVG({...canvas,bg:background,elements:[]}));
   for(const el of canvas.elements){
     if(el.hidden)continue;
     if(el.type==='image'&&el.src){
       // Draw the original upload directly at final pixel size, not a preview
       // thumbnail or a second, intermediate full-slide raster.
-      const img=new Image();img.src=await embed(el.src);await img.decode();
+      const img=new Image();
+      const url=el.src.startsWith('data:')?null:URL.createObjectURL(await fetchDesignImage(el.src));
+      try{
+      img.src=url||el.src;
+      await img.decode();
       ctx.save();ctx.translate(el.x+el.w/2,el.y+el.h/2);ctx.rotate((el.rot||0)*Math.PI/180);ctx.translate(-el.w/2,-el.h/2);
       ctx.globalAlpha=el.opacity??1;ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
       const f=el.filter||{};
@@ -352,7 +374,12 @@ async function rasterizeDesign(canvas,mime='image/png',scale=1,quality=.95){
         if(crop)ctx.drawImage(img,crop.sx,crop.sy,crop.sw,crop.sh,0,0,el.w,el.h);
         else ctx.drawImage(img,(img.naturalWidth-sw)/2,(img.naturalHeight-sh)/2,sw,sh,0,0,el.w,el.h);
       }
-      ctx.restore();continue;
+      ctx.restore();
+      }finally{
+        img.removeAttribute('src');
+        if(url)URL.revokeObjectURL(url);
+      }
+      continue;
     }
     if(el.type!=='text'){const embedded=el.src?{...el,src:await embed(el.src)}:el;await paintSVG(`<svg xmlns="http://www.w3.org/2000/svg" width="${canvas.w}" height="${canvas.h}">${elementToSVG(embedded,true)}</svg>`);continue;}
     ctx.save();ctx.translate(el.x+el.w/2,el.y+el.h/2);ctx.rotate((el.rot||0)*Math.PI/180);ctx.translate(-el.w/2,-el.h/2);
@@ -365,7 +392,8 @@ async function rasterizeDesign(canvas,mime='image/png',scale=1,quality=.95){
     textLayout(el).lines.forEach((line,i)=>{ctx.fillText(line,x,y+i*lh);if(el.underline){const width=ctx.measureText(line).width;const left=x-(el.align==='center'?width/2:el.align==='right'?width:0);ctx.fillRect(left,y+i*lh+el.fontSize*.1,width,Math.max(1,el.fontSize*.05));}});
     ctx.restore();
   }
-  return new Promise((resolve,reject)=>output.toBlob(blob=>blob?resolve(blob):reject(new Error('Could not prepare image')),mime,quality));
+  return await encodeDesignImage(output,mime,quality);
+  }finally{output.width=output.height=0;}
 }
 async function prepareImageFiles(canvases, format, filename) {
   const mime = format === 'png' ? 'image/png' : 'image/jpeg';

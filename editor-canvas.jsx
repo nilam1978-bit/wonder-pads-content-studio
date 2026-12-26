@@ -370,7 +370,7 @@ function CanvasArea() {
     startDataRef.current = {
       startX: e.clientX, startY: e.clientY,
       origEls,
-      canvasSnapshot: JSON.parse(JSON.stringify(activeProject(state))),
+      canvasSnapshot: activeProject(state),
       handle: mode.startsWith('resize') ? mode.slice(7) : null,
     };
 

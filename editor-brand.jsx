@@ -1008,16 +1008,37 @@ function kitLoadFont({family,src}){
   kitFontLoads.set(family,{src,task});
   return task;
 }
-async function restoreKitFonts(brand){
-  const imports=Array.isArray(brand?.fontImports)?brand.fontImports:[];
-  await Promise.allSettled(imports.map(async font=>{
-    await kitLoadFont(font);
-    if(!ALL_FONT_OPTIONS.some(f=>f.family===font.family)){
-      ALL_FONT_OPTIONS.push({family:font.family,label:font.family,kind:'display',kitAdded:true});
+let kitSavedFaces=new Map();
+async function restoreKitFonts(brand,project){
+  const imports=Array.isArray(brand?.fontImports)?[...brand.fontImports]:[];
+  kitSavedFaces=new Map(imports.filter(Boolean).map(f=>[f.family,f]));
+  if(project){
+    const used=new Set(project.canvases.flatMap(c=>c.elements.map(e=>e.fontFamily)));
+    imports.sort((a,b)=>Number(used.has(b.family))-Number(used.has(a.family)));
+  }
+  // Limit simultaneous file decoding and Google stylesheet requests on reopen.
+  let cursor=0;
+  async function worker(){
+    while(cursor<imports.length){
+      const font=imports[cursor++];
+      try{await kitLoadFont(font);}catch{continue;}
+      if(!ALL_FONT_OPTIONS.some(f=>f.family===font.family)){
+        ALL_FONT_OPTIONS.push({family:font.family,label:font.family,kind:'display',kitAdded:true});
+      }
     }
-  }));
+  }
+  await Promise.all(Array.from({length:Math.min(3,imports.length)},worker));
 }
 window.restoreKitFonts=restoreKitFonts;
+window.ensureDesignFonts=async canvas=>{
+  const names=new Set(canvas.elements.filter(e=>!e.hidden&&e.type==='text').map(e=>e.fontFamily));
+  for(const name of names){
+    const font=kitSavedFaces.get(name);
+    if(!font)continue;
+    try{await kitLoadFont(font);}
+    catch{throw Error('Could not load '+name+' for export. Check your connection and try again.');}
+  }
+};
 function KitFontPicker({brand,update,family,select,label}){
   const [open,toggle]=bS(false),[google,browse]=bS(false),[query,search]=bS('');
   const [busy,wait]=bS(''),[error,warn]=bS('');
@@ -1033,15 +1054,23 @@ function KitFontPicker({brand,update,family,select,label}){
   const list=bR(null);
   bE(()=>{
     if(!open||!google||!list.current||typeof IntersectionObserver==='undefined')return;
+    const timers=new Map();
     const observer=new IntersectionObserver(entries=>{
-      for(const e of entries)if(e.isIntersecting){
-        observer.unobserve(e.target);
-        const family=e.target.dataset.preview;
-        if(!library.includes(family))kitLoadFont({family}).catch(()=>{});
+      for(const {target,isIntersecting} of entries){
+        clearTimeout(timers.get(target));
+        timers.delete(target);
+        const family=target.dataset.preview;
+        if(!isIntersecting||library.includes(family))continue;
+        // Don't fetch fonts that only flashed past during a swipe.
+        timers.set(target,setTimeout(()=>{
+          timers.delete(target);
+          observer.unobserve(target);
+          kitLoadFont({family}).catch(()=>{});
+        },180));
       }
     },{root:list.current});
     list.current.querySelectorAll('[data-preview]').forEach(node=>observer.observe(node));
-    return ()=>observer.disconnect();
+    return ()=>{observer.disconnect();timers.forEach(timer=>clearTimeout(timer));};
   },[open,google,q]);
   const choose=async(name,upload)=>{
     if(busy)return;
