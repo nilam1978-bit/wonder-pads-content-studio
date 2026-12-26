@@ -1460,21 +1460,19 @@ const UPLOADS_KEY = 'simple-preview-uploads';
 
 function migrateLegacy() {
   // Convert the old single-workspace to a single project.
-  try {
-    const raw = localStorage.getItem(LEGACY_KEY);
-    if (!raw) return null;
-    const legacy = JSON.parse(raw);
-    if (!legacy.canvases) return null;
-    return {
-      id: uid(),
-      name: 'My first design',
-      createdAt: now() - 86400000,
-      updatedAt: now(),
-      thumbnail: null,
-      canvases: legacy.canvases,
-      activeCanvasId: legacy.activeCanvasId || legacy.canvases[0]?.id,
-    };
-  } catch { return null; }
+  const raw = localStorage.getItem(LEGACY_KEY);
+  if (!raw) return null;
+  const legacy = JSON.parse(raw);
+  if (!Array.isArray(legacy?.canvases)) throw Error('Invalid legacy design');
+  return {
+    id: uid(),
+    name: 'My first design',
+    createdAt: now() - 86400000,
+    updatedAt: now(),
+    thumbnail: null,
+    canvases: legacy.canvases,
+    activeCanvasId: legacy.activeCanvasId || legacy.canvases[0]?.id,
+  };
 }
 
 const defaultBrand = () => ({
@@ -1576,12 +1574,23 @@ const initialState = () => ({
 });
 
 function studioSnapshot(state) {
-  const { past, future, selection, framePhotoTarget, photoCropTarget, photoCutoutTarget, saveStatus, saveError, savedAt, ...persist } = state;
+  const { past, future, selection, framePhotoTarget, photoCropTarget, photoCutoutTarget, saveStatus, saveError, savedAt, editFailed, loadFailed, ...persist } = state;
   return persist;
 }
 
+// A failed editing command must not unmount the store or discard a pending save.
+function studioReducer(state,action){
+  if(action.type==='dismiss-edit-error')return {...state,editFailed:false};
+  try{return reducer(state,action);}
+  catch(error){
+    console.error('Studio command failed',action.type,error);
+    if(action.type==='load-state'||action.type==='restore-studio')return {...state,loadFailed:true};
+    return {...state,editFailed:true};
+  }
+}
+
 function StoreProvider({ children }) {
-  const [state, dispatch] = useReducer(reducer, null, initialState);
+  const [state, dispatch] = useReducer(studioReducer, null, initialState);
   const [ready, setReady] = useState(false);
   const revision = useRef(null);
   const loaded = useRef(false);
@@ -1591,33 +1600,34 @@ function StoreProvider({ children }) {
   const restoring = useRef(false);
   const restoredState = useRef(null);
   const timer = useRef(null);
+  const deadline = useRef(null);
+  const [readFailed,setReadFailed]=useState(false);
+  const stopTimers=useCallback(()=>{
+    clearTimeout(timer.current);
+    clearTimeout(deadline.current);
+    deadline.current=null;
+  },[]);
 
   useEffect(() => {
     let active = true;
     async function load() {
-      let record;
-      let storageError;
-      try {
-        record = await studioStorage.read();
-      } catch (error) {
-        storageError = error;
-      }
+      const record = await studioStorage.read();
+      if(record && (!record.state || !Array.isArray(record.state.projects)))throw Error('Invalid workspace record');
       if (!active) return;
       revision.current = record?.revision ?? null;
       let saved = record?.state;
       if (!saved) {
-        try {
-          const raw = localStorage.getItem(STORAGE_KEY);
-          if (raw) saved = JSON.parse(raw);
-          if (!saved) {
-            const legacy = migrateLegacy();
-            if (legacy) saved = { projects: [legacy] };
-          }
-          const uploads = JSON.parse(localStorage.getItem(UPLOADS_KEY) || '[]');
-          if (Array.isArray(uploads) && uploads.length) saved = { ...saved, uploads };
-        } catch (error) {
-          storageError ||= error;
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          saved = JSON.parse(raw);
+          if(!Array.isArray(saved?.projects))throw Error('Invalid legacy workspace');
         }
+        if (!saved) {
+          const legacy = migrateLegacy();
+          if (legacy) saved = { projects: [legacy] };
+        }
+        const uploads = JSON.parse(localStorage.getItem(UPLOADS_KEY) || '[]');
+        if (Array.isArray(uploads) && uploads.length) saved = { ...saved, uploads };
         migrate.current = !!saved;
       }
       if (saved) {
@@ -1655,28 +1665,23 @@ function StoreProvider({ children }) {
         const project = saved.projects?.find(project => project.id === openDesign &&
           project.canvases?.some(canvas => canvas.id === project.activeCanvasId));
         dispatch({ type: 'load-state', state: {
-          ...saved, view: project ? saved.view || 'home' : 'home',
+          ...saved, editFailed:false, loadFailed:false, view: project ? saved.view || 'home' : 'home',
           activeProjectId: project?.id || null, past: [], future: [], selection: [],
           saveStatus: record ? 'saved' : 'idle',
         } });
-      }
-      if (storageError) {
-        console.warn('Could not load studio storage', storageError);
-        dispatch({ type: 'set-save-status', status: 'error', error: 'The browser could not read saved work.' });
       }
       setReady(true);
     }
     load().catch(error => {
       if (!active) return;
       console.warn('Could not open studio workspace', error);
-      dispatch({ type: 'set-save-status', status: 'error', error: 'The browser could not open saved work.' });
-      setReady(true);
+      setReadFailed(true);
     });
     return () => { active = false; };
   }, []);
 
   const flush = useCallback(() => {
-    clearTimeout(timer.current);
+    stopTimers();
     if (restoring.current || writing.current || !pending.current) return writing.current;
     dispatch({ type: 'set-save-status', status: 'saving' });
     const saving = async () => {
@@ -1694,13 +1699,13 @@ function StoreProvider({ children }) {
     };
     writing.current = saving().finally(() => { writing.current = null; });
     return writing.current;
-  }, []);
+  }, [stopTimers]);
 
   const restoreStudioBackup = useCallback(async backup => {
     if (restoring.current) throw new Error('A restore is already in progress.');
     const restored = prepareStudioRestore(backup);
     restoring.current = true;
-    clearTimeout(timer.current);
+    stopTimers();
     try {
       // Let a started write finish before replacing the workspace at its new revision.
       await writing.current;
@@ -1715,10 +1720,10 @@ function StoreProvider({ children }) {
     } finally {
       restoring.current = false;
     }
-  }, [flush]);
+  }, [flush,stopTimers]);
 
   React.useLayoutEffect(() => {
-    if (!ready) return;
+    if (!ready || state.loadFailed) return;
     try {
       if (state.activeProjectId) sessionStorage.setItem(OPEN_DESIGN_KEY, state.activeProjectId);
       else sessionStorage.removeItem(OPEN_DESIGN_KEY);
@@ -1727,13 +1732,18 @@ function StoreProvider({ children }) {
 
   // Queue the latest committed edit before the next paint, including text input.
   React.useLayoutEffect(() => {
-    if (!ready) return;
+    if (!ready || state.loadFailed) return;
     const shouldWrite = loaded.current || migrate.current;
     loaded.current = true;
     const committedRestore = restoredState.current === state;
     restoredState.current = null;
     if (!shouldWrite || committedRestore) return;
     pending.current = studioSnapshot(state);
+    if(state.saveStatus!=='saving'&&state.saveStatus!=='error'){
+      dispatch({type:'set-save-status',status:'saving'});
+    }
+    // Continuous edits still get a checkpoint, even without a pause.
+    if(deadline.current===null)deadline.current=setTimeout(flush,2000);
     clearTimeout(timer.current);
     timer.current = setTimeout(flush, 250);
   }, [
@@ -1752,19 +1762,27 @@ function StoreProvider({ children }) {
       event.returnValue = true;
     };
     document.addEventListener('visibilitychange', onHidden);
+    document.addEventListener('freeze',flush);
     window.addEventListener('pagehide', flush);
     window.addEventListener('beforeunload', beforeUnload);
     return () => {
       document.removeEventListener('visibilitychange', onHidden);
+      document.removeEventListener('freeze',flush);
       window.removeEventListener('pagehide', flush);
       window.removeEventListener('beforeunload', beforeUnload);
-      clearTimeout(timer.current);
+      stopTimers();
+      if(pending.current&&!restoring.current)flush();
     };
-  }, [flush]);
+  }, [flush,stopTimers]);
 
+  if(readFailed||state.loadFailed)return <main role="alert" style={{padding:24,maxWidth:460,margin:'12vh auto'}}>
+    <h2>We couldn’t open your saved work</h2>
+    <p>Saving is paused to protect your designs. Close other Studio tabs and try again. Keep your browser data intact.</p>
+    <button className="btn btn-primary" onClick={()=>location.reload()}>Try again</button>
+  </main>;
   if (!ready) return <p role="status" style={{ padding: 24 }}>Opening saved work…</p>;
   return (
-    <StoreCtx.Provider value={{ state, dispatch, retrySave: flush, restoreStudioBackup, hasPendingSave: !!pending.current }}>
+    <StoreCtx.Provider value={{ state, dispatch, retrySave: flush, restoreStudioBackup, hasPendingSave: !!pending.current || state.saveStatus==='saving' }}>
       {children}
     </StoreCtx.Provider>
   );
