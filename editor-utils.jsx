@@ -1644,6 +1644,11 @@ function StoreProvider({ children }) {
         if (!saved.savedBackgrounds) saved.savedBackgrounds = [];
         if(typeof refreshWonderBrandCopy==='function')refreshWonderBrandCopy(saved);
         refreshStockHookLogos(saved);
+        // Let saved fonts register before measuring a resumed design. Keep offline startup bounded.
+        if(saved.brand.fontImports?.length){
+          await Promise.race([window.restoreKitFonts(saved.brand),new Promise(resolve=>setTimeout(resolve,2500))]);
+          if(!active)return;
+        }
         // A tab that reloads while editing resumes its saved design.
         let openDesign;
         try { openDesign = sessionStorage.getItem(OPEN_DESIGN_KEY); } catch {}

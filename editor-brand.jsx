@@ -650,6 +650,7 @@ function BrandKitModal({onClose}){
   };
   const save=()=>{
     const patch=Object.fromEntries(Object.entries(brand).filter(([key,value])=>value!==state.brand[key]));
+    if(patch.fontImports)restoreKitFonts(brand);
     if(Object.keys(patch).length)commit({type:'update-brand',patch});
     onClose();
   };
@@ -661,6 +662,12 @@ function BrandKitModal({onClose}){
       <style>{`
         .modal.kit-edit{width:min(100%,570px);max-width:100%;height:min(var(--studio-viewport-height,100dvh),920px);max-height:100dvh;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);color:#432238;background:#fff}
         .kit-edit *{box-sizing:border-box}
+        .kit-font-row{flex-wrap:wrap}
+        .kit-edit .kit-format button{flex:1}
+        .kit-font-list{order:10;flex:0 0 100%;min-width:0;background:#fff7fb;padding:5px;border-radius:10px}
+        .kit-font-list small{display:block;padding:3px}
+        .kit-font-list [role=alert]{color:#9c2044}
+        .kit-font-list .kit-line button{padding-inline:6px}
         .kit-edit>header,.kit-line{display:flex;align-items:center;gap:6px}
         .kit-edit>header{padding:4px 12px;justify-content:space-between;border-bottom:1px solid #f1e2ec}
         .kit-edit h2{font:22px/1.1 'DM Serif Display',serif;margin:0}
@@ -965,8 +972,136 @@ function KitTopics({brand,update}){
     </>}
   </>;
 }
+// Font files belong to the kit draft. Only Save persists the imported families.
+const kitFontLoads=new Map();
+const kitDiscover=['Abril Fatface','Alegreya','Alice','Amatic SC','Anton','Archivo Black','Barlow','Bodoni Moda','Bree Serif','Cabin','Cardo','Comfortaa','Courgette','DM Sans','Dosis','EB Garamond','Figtree','Great Vibes','Indie Flower','Inter','Italiana','Lato','League Spartan','Lexend','Lobster','Manrope','Marcellus','Merriweather','Mulish','Outfit','Patrick Hand','Prata','Quicksand','Sacramento','Satisfy','Shadows Into Light','Sora','Spectral','Urbanist','Work Sans','Yeseva One'];
+const kitValidFamily=name=>typeof name==='string'&&/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,89}$/.test(name);
+function kitLoadFont({family,src}){
+  if(!kitValidFamily(family))return Promise.reject(Error('Check the font name.'));
+  const cached=kitFontLoads.get(family);
+  if(cached){
+    if(cached.src!==src)return Promise.reject(Error('That font name is already used.'));
+    return cached.task;
+  }
+  const task=(async()=>{
+    if(src){
+      if(!/^data:font\/(ttf|otf);base64,[A-Za-z0-9+/]+=*$/.test(src))throw Error('Invalid font file.');
+      const face=new FontFace(family,'url("'+src+'")');
+      await face.load();
+      document.fonts.add(face);
+    }else{
+      const link=document.createElement('link');
+      link.rel='stylesheet';
+      link.href='https://fonts.googleapis.com/css2?family='+encodeURIComponent(family).replace(/%20/g,'+')+'&display=swap';
+      try{
+        await new Promise((resolve,reject)=>{
+          const timeout=setTimeout(reject,10000);
+          link.onload=()=>{clearTimeout(timeout);resolve();};
+          link.onerror=()=>{clearTimeout(timeout);reject();};
+          document.head.append(link);
+        });
+        const loaded=await document.fonts.load('400 24px "'+family+'"');
+        if(!loaded.length)throw Error();
+      }catch(error){link.remove();throw Error('Check the Google Fonts family name and your connection.');}
+    }
+  })().catch(error=>{kitFontLoads.delete(family);throw error;});
+  kitFontLoads.set(family,{src,task});
+  return task;
+}
+async function restoreKitFonts(brand){
+  const imports=Array.isArray(brand?.fontImports)?brand.fontImports:[];
+  await Promise.allSettled(imports.map(async font=>{
+    await kitLoadFont(font);
+    if(!ALL_FONT_OPTIONS.some(f=>f.family===font.family)){
+      ALL_FONT_OPTIONS.push({family:font.family,label:font.family,kind:'display',kitAdded:true});
+    }
+  }));
+}
+window.restoreKitFonts=restoreKitFonts;
+function KitFontPicker({brand,update,family,select,label}){
+  const [open,toggle]=bS(false),[google,browse]=bS(false),[query,search]=bS('');
+  const [busy,wait]=bS(''),[error,warn]=bS('');
+  const file=bR(null),live=bR(false),latest=bR(null);
+  latest.current={brand,update,select};
+  bE(()=>{live.current=true;return()=>{live.current=false;};},[]);
+  const imports=brand.fontImports||[],stars=brand.fontStars||[],recent=brand.recentFonts||[];
+  const library=[...new Set([...recent,...stars,...imports.map(f=>f.family),...ALL_FONT_OPTIONS.filter(f=>!f.kitAdded).map(f=>f.family)])];
+  const q=query.trim().replace(/\s+/g,' ');
+  const matches=name=>name.toLowerCase().includes(q.toLowerCase());
+  const names=(google?kitDiscover:library).filter(matches);
+  const exact=[...library,...kitDiscover].find(n=>n.toLowerCase()===q.toLowerCase());
+  const list=bR(null);
+  bE(()=>{
+    if(!open||!google||!list.current||typeof IntersectionObserver==='undefined')return;
+    const observer=new IntersectionObserver(entries=>{
+      for(const e of entries)if(e.isIntersecting){
+        observer.unobserve(e.target);
+        const family=e.target.dataset.preview;
+        if(!library.includes(family))kitLoadFont({family}).catch(()=>{});
+      }
+    },{root:list.current});
+    list.current.querySelectorAll('[data-preview]').forEach(node=>observer.observe(node));
+    return ()=>observer.disconnect();
+  },[open,google,q]);
+  const choose=async(name,upload)=>{
+    if(busy)return;
+    wait(name);warn('');
+    try{
+      let entry=imports.find(f=>f.family===name);
+      if(upload){
+        if(library.some(n=>n.toLowerCase()===name.toLowerCase()))throw Error('That name is already in use. Rename the file first.');
+        const src=await new Promise((resolve,reject)=>{
+          const reader=new FileReader();
+          reader.onerror=()=>reject(Error('Could not read this file.'));
+          reader.onload=()=>resolve('data:font/'+upload.name.slice(-3).toLowerCase()+';base64,'+reader.result.split(',')[1]);
+          reader.readAsDataURL(upload);
+        });
+        entry={family:name,src};
+      }else if(!library.includes(name))entry={family:name};
+      if(entry)await kitLoadFont(entry);
+      else await document.fonts.load('400 24px "'+name+'"');
+      if(!live.current)return;
+      const next=latest.current;
+      const patch={recentFonts:[name,...(next.brand.recentFonts||[]).filter(n=>n!==name)].slice(0,5)};
+      if(entry&&!imports.some(f=>f.family===name))patch.fontImports=[...imports,entry];
+      next.update(patch);next.select(name);toggle(false);search('');browse(false);
+    }catch(e){warn(upload?'Could not load this font. Check the file and use a unique filename.':e.message);}
+    finally{wait('');}
+  };
+  return <>
+    <button type="button" aria-label={label} aria-expanded={open} style={{flex:1,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',textAlign:'left',fontFamily:family,fontSize:16}}
+      onClick={()=>{toggle(!open);warn('');}}><span style={{float:'right'}}>⌄</span>{family||'Choose font'}</button>
+    {open&&<div className="kit-font-list">
+      <div className="kit-line">
+        {[false,true].map(g=><button key={String(g)} aria-pressed={google===g} onClick={()=>{browse(g);search('');warn('');}}>{g?'Google Fonts':'My fonts'}</button>)}
+        <button disabled={!!busy} onClick={()=>file.current.click()}>+ Upload</button>
+        <input hidden type="file" ref={file} accept=".ttf,.otf" onChange={e=>{
+          const item=e.target.files?.[0];e.target.value='';if(!item)return;
+          if(!/\.(ttf|otf)$/i.test(item.name))return warn('Choose a TTF or OTF file.');
+          const name=item.name.slice(0,-4).replace(/[^a-z0-9]+/ig,' ').trim().slice(0,80);
+          choose(name||'Uploaded font',item);
+        }}/>
+      </div>
+      <input type="search" aria-label="Search fonts" style={{width:'100%',fontSize:16}} placeholder={google?'Enter a Google Fonts family':'Search my fonts'} value={query} onChange={e=>{search(e.target.value);warn('');}}/>
+      {busy&&<small role="status">Loading {busy}…</small>}
+      {error&&<small role="alert">{error}</small>}
+      <div ref={list} style={{maxHeight:'22dvh',overflowY:'auto',overscrollBehavior:'contain'}} key={String(google)+q}>
+        {google&&q&&!exact&&kitValidFamily(q)&&<button disabled={!!busy} onClick={()=>choose(q)}>Try “{q}” on canvas</button>}
+        {!google&&!names.length&&<button onClick={()=>browse(true)}>Search Google Fonts</button>}
+        {names.map(name=><div className="kit-line" key={name}>
+          <button data-preview={name} disabled={!!busy} style={{flex:1,fontFamily:name,fontSize:17,textAlign:'left',overflowWrap:'anywhere'}} onClick={()=>choose(name)}>
+            {name}{!google&&recent.includes(name)&&<small style={{font:'11px sans-serif'}}> · Recent</small>}</button>
+          {!google&&<button aria-label={'Favourite '+name} aria-pressed={stars.includes(name)}
+            onClick={()=>update({fontStars:stars.includes(name)?stars.filter(n=>n!==name):[name,...stars]})}>{stars.includes(name)?'★':'☆'}</button>}
+        </div>)}
+      </div>
+      {google&&<small>Tap to load and preview. For other families, enter the exact name.</small>}
+    </div>}
+  </>;
+}
+
 function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
-  const [selectedRole,setRole]=bS('body'),[item,selectItem]=bS('logo'),[query,search]=bS('');
+  const [selectedRole,setRole]=bS('body'),[item,selectItem]=bS('logo');
   const [zoom,setZoom]=bS(false),drag=bR(null);
   const [,w,h]=KIT_RATIOS.find(r=>r[0]===ratio);
   const [chosen,setChosen]=bS(null);
@@ -1022,8 +1157,10 @@ function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
     fontFamily:e.fontFamily,fontSize:(e.fontSize||28)*100/w+'cqw',fontWeight:e.fontWeight,fontStyle:e.italic?'italic':'normal',textDecoration:e.underline?'underline':'none',
     textAlign:e.align,lineHeight:e.lineHeight,letterSpacing:(e.letterSpacing||0)*100/w+'cqw',color:'#372431'});
   const slider=(label,field,min,max,step)=><label className="kit-line">{label}<input type="range" {...{min,max,step}} value={value[field]} onChange={e=>change({[field]:Number(e.target.value)})}/><output>{value[field]}</output></label>;
-  const faces=ALL_FONT_OPTIONS.filter(f=>!query||f.family===value.family||f.family.toLowerCase().includes(query.toLowerCase()));
-  const fontControls=(<div className="kit-line"><input type="search" className="kit-stretch" aria-label="Filter fonts" placeholder="Find font" value={query} onChange={e=>search(e.target.value)}/>
+  const picker=<KitFontPicker key={[id,cover,group,key].join(':')} brand={brand} update={update}
+    family={placement?value.family||el.fontFamily:value.family} select={family=>change({family})}
+    label={placement?'Brand font':'Font'}/>;
+  const fontControls=(<div className="kit-line kit-format">
         <button aria-pressed={value.fontWeight>=600} onClick={()=>change({fontWeight:value.fontWeight>=600?400:700})}><b>B</b></button>
         <button aria-pressed={!!value.italic} onClick={()=>change({italic:!value.italic})}><i>I</i></button>
         <button aria-pressed={!!value.underline} onClick={()=>change({underline:!value.underline})}><u>U</u></button>
@@ -1094,8 +1231,7 @@ function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
         </div>
       </div>
       {key!=='logo'&&<>
-        <div className="kit-line"><select aria-label="Brand font" value={value.family||el.fontFamily} onChange={e=>{change({family:e.target.value});search('');}}>
-          {faces.map(f=><option key={f.family} value={f.family}>{f.label}</option>)}</select></div>
+        <div className="kit-line kit-font-row">{picker}</div>
         {fontControls}
       </>}
       <div className="kit-ranges">
@@ -1103,7 +1239,7 @@ function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
         {key!=='logo'&&<label className="kit-line">Spacing<input aria-label="Letter spacing" type="range" min="-3" max="12" step=".5" value={value.letterSpacing??0} onChange={e=>change({letterSpacing:+e.target.value})}/><output>{value.letterSpacing??0}</output></label>}
       </div>
     </div>:<>
-      <div className="kit-line"><select aria-label="Font" value={value.family} onChange={e=>{change({family:e.target.value});search('');}}>{faces.map(f=><option key={f.family} value={f.family}>{f.label}</option>)}</select>
+      <div className="kit-line kit-font-row">{picker}
       <button aria-label="Smaller" onClick={()=>change({size:Math.max(8,value.size-1)})}>−</button>
       <input type="number" aria-label="Font size" min={8} max={300} value={value.size} onChange={e=>change({size:clamp(+e.target.value,1,300)})}/>
       <button aria-label="Larger" onClick={()=>change({size:Math.min(300,value.size+1)})}>+</button></div>

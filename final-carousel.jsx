@@ -91,7 +91,8 @@ function endpointSlide(kind,heading,body,label,s,brand,W,H,markedHeading=false){
 }
 
 // Use the same editable primitives and measured wrapping as canvas and export.
-function loadCarouselFonts(brand={}){
+async function loadCarouselFonts(brand={}){
+  if(brand.fontImports?.length)await window.restoreKitFonts(brand);
   const styles=Object.values(brand.slideProfiles||{}).flatMap(profile=>[...Object.values(profile.type||{}),...Object.values(profile.place||{})]);
   const configured=[...new Set(styles.filter(s=>s.family).map(s=>(s.italic?'italic ':'')+(s.fontWeight||400)+' 48px "'+s.family+'"'))];
   return Promise.all([...configured,'800 150px "Montserrat"','italic 800 150px "Montserrat"','400 38px "Montserrat"','600 112px "Cormorant Garamond"','italic 400 108px "Cormorant Garamond"','400 140px "DM Serif Display"','italic 400 140px "DM Serif Display"',...[brand.slideFontHeading,brand.slideFontSubheading,...Object.values(brand.newTextDefaults||{}).map(d=>d.family)].filter(Boolean).map(f=>`400 100px "${f}"`)].map(font=>document.fonts.load(font)));
