@@ -411,18 +411,59 @@ function slideFontRole(el,canvas){
   return role==='body'?'body':null;
 }
 // Defaults only seed new text. Existing projects keep their own overrides.
+const KIT_COVERS=[
+  {id:'large-text',name:'Large text',look:'gentle',headingScale:1.25},
+  {id:'editorial',name:'Editorial',look:'informative'},
+  {id:'statement',name:'Statement',look:'clear'},
+  {id:'framed',name:'Framed',look:'handmade'},
+];
+function kitTopics(brand){
+  return brand.topicColours??[
+    ['qa','Q&A','#7A2F75','#FFFFFF','#F1CFEA','#EED0EA'],
+    ['education','Educational','#DDE5D5','#31513C','#304831','#60774F'],
+    ['myths','Myths vs Facts','#D98BC6','#4A1E48','#361931','#78265F'],
+    ['care','How-to / Care','#C4D1B7','#254631','#293D28','#4B7359'],
+    ['product','Product spotlight','#F1CFEA','#78265F','#4A1E48','#9B4F96'],
+    ['behind','Behind the scenes','#FFF8EE','#694632','#503329','#986248'],
+    ['reviews','Customer reviews','#EED0EA','#4A1E48','#45213F','#7A2F75'],
+    ['news','Announcements','#60774F','#FFFFFF','#FFFFFF','#F2F7F0'],
+    ['personal','Personal stories','#FCE5D8','#692C50','#532641','#904363']
+  ].map(([id,name,bg,heading,body,accent])=>({id,name,bg,heading,body,accent}));
+}
+function topicSlide(c,t,kind=c.slideKind){
+  if(!t)return c;
+  const middle=kind==='content'&&!c.standardCta;
+  const tint=hex=>hex.replace(/[a-f0-9]{2}/gi,v=>Math.round(178.5+.3*parseInt(v,16)).toString(16));
+  const ink=hex=>{
+    if(!middle)return hex;
+    const [r,g,b]=hex.slice(1).match(/../g).map(pair=>parseInt(pair,16));
+    return .299*r+.587*g+.114*b>135?'#35232E':hex;
+  };
+  return {...c,topicId:t.id,bg:{type:'color',value:middle?tint(t.bg):t.bg},elements:c.elements.map(e=>{
+    if(e.locked||e.qaCoverBadge||e.hidden)return e;
+    if(e.contentFrame)return {...e,stroke:ink(t.accent)};
+    if(e.type==='rect'&&e.contentDecoration&&!e.radius)return {...e,fill:t.accent,opacity:.15};
+    if(e.type!=='text')return e;
+    const role=slideFontRole(e,c);
+    return {...e,color:ink(role==='heading'?t.heading:['eyebrow','subheading','cta'].includes(role)?t.accent:t.body)};
+  })};
+}
 const KIT_RATIOS=[
   ['4:5',1080,1350],['1:1',1080,1080],['9:16',1080,1920],['16:9',1280,720],
   ['Facebook',1200,630],['A4 landscape',1123,794],['3:4',1800,2400]
 ];
 function kitProfileKey(c){
   const ratio=KIT_RATIOS.find(([,w,h])=>w*c.h===h*c.w);
-  const kind=c.standardCta||c.slideKind==='cta'||c.name==='Closing slide'?'Closing':c.slideKind==='hook'||c.name==='Cover'?'Cover':'Content';
+  const kind=c.standardCta||c.slideKind==='cta'||c.name==='Closing slide'?'Closing':c.slideKind==='hook'||c.slideKind==='post'||c.name==='Cover'?'Cover':'Content';
   return ratio?ratio[0]+'-'+kind:'';
 }
 function kitProfile(c,brand){
   const id=kitProfileKey(c),profile=brand?.slideProfiles?.[id]||{};
   // Keep old saved values intact, but ignore stray CTA overrides on non-closing slides.
+  if(id.endsWith('-Cover')&&c.mobileLayoutId){
+    const custom=brand?.slideProfiles?.[id+'@'+c.mobileLayoutId]?.type;
+    if(custom)return {...profile,type:{...profile.type,...custom}};
+  }
   if(!id.endsWith('-Closing')&&profile.type?.cta){
     const {cta,...type}=profile.type;
     return {...profile,type};
@@ -438,15 +479,45 @@ function kitText(el,style,scale=1){
   for(const key of ['lineHeight','italic','underline','align','fontWeight'])if(style[key]!=null)next[key]=style[key];
   if(style.family||style.fontWeight)next.fontWeight=nearestWeight(next.fontFamily,next.fontWeight);
   delete next.brandFontBase;
+  if(style.boxWidth)next.w=1080*scale*style.boxWidth/100;
   next.h=textLayout(next).height;
   return next;
+}
+function positionKitText(el,style,canvas){
+  if(!style?.position)return el;
+  const {x,y}=style.position;
+  return {...el,x:clamp(x*canvas.w,0,Math.max(0,canvas.w-el.w)),
+    y:clamp(y*canvas.h,0,Math.max(0,canvas.h-el.h))};
+}
+// Layout and auto-fit compute their own Y coordinates. Restore the first
+// anchor per role afterwards and keep repeated paragraphs in reading order.
+function anchorKitBlocks(blocks,canvas,brand){
+  const styles=kitProfile(canvas,brand).type;
+  if(!styles)return;
+  const seen=new Set();
+  const original=blocks.map(e=>[e.x,e.y]);
+  let bottom=0,anchored=false;
+  for(const e of blocks){
+    if(e.hidden||e.locked)continue;
+    const role=slideFontRole(e,canvas),style=styles[role];
+    if(style?.position&&!seen.has(role)){
+      Object.assign(e,positionKitText(e,style,canvas));
+      seen.add(role);
+      anchored=true;
+    }else if(anchored&&e.y<bottom)e.y=bottom;
+    if(anchored&&e.y+e.h>canvas.h){
+      blocks.forEach((block,i)=>{[block.x,block.y]=original[i];});
+      return;
+    }
+    bottom=e.y+e.h+26;
+  }
 }
 function seedStudioText(el,canvas,brand){
   const role=slideFontRole(el,canvas);
   if(!role||el.locked)return el;
   const profile=kitProfile(canvas,brand);
   const next=kitText(el,brand?.newTextDefaults?.[role]);
-  return kitText(next,profile.type?.[role],canvas.w/1080);
+  return positionKitText(kitText(next,profile.type?.[role],canvas.w/1080),profile.type?.[role],canvas);
 }
 function kitItems(brand){
   return [['logo','Logo',brand.logo],['shopName','Name',brand.shopName],['tagline','Tagline',brand.tagline],
@@ -463,7 +534,12 @@ function positionStudioBrand(el,canvas,brand,key){
   if(!pref)return el;
   const scale=canvas.w/1080,size=Math.min(canvas.h,pref.size*scale);
   const next=el.type==='image'?{...el,w:size,h:size}:{...el,fontSize:size,w:Math.min(canvas.w,Math.max(240*scale,size*(String(el.text).length*.65+2))),align:'center'};
-  if(next.type==='text')next.h=textLayout(next).height;
+  if(next.type==='text'){
+    if(pref.family)next.fontFamily=pref.family;
+    for(const k of ['italic','underline','align','fontWeight'])if(pref[k]!=null)next[k]=pref[k];
+    if(pref.letterSpacing!=null)next.letterSpacing=pref.letterSpacing*scale;
+    next.h=textLayout(next).height;
+  }
   next.x=Math.max(0,canvas.w-next.w)*pref.x;
   next.y=Math.max(0,canvas.h-next.h)*pref.y;
   return next;
@@ -492,6 +568,7 @@ function applyKitToCopy(canvas,brand){
   const profile=kitProfile(canvas,brand);
   if(!profile.type&&!profile.place)return canvas;
   const elements=canvas.elements.map(el=>el.locked?el:kitText(el,profile.type?.[slideFontRole(el,canvas)],canvas.w/1080));
+  anchorKitBlocks(elements.filter(e=>!e.locked&&profile.type?.[slideFontRole(e,canvas)]?.position),canvas,brand);
   return {...canvas,elements:positionStudioSlots(elements,canvas,brand)};
 }
 function applySlideFonts(canvas, fonts) {
@@ -850,6 +927,14 @@ function reducer(state, action) {
     case 'set-slide-text-font':
       return mutateScopedSlides(canvas => applySlideFonts(canvas, action.fonts));
 
+    case 'set-topic-colours': {
+      const topic=kitTopics(state.brand).find(t=>t.id===action.topicId);
+      if(!topic)return state;
+      return activeProjectMutate(p=>({...p,
+        contentWorkspaceSettings:{...p.contentWorkspaceSettings,topicId:topic.id},
+        canvases:p.canvases.map((c,i)=>topicSlide({...c,colourLookId:null},topic,c.slideKind||(i===0?'hook':i===p.canvases.length-1?'cta':'content')))
+      }));
+    }
     case 'set-slide-background':
       return mutateScopedSlides(canvas => applySlideBackground(canvas, action));
 
@@ -1281,7 +1366,12 @@ function reducer(state, action) {
         const cId = proj.activeCanvasId;
         return patchCanvas(proj, cId, {
           elements: proj.canvases.find(c => c.id === cId).elements
-            .map(e => {if(!patchMap.has(e.id)||e.locked)return e;const next=deepMerge(e,patchMap.get(e.id));if(next.type==='text')next.h=textLayout(next).height;return next;}),
+            .map(e => {if(!patchMap.has(e.id)||e.locked)return e;const next=deepMerge(e,patchMap.get(e.id));if(next.type==='text'){
+    if(pref.family)next.fontFamily=pref.family;
+    for(const k of ['italic','underline','align','fontWeight'])if(pref[k]!=null)next[k]=pref[k];
+    if(pref.letterSpacing!=null)next.letterSpacing=pref.letterSpacing*scale;
+    next.h=textLayout(next).height;
+  }return next;}),
         });
       }, {transient:action.transient});
     }
@@ -1554,6 +1644,11 @@ function StoreProvider({ children }) {
         if (!saved.savedBackgrounds) saved.savedBackgrounds = [];
         if(typeof refreshWonderBrandCopy==='function')refreshWonderBrandCopy(saved);
         refreshStockHookLogos(saved);
+        // Let saved fonts register before measuring a resumed design. Keep offline startup bounded.
+        if(saved.brand.fontImports?.length){
+          await Promise.race([window.restoreKitFonts(saved.brand),new Promise(resolve=>setTimeout(resolve,2500))]);
+          if(!active)return;
+        }
         // A tab that reloads while editing resumes its saved design.
         let openDesign;
         try { openDesign = sessionStorage.getItem(OPEN_DESIGN_KEY); } catch {}
@@ -1804,6 +1899,6 @@ function prepareStudioRestore(backup) {
   } });
 }
 
-Object.assign(window, { KIT_RATIOS,kitProfileKey,kitProfile,kitText,kitItems,kitItemDefault,kitElement,applyKitToCopy,positionStudioSlots,STUDIO_TEXT_ROLES, seedStudioText, positionStudioBrand, slideFontRole, uid, clamp, now, SIZE_PRESETS, defaultCanvas, newElement, framePhotoContext, photoCutoutContext, photoCutoutPatch, isSquareFrame, photoCropContext, photoCropRect, photoImageStyle, photoFilterStyle, photoSizePatch, newProject, newBlankProject, defaultBrand, defaultCarousel, reducer, initialState, computeSnapGuides, brandBackgroundElements, reflowBrandBackground, SLIDE_TEXT_STYLES, newEyebrowText, slideTextRole, styleSlideText, cleanSlideSwipe, starterBackgroundElements, StoreCtx, useStore, StoreProvider, activeProject, activeCanvas, useMediaQuery, useIsMobile, alignElementsToPage, exportEditableProjectFile, parseEditableProjectFile, STORAGE_KEY });
+Object.assign(window, { KIT_COVERS,kitTopics,topicSlide,KIT_RATIOS,positionKitText,anchorKitBlocks,kitProfileKey,kitProfile,kitText,kitItems,kitItemDefault,kitElement,applyKitToCopy,positionStudioSlots,STUDIO_TEXT_ROLES, seedStudioText, positionStudioBrand, slideFontRole, uid, clamp, now, SIZE_PRESETS, defaultCanvas, newElement, framePhotoContext, photoCutoutContext, photoCutoutPatch, isSquareFrame, photoCropContext, photoCropRect, photoImageStyle, photoFilterStyle, photoSizePatch, newProject, newBlankProject, defaultBrand, defaultCarousel, reducer, initialState, computeSnapGuides, brandBackgroundElements, reflowBrandBackground, SLIDE_TEXT_STYLES, newEyebrowText, slideTextRole, styleSlideText, cleanSlideSwipe, starterBackgroundElements, StoreCtx, useStore, StoreProvider, activeProject, activeCanvas, useMediaQuery, useIsMobile, alignElementsToPage, exportEditableProjectFile, parseEditableProjectFile, STORAGE_KEY });
 
 

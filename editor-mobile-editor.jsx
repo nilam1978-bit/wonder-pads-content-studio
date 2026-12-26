@@ -1158,12 +1158,7 @@ function mobileSlideLooks(){
   return CONTENT_LOOKS.filter(look=>look.id!=='blank'&&!look.background);
 }
 
-const MOBILE_EVERYDAY_LAYOUTS=[
-  {id:'large-text',name:'Large text',look:'gentle',headingScale:1.25},
-  {id:'editorial',name:'Editorial',look:'informative'},
-  {id:'statement',name:'Statement',look:'clear'},
-  {id:'framed',name:'Framed',look:'handmade'},
-];
+const MOBILE_EVERYDAY_LAYOUTS=KIT_COVERS;
 
 function isMobileClosingSlide(canvas,project){
   return !!canvas&&(canvas.slideKind==='cta'||canvas.standardCta||
@@ -1205,7 +1200,8 @@ function MobileSlideLayout({canvas,project,onClose}){
       ? renderExistingContentLayout(canvas,state.brand,layout,kind,chosenColour)
       : renderLayoutPreview(canvas,state.brand,layout,{keepWords:true});
     if(!preview){setError(true);return;}
-    const styled=!layout.look&&chosenColour?recolour(preview,chosenColour):preview;
+    const topic=kitTopics(state.brand).find(t=>t.id===canvas.topicId);
+    const styled=topic?topicSlide(preview,topic,kind):!layout.look&&chosenColour?recolour(preview,chosenColour):preview;
     dispatch({type:'update-canvas',id:canvas.id,patch:{
       bg:styled.bg,elements:styled.elements,contentLook:styled.contentLook,
       mobileLayoutId:layout.id,colourLookId:chosenColour?.id??null,
@@ -1227,6 +1223,11 @@ function MobileSlideLayout({canvas,project,onClose}){
           <MobileLayoutThumbnail canvas={canvas} brand={state.brand} layout={layout} kind={kind} palette={chosenColour}/>
         </button>)}
       </div>
+      <select aria-label="Topic colours for all slides" style={{maxWidth:'100%',color:'#78265f',borderRadius:8,height:34}} value={canvas.topicId||''}
+        onChange={e=>dispatch({type:'set-topic-colours',topicId:e.target.value})}>
+        <option disabled value="">Topic colours · all slides</option>
+        {kitTopics(state.brand).map(t=><option value={t.id} key={t.id}>{t.name} · all slides</option>)}
+      </select>
       <div className="mobile-layout-colours">
         <span>Colours</span><div className="mobile-layout-swatches" role="group" aria-label="Brand colours">
           {colours.map(look=><button key={look.id} type="button" aria-label={look.name} title={look.name}
