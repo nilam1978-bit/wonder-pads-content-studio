@@ -86,36 +86,32 @@ function RepurposeLibraryPicker({ onClose, onPick }) {
   </dialog>;
 }
 
-function RepurposeVersionCard({ version, number, newest, busy, onEdit, onCopy, onRegenerate, onMake, onEditOutput, onOpenEditor, projects }) {
-  const [format, setFormat] = React.useState('');
-  return <details id={'version-'+version.id} className="simple-card rp-angle-card" open={newest}>
-    <summary>{REPURPOSE_ANGLES[version.angle].label} · Version {number}</summary>
-    <label>Hook<textarea rows={2} value={version.hook} onChange={event => onEdit({ hook: event.target.value })}/></label>
-    <label>Outline<textarea rows={3} value={version.outline} onChange={event => onEdit({ outline: event.target.value })}/></label>
-    <div className="rp-angle-actions">
-      <button type="button" className="simple-action simple-secondary" disabled={!version.hook.trim()} onClick={() => onCopy(version.hook)}>Copy hook</button>
-      <button type="button" className="simple-action simple-secondary" disabled={!version.hook.trim()&&!version.outline.trim()} onClick={() => onCopy([version.hook, version.outline].filter(Boolean).join('\n\n'))}>Copy angle</button>
-      <button type="button" className="simple-action simple-secondary" disabled={busy || !version.source.trim()} onClick={onRegenerate}>Regenerate angle</button>
-    </div>
-    <div className="rp-format-picker">
-      <label>Make it into…<select value={format} onChange={event => setFormat(event.target.value)}>
-        <option value="">Choose a format</option>
-        {Object.entries(REPURPOSE_FORMATS).map(([key, option]) => <option key={key} value={key}>{option.label}</option>)}
-      </select></label>
-      <button type="button" className="simple-action" disabled={busy || !format || !version.hook.trim()} onClick={() => onMake(format)}>Create version</button>
-    </div>
-    {[...version.formats].reverse().map(output => {
-      const spec = REPURPOSE_FORMATS[output.format];
-      const savedDesign = projects.some(project => project.id === output.projectId);
-      return <div className="rp-output" key={output.id}>
-        <label>{spec.label}<textarea rows={5} value={output.text} onChange={event => onEditOutput(output.id, { text: event.target.value })}/></label>
-        <div className="rp-angle-actions">
-          <button type="button" className="simple-action simple-secondary" disabled={!output.text.trim()} onClick={() => onCopy(output.text)}>{spec.copyLabel}</button>
-          {output.format === 'carousel' && <button type="button" className="simple-action simple-secondary" disabled={busy || (!savedDesign && !output.text.trim())} onClick={() => onOpenEditor(output)}>{savedDesign ? 'Open saved design' : 'Open in editor'}</button>}
-        </div>
-      </div>;
-    })}
-  </details>;
+function RewriteCard({version, output, busy, feedback, edit, regenerate, copy, remove, design, projects}) {
+  const [editing,setEditing]=React.useState(false);
+  const text=output?.text ?? [version.hook,version.outline].filter(Boolean).join('\n\n');
+  const tone=REPURPOSE_ANGLES[version.angle]?.label||version.angle;
+  const label=tone+(version.rewrite?'':' · '+(REPURPOSE_FORMATS[output?.format]?.label||'Saved idea'));
+  const tools=[
+    [editing?'Done':'Edit',editing?'check':'edit',()=>setEditing(!editing)],
+    ['Regenerate','refresh',regenerate],
+    ['Copy','copy',()=>copy(text)],
+    ['Delete','trash',remove]
+  ];
+  return <article className="rewrite-card">
+    <header><strong>{label}</strong>
+      {tools.map(([name,icon,action])=><button key={name} type="button" disabled={busy || (name==='Copy'&&!text.trim())}
+        aria-label={name+' '+label} title={name} onClick={action}><Icon name={icon} size={17}/></button>)}
+    </header>
+    {editing?<textarea autoFocus rows={7} aria-label={'Edit '+label+' text'} disabled={busy} value={text}
+      onChange={e=>edit(e.target.value)}/>:<p>{text}</p>}
+    {feedback}
+    <footer>{['carousel','post'].map(kind=>{
+      const id=kind==='carousel'?output?.projectId:output?.postId;
+      const saved=id&&projects.find(p=>p.id===id);
+      return <button type="button" key={kind} disabled={busy||(!saved&&!text.trim())}
+        onClick={()=>design(kind,text,saved)}>{saved?'Open':'Create'} {kind}</button>;
+    })}</footer>
+  </article>;
 }
 
 function RepurposeScreen() {
@@ -131,7 +127,7 @@ function RepurposeScreen() {
   });
   const [mode, setMode] = React.useState(seed.mode === 'formats' ? 'formats' : 'angles');
   const [pickingPost, setPickingPost] = React.useState(false);
-  const [platformSeed, setPlatformSeed] = React.useState(null);
+  const platformSeed = seed;
   const [busy, setBusy] = React.useState('');
   const [notice, setNotice] = React.useState('');
   const [error, setError] = React.useState('');
@@ -141,8 +137,7 @@ function RepurposeScreen() {
   const idea = ideas.find(item => item.id === ideaId);
   const source = idea?.source ?? '';
   const angles = idea?.angles ?? REPURPOSE_DEFAULT_ANGLES;
-  const provider = idea?.provider ?? 'built-in';
-  const format = idea?.format ?? '';
+  const provider = 'gemini';
   const versions = idea?.versions ?? [];
   const update = changes => dispatch({ type: 'update-repurpose-idea', id: ideaId, ...changes });
   const patch = changes => update({ patch: changes });
@@ -182,70 +177,73 @@ function RepurposeScreen() {
   };
   const toggleAngle = angle => {
     if (angles.includes(angle)) patch({ angles: angles.filter(value => value !== angle) });
-    else if (angles.length < 3) patch({ angles: [...angles, angle] });
+    else patch({ angles: [...angles, angle] });
   };
-  const run = async (label, task) => {
-    if (operation.current) return;
-    operation.current = true;
-    setBusy(label); setError(''); setNotice('');
-    try { await task(); }
-    catch (err) { setError(err.message || 'Could not complete that request. Try again.'); }
-    finally { operation.current = false; setBusy(''); }
+  const [target,setTarget]=React.useState('');
+  const [focusId,setFocusId]=React.useState('');
+  React.useEffect(()=>{
+    if(focusId)document.getElementById('version-'+focusId)?.scrollIntoView({block:'start'});
+  },[focusId]);
+  const run = async (key,label,task) => {
+    if(operation.current)return;
+    operation.current=true;
+    setTarget(key); setBusy(label); setError(''); setNotice(''); setCopyFallback('');
+    try {await task();}
+    catch(err){setError(err?.message||'Could not finish. Please try again.');}
+    finally{operation.current=false;setBusy('');}
   };
-  const makeFormat = async (version, choice) => {
-    const output = await generateRepurposeFormat({ version, format: choice, brand: state.brand, vocab: state.vocab, provider });
-    update({ versionId: version.id, output });
-  };
-  const generate = () => run('Writing angles…', async () => {
-    const generated = await generateRepurposeAngles({ source, angles, brand: state.brand, vocab: state.vocab, provider });
-    update({ versions: generated });
-    const warnings = [];
-    if (generated.length !== angles.length) warnings.push('Some angles were missing. You can generate them again.');
-    if (format) {
-      setBusy('Making ' + REPURPOSE_FORMATS[format].label.toLowerCase() + ' versions…');
-      const results = await Promise.allSettled(generated.map(version => makeFormat(version, format)));
-      if (results.some(result => result.status === 'rejected')) warnings.push('Some posts could not be generated. Their angles are saved so you can try each format again.');
-    }
-    setNotice(generated.length + (generated.length === 1 ? ' angle added to My Content.' : ' angles added to My Content.'));
-    setError(warnings.join(' '));
+  const generate=(key='',previous=null)=>run(key,'Writing…',async()=>{
+    const selected=previous?[previous.angle]:angles;
+    const results=await rewriteRepurposePosts({source:previous?.source||source,angles:selected,brand:state.brand,vocab:state.vocab,provider});
+    update({versions:results});
+    setTarget('');
+    if(results.length<selected.length)setNotice('Missing tones: '+selected.filter(a=>!results.some(v=>v.angle===a)).map(a=>REPURPOSE_ANGLES[a].label).join(', ')+'. Try those again.');
+    else setFocusId(results[results.length-1].id);
   });
-  const copy = async text => {
-    if (!text.trim()) return;
-    if (await copyText(text)) {
-      setCopyFallback(''); setNotice('Copied.');
-    } else {
-      setNotice(''); setCopyFallback(text);
-    }
-  };
-  const openEditor = (version, output) => run('Opening editor…', async () => {
-    const existing = state.projects.find(project => project.id === output.projectId);
-    if (existing) {
+  const design=(key,version,output,kind,text,saved)=>run(key,saved?'Opening…':'Creating '+kind+'…',async()=>{
+    if(saved){
       rememberCanvasReturn();
-      dispatch({ type: 'open-project', id: existing.id });
-      return;
+      dispatch({type:'open-project',id:saved.id});return;
     }
-    const draft = contentDraftNew(output.text);
-    draft.name = version.hook.trim().slice(0, 90) || repurposeIdeaTitle(source);
-    draft.settings = { ...draft.settings, autoClosing: false, split: 'paragraphs' };
-    draft.slides = prepareContentSlides(output.text, draft.settings);
+    let words=text.trim();
+    if(kind==='post'){
+      // Keep the complete rewrite as the caption and use its opening line as artwork.
+      const opening=words.replace(/^#+\s*/, '').match(/^[^\n]*?[.!?](?=\s|$)|^[^\n]+/)?.[0]||words;
+      words=opening.length<=110?opening:opening.slice(0,107).replace(/\s+\S*$/,'')+'…';
+    }
+    if(kind==='carousel'&&output?.format!=='carousel'){
+      const generated=await generateRepurposeFormat({version:{...version,source:words,hook:words.split('\n')[0],outline:'Structure this finished post into slides. Keep the wording and tone.'},format:'carousel',brand:state.brand,vocab:state.vocab,provider});
+      words=generated.text;
+    }
+    const draft=contentDraftNew(words);
+    draft.name=repurposeIdeaTitle(text);
+    draft.caption=output?.format==='carousel'?'':text;
+    draft.settings={...draft.settings,format:kind,autoClosing:false,split:'paragraphs'};
+    draft.slides=prepareContentSlides(words,draft.settings);
+    if(kind==='carousel'&&draft.slides.length<2)throw new Error('Could not separate the slides. Please try again.');
     await loadCarouselFonts(state.brand);
-    const project = { ...contentProjectFromDraft(draft, state.brand), repurposeIdeaId: ideaId };
-    update({ versionId: version.id, outputId: output.id, outputPatch: { projectId: project.id } });
+    const project={...contentProjectFromDraft(draft,state.brand),repurposeIdeaId:ideaId};
+    const link=kind==='carousel'?{projectId:project.id}:{postId:project.id};
+    if(output)update({versionId:version.id,outputId:output.id,outputPatch:link});
+    else update({versionId:version.id,output:{id:uid(),format:'caption',text,...link}});
     rememberCanvasReturn();
-    dispatch({ type: 'create-project', project });
+    dispatch({type:'create-project',project});
   });
-
+  const feedback=key=>target===key&&<>
+    {(busy||notice)&&<div role="status">{busy||notice}</div>}
+    {error&&<p role="alert">{error}</p>}
+    {copyFallback&&<label>Copy this text<textarea readOnly ref={copyField} value={copyFallback}/></label>}
+  </>;
   React.useEffect(()=>{
     if(!seed.versionId)return;
     const box=document.getElementById('version-'+seed.versionId);
-    if(box){box.open=true;box.scrollIntoView({block:'start'});}
+    if(box){box.scrollIntoView({block:'start'});}
   },[seed.versionId]);
   if (mode === 'formats') return <PlatformRepurposeScreen seedInput={platformSeed?.input} seedPlatforms={platformSeed?.platforms} onExploreAngles={() => setMode('angles')} onBack={back} backLabel={backLabel}
     onOpenCanvas={() => rememberCanvasReturn('formats')}/>;
 
-  const versionGroups = Object.keys(REPURPOSE_ANGLES).map(angle => versions.filter(version => version.angle === angle));
-  const numberedVersions = versionGroups.flatMap(group =>
-    group.map((version, index) => ({ version, number: index + 1, newest: index === group.length - 1 })).reverse());
+  const cards=versions.flatMap(version=>(version.formats.length?[...version.formats].reverse():[null])
+    .map(output=>({version,output,key:output?.id||version.id})));
   return <div className="simple-shell rp-angle-shell">
     <SimpleStudioStyles/>
     <StudioSectionHeader title="Repurpose" icon="sparkles" onBack={back} disabled={!!busy}
@@ -254,50 +252,49 @@ function RepurposeScreen() {
     <StudioSourceTabs current="repurpose" disabled={!!busy}/>
     {pickingPost && <RepurposeLibraryPicker onClose={() => setPickingPost(false)} onPick={choosePost}/>}
     <main className="simple-content"><div className="simple-inner rp-angle-main">
-      <div className="rp-angle-actions">
-        <button type="button" className="simple-action simple-secondary" disabled={!!busy} onClick={goLibrary}>My Content</button>
-        <button type="button" className="simple-action simple-secondary" disabled={!!busy || (!source && !versions.length)} onClick={newIdea}>New idea</button>
-        <button type="button" className="simple-action simple-secondary" disabled={!!busy} onClick={() => {
-          setPlatformSeed({ input: source, platforms: seed.platforms }); setMode('formats');
-        }}>Choose platform formats</button>
-      </div>
-      <section className="rp-angle-settings" aria-label="Explore angles">
-        <button type="button" className="simple-action simple-secondary" disabled={!!busy} onClick={() => setPickingPost(true)}>Choose from Library</button>
-        <label>Your idea<textarea rows={4} value={source} disabled={!!busy} onChange={event => patch({ source: event.target.value })}/></label>
-        <fieldset disabled={!!busy}><legend>Angles · {angles.length} selected · up to 3 per round</legend><div className="rp-angle-actions">
-          {Object.entries(REPURPOSE_ANGLES).map(([key, option]) => <button type="button" key={key} className="simple-action simple-secondary"
-            aria-pressed={angles.includes(key)} disabled={!angles.includes(key) && angles.length >= 3} onClick={() => toggleAngle(key)}>{option.label}</button>)}
-        </div></fieldset>
-        <div className="rp-angle-settings-row">
-          <label>Format (optional)<select value={format} disabled={!!busy} onChange={event => patch({ format: event.target.value })}>
-            <option value="">Angles only</option>
-            {Object.entries(REPURPOSE_FORMATS).map(([key, option]) => <option value={key} key={key}>{option.label}</option>)}
-          </select></label>
-          <label>Writer<select value={provider} disabled={!!busy} onChange={event => patch({ provider: event.target.value })}>
-            <option value="built-in">Built-in</option><option value="gemini">Gemini</option>
-          </select></label>
-        </div>
-        <button type="button" className="simple-action" disabled={!!busy || !angles.length || !source.trim()} onClick={generate}>
-          {versions.length ? 'Generate more angles' : 'Generate angles'}
-        </button>
+      <style>{`
+        .rp-angle-main .rewrite-card{padding:12px;border-radius:16px;background:white;border:1px solid #efd8e7;min-width:0;display:grid;gap:8px;color:#53203e}
+        .rewrite-card header,.rewrite-card footer,.rewrite-tones{display:flex;gap:5px;align-items:center}
+        .rewrite-card header strong{flex:1;overflow-wrap:anywhere;font-size:14px}
+        .rewrite-card button{border:1px solid #ead1e2;border-radius:10px;min-height:38px;padding:5px 8px;background:white;color:#76265b;font-weight:600;font-size:13px}
+        .rewrite-card header button{min-width:36px;display:grid;place-items:center}
+        .rewrite-card footer button{flex:1;background:#fcf1f8}
+        .rewrite-card p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.5;margin:0;color:#372534}
+        .rewrite-tones{flex-wrap:wrap}
+        .rewrite-card button[aria-pressed=true],.rewrite-card button.rewrite-go{background:#77265c;color:white;border-color:#77265c}
+        .rewrite-card button:disabled{opacity:.5}
+        .rewrite-card [role=alert]{color:#92223a}
+        .rp-angle-main>div[id^=version-]{display:grid;gap:8px;min-width:0}
+      `}</style>
+      <section className="rewrite-card">
+        <header><strong>Your words</strong>
+          <button disabled={!!busy} onClick={()=>setPickingPost(true)}>From Library</button>
+          <button disabled={!!busy||(!source&&!versions.length)} onClick={newIdea}>New</button>
+        </header>
+        <textarea aria-label="Your words" rows={3} placeholder="Paste or type your text…" value={source} disabled={!!busy} onChange={e=>patch({source:e.target.value})}/>
+        <strong>Rewrite as</strong>
+        <div className="rewrite-tones">{Object.entries(REPURPOSE_ANGLES).map(([id,tone])=>
+          <button key={id} disabled={!!busy} aria-pressed={angles.includes(id)} onClick={()=>toggleAngle(id)}>{tone.label}</button>)}</div>
+        <button className="rewrite-go" disabled={!!busy||!angles.length||!source.trim()} onClick={()=>generate()}>Generate versions</button>
+        {feedback('')}
       </section>
-      <div role="status" aria-live="polite">{busy || notice}</div>
-      {error && <p role="alert">{error}</p>}
-      {copyFallback && <section className="simple-card">
-        <label>Copy this text<textarea readOnly value={copyFallback} ref={copyField} onFocus={event => event.currentTarget.select()}/></label>
-        <button type="button" className="simple-action simple-secondary" onClick={() => setCopyFallback('')}>Close copy text</button>
-      </section>}
-      {numberedVersions.map(({ version, number, newest }) => <RepurposeVersionCard key={version.id} version={version} number={number} newest={newest}
-        busy={!!busy} projects={state.projects} onCopy={copy}
-        onEdit={versionPatch => update({ versionId: version.id, versionPatch })}
-        onRegenerate={() => run('Writing a fresh angle…', async () => {
-          const generated = await generateRepurposeAngles({ source: version.source, angles: [version.angle], brand: state.brand, vocab: state.vocab, provider });
-          update({ versions: generated });
-          setNotice('New version added to My Content.');
-        })}
-        onEditOutput={(outputId, outputPatch) => update({ versionId: version.id, outputId, outputPatch })}
-        onMake={choice => run('Writing ' + REPURPOSE_FORMATS[choice].label.toLowerCase() + '…', () => makeFormat(version, choice))}
-        onOpenEditor={output => openEditor(version, output)}/>)}
+      {!!cards.length&&<strong>Rewritten versions · {cards.length}</strong>}
+      {[...versions].reverse().map(v=><div id={'version-'+v.id} key={v.id}>
+        {cards.filter(c=>c.version===v).map(({output,key})=><RewriteCard key={key} version={v} output={output}
+          projects={state.projects} busy={!!busy} feedback={feedback(key)}
+          edit={text=>{
+            if(output)update({versionId:v.id,outputId:output.id,outputPatch:{text},versionPatch:v.rewrite?{hook:text.slice(0,90)}:{}});
+            else update({versionId:v.id,versionPatch:{hook:text,outline:''}});
+          }}
+          copy={text=>run(key,'Copying…',async()=>{if(await copyText(text))setNotice('Copied.');else setCopyFallback(text);})}
+          regenerate={()=>generate(key,v)}
+          remove={()=>{
+            if(!confirm('Delete this version? Saved designs will stay in My Work.'))return;
+            if(v.formats.length>1)update({versionId:v.id,versionPatch:{formats:v.formats.filter(f=>f.id!==output.id)}});
+            else update({removeVersion:v.id});
+          }}
+          design={(kind,text,saved)=>design(key,v,output,kind,text,saved)}/>)}
+      </div>)}
     </div></main>
   </div>;
 }
