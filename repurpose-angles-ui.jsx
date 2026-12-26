@@ -137,7 +137,7 @@ function RepurposeScreen() {
   const idea = ideas.find(item => item.id === ideaId);
   const source = idea?.source ?? '';
   const angles = idea?.angles ?? REPURPOSE_DEFAULT_ANGLES;
-  const provider = idea?.provider ?? 'built-in';
+  const provider = 'gemini';
   const versions = idea?.versions ?? [];
   const update = changes => dispatch({ type: 'update-repurpose-idea', id: ideaId, ...changes });
   const patch = changes => update({ patch: changes });
