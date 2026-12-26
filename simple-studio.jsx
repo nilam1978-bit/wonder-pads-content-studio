@@ -74,14 +74,14 @@ function StudioQuickActions({title,favourite,onFavourite,checked,onCheck,checkLa
 }
 window.StudioQuickActions=StudioQuickActions;
 
-function DesignActions({p,dispatch,completed=false}){
+function DesignActions({p,dispatch,completed=false,gallery=false}){
   const change=patch=>dispatch({type:'update-project',id:p.id,patch});
   return <StudioQuickActions title={p.name} favourite={p.favourite} onFavourite={()=>change({favourite:!p.favourite})}
     checked={p.finished} checkLabel={p.finished?'Move back to in progress':'Mark completed'}
     onCheck={completed?null:()=>change({finished:!p.finished,finishedAt:p.finished?null:now()})}
     onDelete={()=>{if(confirm('Delete design “'+p.name+'” and its editable slides? Downloads will stay on your device.'))dispatch({type:'delete-project',id:p.id});}}>
-    <button type="button" className="quick-label" onClick={()=>dispatch({type:'duplicate-project',id:p.id})}>Duplicate</button>
-    <button type="button" className="quick-label" onClick={()=>dispatch(studioPreviewAction(p))}>Edit</button>
+    <button type="button" aria-label={gallery?'Duplicate '+p.name:undefined} className={gallery?undefined:'quick-label'} onClick={()=>dispatch({type:'duplicate-project',id:p.id})}>{gallery?<Icon name="duplicate" size={17}/>:'Duplicate'}</button>
+    <button type="button" aria-label={gallery?'Edit '+p.name:undefined} className={gallery?undefined:'quick-label'} onClick={()=>dispatch(studioPreviewAction(p))}>{gallery?<Icon name="edit" size={17}/>:'Edit'}</button>
     {completed&&<button type="button" className="quick-label" onClick={()=>{studioSession.setItem('wpr-back-repurpose','home');showRepurpose(dispatch,{input:canvasSlideText(p.canvases)||p.sourceText||p.name});}}>Repurpose</button>}
   </StudioQuickActions>;
 }
@@ -220,10 +220,12 @@ function SimpleStudioStyles() {
     .studio-quick button:not(.quick-label)+.quick-label{margin-left:auto}
     .studio-quick button.quick-label:last-child{background:#fcf0f8}
     .studio-quick button:disabled{opacity:.45}
-    .tile-wrap .studio-quick{margin-top:5px;justify-content:center;padding:3px}
-    .tile-wrap .studio-quick button.quick-label{margin:0;flex:1;padding:0 5px}
-    .tile-wrap{position:relative}.tile-menu-btn{position:absolute;top:8px;right:8px;width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.94);border:0;font-size:18px;line-height:1;color:#2a1f2a;box-shadow:0 2px 8px rgba(0,0,0,.14)}
-    .tile-menu{position:absolute;top:48px;right:8px;z-index:20;background:#fff;border:1px solid #ecd3e6;border-radius:14px;box-shadow:0 12px 30px rgba(80,30,70,.22);min-width:190px;padding:6px;display:grid}
+    .work-gallery .tile-wrap{position:relative;min-width:0}
+    .work-gallery .tile{display:block;width:100%}
+    .work-gallery .studio-quick{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;background:transparent;padding:0;margin:0}
+    .work-gallery .studio-quick button{width:100%;min-width:0;min-height:40px;padding:0}
+    .work-gallery .work-meta{display:block;background:none;border:0;color:#715569;width:100%;font-size:12px;line-height:1.25;padding:7px 0 2px;min-height:28px}
+    .work-gallery .tile-wrap .tile-menu{position:absolute;top:auto;bottom:68px;right:0;z-index:20;background:white;border:1px solid #ecd3e6;border-radius:14px;box-shadow:0 8px 24px #50204333;min-width:0;width:100%;padding:4px;box-sizing:border-box;display:grid}
     .tile-menu button{text-align:left;background:transparent;border:0;padding:11px 12px;border-radius:10px;font:inherit;font-size:14px;color:#2a1f2a}.tile-menu button:hover{background:#f7e1f0}.tile-menu .danger{color:#a02e63}
     .sc-shell{background:linear-gradient(180deg,#f1cfe9 0,#f8e4f2 240px,#fdf5fa 560px)!important}.sc-shell .sc-header{background:transparent!important;border-bottom:0!important}
     @media(max-width:640px){.simple-shell .simple-header{padding:14px 16px 2px}.simple-shell .simple-nav{padding:6px 12px 0}.simple-shell .simple-nav button{padding:6px 10px}.studio-hero h1{font-size:34px}.studio-banner{padding:16px}.studio-banner .deco{opacity:.5;right:6px}.tile-grid{grid-template-columns:repeat(2,1fr);gap:16px}}
@@ -235,7 +237,7 @@ function ProjectMenu({p,dispatch}) {
   const [on,setOn]=React.useState(false);
   React.useEffect(()=>{if(!on)return;const close=()=>setOn(false);const t=setTimeout(()=>document.addEventListener('click',close),0);return()=>{clearTimeout(t);document.removeEventListener('click',close);};},[on]);
   return <>
-    <button className="tile-menu-btn" aria-label={`Actions for ${p.name}`} aria-expanded={on} onClick={e=>{e.stopPropagation();setOn(v=>!v);}}>⋯</button>
+    <button className="work-meta" aria-label={`${p.name}, ${p.canvases.length===1?"1 page":p.canvases.length+" slides"}, ${timeAgo(p.updatedAt)}. Rename or archive`} aria-expanded={on} onClick={e=>{e.stopPropagation();setOn(v=>!v);}}>{p.canvases.length===1?'1 page':p.canvases.length+' slides'} · {timeAgo(p.updatedAt)}</button>
     {on&&<div className="tile-menu" role="menu">
       <button role="menuitem" onClick={()=>{const name=prompt('Rename design',p.name);if(name?.trim())dispatch({type:'rename-project',id:p.id,name:name.trim()});}}>Rename</button>
       <button role="menuitem" onClick={()=>dispatch({type:'update-project',id:p.id,patch:{archived:!p.archived}})}>{p.archived?'Return to My Work':'Move to archive'}</button>
@@ -276,13 +278,11 @@ function SimpleStudioHome() {
     studioSession.setItem('wpr-work-query',query);
   },[workTab,workFilter,query]);
   const projectCard=p=><div className="tile-wrap" key={p.id}>
-    <button className="tile" onClick={()=>open(p.id)}>
-      <div className="frame">{p.thumbnail?<img src={p.thumbnail} alt=""/>:<MiniPreview canvas={p.canvases[0]} maxW={190} maxH={238} fluid/>}<span className="studio-slide-badge">{p.canvases.length===1?'1 page':`${p.canvases.length} slides`}</span></div>
-      <h3>{p.name}</h3><small>{p.canvases.length===1?'Single post':`${p.canvases.length} slides`} · Edited {timeAgo(p.updatedAt)}</small>
+    <button className="tile" aria-label={'Open '+p.name} onClick={()=>open(p.id)}>
+      <div className="frame">{p.thumbnail?<img src={p.thumbnail} alt=""/>:<MiniPreview canvas={p.canvases[0]} maxW={190} maxH={238} fluid/>}</div>
     </button>
-    <span className="chip" style={{position:'absolute',left:8,top:8,background:'rgba(255,255,255,.92)',color:'#893773',borderRadius:999,fontSize:10,fontWeight:700,letterSpacing:'.06em',textTransform:'uppercase',padding:'4px 9px'}}>{p.finished?'Finished':'In progress'}</span>
-    <DesignActions p={p} dispatch={dispatch}/>
     <ProjectMenu p={p} dispatch={dispatch}/>
+    <DesignActions p={p} dispatch={dispatch} gallery/>
   </div>;
   return <div className="simple-shell"><SimpleStudioStyles/>
     {section==='home'?<header className="simple-header">
@@ -295,7 +295,7 @@ function SimpleStudioHome() {
     <main className="simple-content"><div className="simple-inner">
       {section==='home'&&<><StudioStart projects={projects} drafts={textDrafts} library={()=>go('ready-content')}/>
       {hasUnsavedDraft&&<button className="studio-strip" onClick={()=>openCarouselDraft(state,dispatch)}>Continue unfinished carousel ›</button>}</>}
-      {section==='work'&&<><div className="studio-hero"><div><span className="studio-eyebrow">My work</span><h1>Everything you've made.</h1><p>Tap a design to open it. Use the ⋯ on a design to rename or archive.</p></div><div className="hero-count"><b>{projects.length}</b>Designs</div></div><nav className="simple-nav" aria-label="My Work sections" style={{padding:'0 0 12px'}}>{[['designs','Designs'],['writing','Saved writing'],['backup','Backup & restore']].map(([id,label])=><button key={id} aria-current={workTab===id} onClick={()=>setWorkTab(id)}>{label}</button>)}</nav>
+      {section==='work'&&<><div className="studio-hero"><div><span className="studio-eyebrow">My work</span><h1>Everything you've made.</h1><p>Tap a design to open it. Tap the page count to rename or archive.</p></div><div className="hero-count"><b>{projects.length}</b>Designs</div></div><nav className="simple-nav" aria-label="My Work sections" style={{padding:'0 0 12px'}}>{[['designs','Designs'],['writing','Saved writing'],['backup','Backup & restore']].map(([id,label])=><button key={id} aria-current={workTab===id} onClick={()=>setWorkTab(id)}>{label}</button>)}</nav>
         {workTab==='designs'&&<><p className="simple-muted">{finishedList.length} finished · {inProgress.length} in progress. A design counts as finished once you download it. You can change that on any card.</p><nav className="simple-nav" aria-label="Filter designs" style={{padding:'0 0 12px'}}>{[['all','All'],['progress','In progress'],['finished','Finished'],['favourites','Favourites'],['archive','Archive']].map(([id,label])=><button key={id} aria-current={workFilter===id} onClick={()=>setWorkFilter(id)}>{label}</button>)}</nav><label className="simple-muted studio-work-search">Find a design <input aria-label="Find a design" value={query} onChange={e=>setQuery(e.target.value)}/></label>{['all','progress'].includes(workFilter)&&textDrafts.filter(d=>(String(d.name||'')+d.source).toLowerCase().includes(query.toLowerCase())).map(d=><button className="studio-draft-card" key={d.id} onClick={()=>dispatch({type:'resume-content-draft',id:d.id})}><strong>Continue with your words</strong><span>{d.name||d.source?.split('\n')[0]?.replace(/^#+\s*/,'')||'Untitled draft'}</span><span>{d.slides?.length?`${d.slides.length} slides · `:''}Edited {timeAgo(d.updatedAt)}</span></button>)}<div className="tile-grid work-gallery">{shownProjects.map(projectCard)}</div>{!shownProjects.length&&<p>{projects.length?'Nothing matches here. Try another filter.':'No designs yet. Start a post from Home.'}</p>}</>}
         {workTab==='backup'&&<BackupRestoreCard/>}
         {workTab==='writing'&&<SavedWritingGallery/>}</>}
