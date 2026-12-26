@@ -36,6 +36,7 @@ const ILLUSTRATION_TOPICS = [
   {id:'vignettes', label:'Vignettes', tags:'vignette border overlay'},
   {id:'washi-tapes', label:'Washi tapes', tags:'washi masking tape'},
   {id:'studio-scenes', label:'Studio scenes', tags:'studio scene'},
+  {id:'avatars', label:'Avatars', tags:'avatar avatars mascot character maker'},
 ];
 
 function normalizeIllustrationSearch(value) {
