@@ -682,6 +682,15 @@ function BrandKitModal({onClose}){
         .kit-visual .kit-line select,.kit-visual input[type=range]{flex:1;min-width:0;accent-color:#78265f}
         .kit-visual .kit-line input[type=number]{width:58px;text-align:center;font-size:16px;padding:3px}
         .kit-visual .kit-line label{flex:none}
+        .kit-visual .kit-placement .kit-line{margin:2px 0;gap:4px}
+        .kit-placement label{display:flex;align-items:center;gap:4px;min-height:34px}
+        .kit-edit .kit-placement input[type=checkbox]{width:18px;height:18px;min-height:0;margin:0;accent-color:#78265f}
+        .kit-placement .kit-align{display:flex;gap:3px;flex:1}
+        .kit-placement .kit-align button{flex:1;padding:2px;font-size:17px}
+        .kit-placement .kit-align button:nth-child(4){margin-left:5px}
+        .kit-placement .kit-ranges{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:0 10px}
+        .kit-placement .kit-ranges input{margin:0;width:0;height:30px}
+        .kit-placement .kit-ranges output{font-variant-numeric:tabular-nums}
         .kit-visual .kit-stage{position:relative;margin:6px auto 9px;background:#fff0f5;box-shadow:0 2px 10px #55204223;overflow:hidden;container-type:inline-size}
         .kit-visual .kit-stage button{position:absolute;min-height:0;min-width:0;padding:0;border:none;border-radius:0;background:none;white-space:pre-wrap;overflow-wrap:anywhere;user-select:none;-webkit-user-select:none}
         .kit-visual .kit-stage button[data-active=true]{outline:1.5px solid #9c256c;outline-offset:1px;z-index:3}
@@ -1077,19 +1086,23 @@ function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
     {!placement&&y>h&&<small role="status">Text extends past the sample. Reduce size or spacing.</small>}
     <div className="kit-line"><KitRow label={placement?'Brand element':'Text style'} names={placement?items:available.map(r=>[r,STUDIO_TEXT_ROLES[r]])} value={key} choose={placement?selectItem:setRole}/>
       <button aria-label="Toggle larger preview" onClick={()=>setZoom(!zoom)}>{zoom?'−':'+'}</button></div>
-    {placement?<><div className="kit-line"><label><input type="checkbox" checked={value.visible} onChange={e=>change({visible:e.target.checked})}/> Show on {kind.toLowerCase()}</label>{value.visible?'Drag to position':'Hidden · drag to show'}</div>
+    {placement?<div className="kit-placement">
+      <div className="kit-line">
+        <label><input type="checkbox" checked={value.visible} aria-label={'Show on '+kind} onChange={e=>change({visible:e.target.checked})}/> Show</label>
+        <div role="group" aria-label="Position on slide" className="kit-align">
+          {['←','↔︎','→','↑','↕︎','↓'].map((symbol,i)=><button key={i} aria-label={['Left','Centre horizontally','Right','Top','Centre vertically','Bottom'][i]} onClick={()=>change({[i<3?'x':'y']:(i%3)/2})}>{symbol}</button>)}
+        </div>
+      </div>
       {key!=='logo'&&<>
         <div className="kit-line"><select aria-label="Brand font" value={value.family||el.fontFamily} onChange={e=>{change({family:e.target.value});search('');}}>
           {faces.map(f=><option key={f.family} value={f.family}>{f.label}</option>)}</select></div>
         {fontControls}
-        <label className="kit-line">Letter spacing<input type="range" min="-3" max="12" step=".5" value={value.letterSpacing??0} onChange={e=>change({letterSpacing:+e.target.value})}/>{value.letterSpacing??0}</label>
       </>}
-      {slider('Size','size',key==='logo'?30:12,key==='logo'?420:104,1)}
-      <div className="kit-line" style={{flexWrap:"wrap"}}>{['x','y'].map(axis=>{
-        const limit=Math.max(0,Math.round(axis==='x'?w-el.w:h-el.h));
-        return <label key={axis}>{axis.toUpperCase()} <input type="number" min={0} max={limit} value={Math.round(el[axis])} onChange={e=>change({[axis]:clamp(+e.target.value/(limit||1),0,1)})}/></label>;
-      })}{['←','↔','→','↑','↕','↓'].map((symbol,i)=><button key={i} aria-label={['Left','Centre horizontally','Right','Top','Centre vertically','Bottom'][i]} onClick={()=>change({[i<3?'x':'y']:(i%3)/2})}>{symbol}</button>)}</div>
-    </>:<>
+      <div className="kit-ranges">
+        {slider('Size','size',key==='logo'?30:12,key==='logo'?420:104,1)}
+        {key!=='logo'&&<label className="kit-line">Spacing<input aria-label="Letter spacing" type="range" min="-3" max="12" step=".5" value={value.letterSpacing??0} onChange={e=>change({letterSpacing:+e.target.value})}/><output>{value.letterSpacing??0}</output></label>}
+      </div>
+    </div>:<>
       <div className="kit-line"><select aria-label="Font" value={value.family} onChange={e=>{change({family:e.target.value});search('');}}>{faces.map(f=><option key={f.family} value={f.family}>{f.label}</option>)}</select>
       <button aria-label="Smaller" onClick={()=>change({size:Math.max(8,value.size-1)})}>−</button>
       <input type="number" aria-label="Font size" min={8} max={300} value={value.size} onChange={e=>change({size:clamp(+e.target.value,1,300)})}/>
@@ -1105,6 +1118,6 @@ function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
     </>}
     <div className="kit-line"><button className="kit-plain" onClick={()=>put(null)}>Reset item</button>
       {(placement||key!=='cta')&&<button onClick={()=>{if(confirm('Copy this item to the other slide types at this ratio?'))put(value,KIT_KINDS);}}>Copy to other slides</button>}</div>
-    <small>New posts · {w} × {h} · Sample wording only</small>
+    <small>{placement?(value.visible?'Drag to position':'Drag to show'):'New posts'} · {w} × {h}{!placement&&' · Sample wording only'}</small>
   </>;
 }
