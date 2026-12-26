@@ -175,11 +175,11 @@ const coverLogoSizeOn = (canvas, brand) => coverLogoPixels(brand) * Math.min(can
 function brandBackgroundElements(kind, canvas, brand = defaultBrand()) {
   const W=canvas.w,H=canvas.h,s=Math.min(W,H)/1080,m=64*s,logo=80*s,band=140*s;
   const ink='#2A1F2A',cream='#FDFBFC',dark=kind==='footer'||kind==='frame',color=dark?cream:ink;
-  const website=brand.handles?.find(h=>h.platform==='website')?.value||'wonder-pads.com';
-  const social=brand.handles?.find(h=>h.platform==='instagram')?.value||'@ecoclothpad';
+  const website=brand.handles?.find(h=>h.platform==='website')?.value||'';
+  const social=brand.handles?.find(h=>h.platform==='instagram')?.value||'';
   const els=[];
   const add=(slot,type,patch)=>els.push(newElement(type,{...patch,fromBrand:true,role:slot,brandLayout:kind,brandSlot:slot}));
-  const text=(slot,value,x,y,w,align='left',tone=color)=>add(slot,'text',{text:value,x,y,w,h:44*s,fontSize:32*s,fontFamily:brand.fontBody||'Montserrat',fontWeight:500,lineHeight:1.3,align,color:tone});
+  const text=(slot,value,x,y,w,align='left',tone=color)=>value&&add(slot,'text',{text:value,x,y,w,h:44*s,fontSize:32*s,fontFamily:brand.fontBody||'Montserrat',fontWeight:500,lineHeight:1.3,align,color:tone});
   const image=(x,y,size=logo)=>{if(brand.logo)add('logo','image',{src:brand.logo,x,y,w:size,h:size,radius:9999});};
   const rect=(slot,x,y,w,h,fill)=>add(slot,'rect',{x,y,w,h,fill,radius:0});
   const compact=(y,tone=color)=>{
@@ -462,7 +462,10 @@ function kitProfile(c,brand){
   // Keep old saved values intact, but ignore stray CTA overrides on non-closing slides.
   if(id.endsWith('-Cover')&&c.mobileLayoutId){
     const custom=brand?.slideProfiles?.[id+'@'+c.mobileLayoutId]?.type;
-    if(custom)return {...profile,type:{...profile.type,...custom}};
+    if(custom){
+      const {cta,...type}={...profile.type,...custom};
+      return {...profile,type};
+    }
   }
   if(!id.endsWith('-Closing')&&profile.type?.cta){
     const {cta,...type}=profile.type;

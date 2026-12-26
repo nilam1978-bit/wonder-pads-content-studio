@@ -3,7 +3,7 @@ function repurposeIdeaTitle(source) {
 }
 
 function showRepurpose(dispatch, seed) {
-  sessionStorage.setItem(REPURPOSE_SEED_KEY, JSON.stringify(seed));
+  studioSession.setItem(REPURPOSE_SEED_KEY, JSON.stringify(seed));
   studioShow(dispatch, 'repurpose');
 }
 
@@ -12,15 +12,15 @@ function openRepurposeIdea(dispatch, ideaId) {
 }
 
 function showLibraryPost(dispatch, postId) {
-  if (postId) sessionStorage.setItem('wpr-ready-selected', postId);
-  sessionStorage.removeItem('wpr-library-my-ideas');
+  if (postId) studioSession.setItem('wpr-ready-selected', postId);
+  studioSession.removeItem('wpr-library-my-ideas');
   studioShow(dispatch, 'ready-content');
 }
 
 function returnToRepurposeFromCanvas(dispatch, project) {
   let seed;
-  try { seed = JSON.parse(sessionStorage.getItem(REPURPOSE_CANVAS_RETURN_KEY) || 'null'); } catch {}
-  sessionStorage.removeItem(REPURPOSE_CANVAS_RETURN_KEY);
+  try { seed = JSON.parse(studioSession.getItem(REPURPOSE_CANVAS_RETURN_KEY) || 'null'); } catch {}
+  studioSession.removeItem(REPURPOSE_CANVAS_RETURN_KEY);
   if (seed?.mode === 'formats' && !project.repurposeIdeaId) showRepurpose(dispatch, seed);
   else if (seed?.ideaId && seed.ideaId === project.repurposeIdeaId) showRepurpose(dispatch, seed);
   else if (project.repurposeIdeaId) openRepurposeIdea(dispatch, project.repurposeIdeaId);
@@ -28,9 +28,9 @@ function returnToRepurposeFromCanvas(dispatch, project) {
 }
 
 function openRepurposeIdeasLibrary(dispatch) {
-  sessionStorage.removeItem('wpr-ready-selected');
-  sessionStorage.removeItem('wpr-library-browse');
-  sessionStorage.setItem('wpr-library-my-ideas', 'yes');
+  studioSession.removeItem('wpr-ready-selected');
+  studioSession.removeItem('wpr-library-browse');
+  studioSession.setItem('wpr-library-my-ideas', 'yes');
   studioShow(dispatch, 'ready-content');
 }
 
@@ -121,7 +121,7 @@ function RepurposeVersionCard({ version, number, newest, busy, onEdit, onCopy, o
 function RepurposeScreen() {
   const { state, dispatch } = useStore();
   const [seed] = React.useState(() => {
-    try { return JSON.parse(sessionStorage.getItem(REPURPOSE_SEED_KEY) || '{}') || {}; }
+    try { return JSON.parse(studioSession.getItem(REPURPOSE_SEED_KEY) || '{}') || {}; }
     catch { return {}; }
   });
   const ideas = state.repurposeIdeas || [];
@@ -148,7 +148,7 @@ function RepurposeScreen() {
   const patch = changes => update({ patch: changes });
 
   React.useEffect(() => {
-    try { sessionStorage.removeItem(REPURPOSE_SEED_KEY); } catch {}
+    try { studioSession.removeItem(REPURPOSE_SEED_KEY); } catch {}
     if (!idea && typeof seed.input === 'string' && seed.input.trim()) {
       patch({ source: seed.input, ...(seed.postId ? { libraryPostId: seed.postId } : {}) });
     }
@@ -175,7 +175,7 @@ function RepurposeScreen() {
     setIdeaId(id); setPickingPost(false); setError(''); setCopyFallback(''); setNotice('');
   };
   const rememberCanvasReturn = (nextMode = 'angles') => {
-    sessionStorage.setItem(REPURPOSE_CANVAS_RETURN_KEY, JSON.stringify({ ideaId, returnTo: seed.returnTo, mode: nextMode }));
+    studioSession.setItem(REPURPOSE_CANVAS_RETURN_KEY, JSON.stringify({ ideaId, returnTo: seed.returnTo, mode: nextMode }));
   };
   const newIdea = () => {
     setIdeaId(uid()); setNotice(''); setError(''); setCopyFallback('');

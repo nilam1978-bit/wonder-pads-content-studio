@@ -1164,7 +1164,7 @@ const MOBILE_EVERYDAY_LAYOUTS=KIT_COVERS;
 
 function isMobileClosingSlide(canvas,project){
   return !!canvas&&(canvas.slideKind==='cta'||canvas.standardCta||
-    (project?.canvases.length>1&&project.canvases.at(-1)?.id===canvas.id));
+    (!canvas.slideKind&&project?.canvases.length>1&&project.canvases.at(-1)?.id===canvas.id));
 }
 
 function mobileLayoutChoices(tab,closing){
@@ -1188,7 +1188,7 @@ function MobileSlideLayout({canvas,project,onClose}){
   const [tab,setTab]=meS('everyday');
   const [error,setError]=meS(false);
   const closing=isMobileClosingSlide(canvas,project);
-  const cover=!closing&&canvas.id===project.canvases[0].id;
+  const cover=!closing&&canvas.slideKind!=='content'&&canvas.id===project.canvases[0].id;
   const kind=closing?'cta':cover?'hook':'content';
   const choices=mobileLayoutChoices(cover?tab:'everyday',closing);
   const colours=CONTENT_LOOKS.filter(look=>look.id!=='blank');

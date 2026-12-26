@@ -691,9 +691,9 @@ function BrandKitModal({onClose}){
         .kit-visual .kit-line label{flex:none}
         .kit-visual .kit-placement .kit-line{margin:2px 0;gap:4px}
         .kit-placement label{display:flex;align-items:center;gap:4px;min-height:34px}
-        @media(max-width:365px){.kit-placement>.kit-line:first-child{flex-wrap:wrap}.kit-placement .kit-align{min-width:200px}}
+        .kit-placement>.kit-line:first-child{flex-wrap:wrap}.kit-placement .kit-align{min-width:204px}
         .kit-placement .kit-align{display:flex;gap:3px;flex:1}
-        .kit-placement .kit-align button{flex:1;padding:2px;font-size:17px}
+        .kit-placement .kit-align button{flex:1;min-width:30px;padding:2px;font-size:17px}
         .kit-placement .kit-align button:nth-child(4){margin-left:5px}
         .kit-placement .kit-ranges{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:0 10px}
         .kit-placement .kit-ranges input{margin:0;width:0;height:30px}
@@ -1140,7 +1140,7 @@ function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
   const id=kitProfileKey(canvas),profiles=brand.slideProfiles||{},profile=kitProfile(canvas,brand);
   const items=kitItems(brand),active=items.find(i=>i[0]===item)||items[0];
   const role=selectedRole==='cta'&&kind!=='Closing'?'body':selectedRole;
-  const key=placement?active[0]:role,group=placement?'place':'type';
+  const key=placement?active?.[0]:role,group=placement?'place':'type';
   const defaults={
     eyebrow:['CLOTH PAD GUIDE',30],
     heading:[kind==='Closing'?'Ready to try cloth?':kind==='Content'?'Your washing routine':'How many cloth pads do I need?',kind==='Cover'?90:72],
@@ -1151,7 +1151,7 @@ function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
   const available=Object.keys(defaults).filter(r=>r!=='cta'||kind==='Closing');
   const typeFor=r=>({family:r==='heading'?'DM Serif Display':'Montserrat',size:defaults[r][1],align:'left',lineHeight:r==='body'?1.4:1.15,letterSpacing:r==='eyebrow'?4:0,fontWeight:['subheading','eyebrow'].includes(r)?700:400,...Object.fromEntries(Object.entries(brand.newTextDefaults?.[r]||{}).filter(([,v])=>v)),...(layout&&r==='heading'?{size:Math.round(124*(layout.headingScale||1)),family:layout.id==='statement'?'Montserrat':'DM Serif Display',fontWeight:layout.id==='statement'?800:400,align:layout.id==='large-text'?'center':'left'}:{}),...profile.type?.[r]});
   const visibleByDefault=k=>{
-    const platform=brand.handles.find(h=>h.id===k)?.platform;
+    const platform=brand.handles?.find(h=>h.id===k)?.platform;
     return k==='logo'?kind!=='Content':platform==='instagram'?kind!=='Cover':platform==='website'&&kind==='Closing';
   };
   const placeFor=k=>profile.place?.[k]||{...kitItemDefault(k,brand),visible:visibleByDefault(k)};
@@ -1176,7 +1176,7 @@ function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
   const scaled=w/1080;
   const sampleBrand={...brand,slideProfiles:{[id]:{place:Object.fromEntries(items.map(([k])=>[k,placeFor(k)]))}}};
   const placed=items.map(([k,label,v])=>[k,label,kitElement(k,v,canvas,sampleBrand)]);
-  const el=placed.find(([k])=>k===active[0])[2];
+  const el=placed.find(([k])=>k===active?.[0])?.[2];
   const wide=w>h, left=w*.07,width=w*.86;
   let y=h*.09;
   const roles=available.filter(r=>r===role||profile.type?.[r]?.position||(kind==='Closing'?['heading','cta','body']:kind==='Cover'?['heading','subheading','eyebrow']:['eyebrow','heading','subheading','body']).includes(r));
@@ -1191,6 +1191,7 @@ function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
     fontFamily:e.fontFamily,fontSize:(e.fontSize||28)*100/w+'cqw',fontWeight:e.fontWeight,fontStyle:e.italic?'italic':'normal',textDecoration:e.underline?'underline':'none',
     textAlign:e.align,lineHeight:e.lineHeight,letterSpacing:(e.letterSpacing||0)*100/w+'cqw',color:'#372431'});
   const slider=(label,field,min,max,step)=><label className="kit-line">{label}<input type="range" {...{min,max,step}} value={value[field]} onChange={e=>change({[field]:Number(e.target.value)})}/><output>{value[field]}</output></label>;
+  if(placement&&!active)return <p role="status">Add a logo, name or tagline in Brand identity, or a link in Handles, to place it here.</p>;
   const picker=<KitFontPicker key={[id,cover,group,key].join(':')} brand={brand} update={update}
     family={placement?value.family||el.fontFamily:value.family} select={family=>change({family})}
     label={placement?'Brand font':'Font'}/>;

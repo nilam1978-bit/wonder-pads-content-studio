@@ -89,17 +89,17 @@ function LibraryCarouselWords({ post, onChange, headingRef, onDone }) {
 // Browse words first, then choose a design in the shared workspace.
 function ContentLibrary() {
   const {state,dispatch}=useStore();
-  const [browse]=React.useState(()=>{try{return JSON.parse(sessionStorage.getItem('wpr-library-browse')||'{}')||{};}catch{return {};}});
-  const main=React.useRef(null);
+  const [browse]=React.useState(()=>{try{return JSON.parse(studioSession.getItem('wpr-library-browse')||'{}')||{};}catch{return {};}});
+  const main=React.useRef(null),launch=React.useRef(null);
   const editHeading=React.useRef(null);
-  const [tab,setTab]=React.useState(()=>sessionStorage.getItem('wpr-library-my-ideas')==='yes'?'My Content':browse.tab||'All');
+  const [tab,setTab]=React.useState(()=>studioSession.getItem('wpr-library-my-ideas')==='yes'?'My Content':browse.tab||'All');
   const [progress,setProgress]=React.useState(browse.progress||'');
   const [another,setAnother]=React.useState(false);
   const [review,setReview]=React.useState(false);
-  React.useEffect(()=>{sessionStorage.removeItem('wpr-library-my-ideas');},[]);
+  React.useEffect(()=>{studioSession.removeItem('wpr-library-my-ideas');},[]);
   const [receipt,setReceipt]=React.useState(null),[addedOnly,setAddedOnly]=React.useState(false);
   const [section,setSection]=React.useState(()=>READY_CONTENT_SECTIONS.some(s=>s.id===browse.section)?browse.section:'all'),[format,setFormat]=React.useState(browse.format||''),[search,setSearch]=React.useState(browse.search||'');
-  const [selected,setSelected]=React.useState(()=>sessionStorage.getItem('wpr-ready-selected')||''),[edit,setEdit]=React.useState(null),[upload,setUpload]=React.useState(false),[batch,setBatch]=React.useState(browse.batch||''),[notice,setNotice]=React.useState(''),[opening,setOpening]=React.useState(false);
+  const [selected,setSelected]=React.useState(()=>studioSession.getItem('wpr-ready-selected')||''),[edit,setEdit]=React.useState(null),[upload,setUpload]=React.useState(false),[batch,setBatch]=React.useState(browse.batch||''),[notice,setNotice]=React.useState(''),[opening,setOpening]=React.useState(false);
   React.useEffect(()=>{dispatch({type:'import-ready-posts',posts:window.WONDER_READY_POSTS||[]});},[]);
   React.useEffect(()=>{if(edit)editHeading.current?.focus();},[edit]);
   const posts=(state.calendar||[]).filter(p=>p.packId==='wp-weeks-1-8'||p.packId==='user-uploads').slice().sort(compareReadyLibraryPosts);
@@ -136,28 +136,39 @@ function ContentLibrary() {
   }),post=posts.find(p=>p.id===selected),isDraft=post?.layout==='source-draft';
   const clearFilters=()=>{setTab("All");setProgress("");setSearch('');setSection('all');setFormat('');setAddedOnly(false);};
   const scrollKey='wpr-library-scroll-'+(post?post.id:'list');
-  React.useEffect(()=>{sessionStorage.setItem('wpr-library-browse',JSON.stringify({section,format,search,batch,tab,progress}));},[section,format,search,batch,tab,progress]);
-  React.useLayoutEffect(()=>{if(main.current)main.current.scrollTop=Number(sessionStorage.getItem(scrollKey))||0;},[tab,scrollKey,visible.length]);
-  React.useEffect(()=>{if(upload){sessionStorage.setItem('wpr-library-scroll-list','0');main.current?.scrollTo(0,0);}},[upload]);
+  React.useEffect(()=>{studioSession.setItem('wpr-library-browse',JSON.stringify({section,format,search,batch,tab,progress}));},[section,format,search,batch,tab,progress]);
+  React.useLayoutEffect(()=>{if(main.current)main.current.scrollTop=Number(studioSession.getItem(scrollKey))||0;},[tab,scrollKey,visible.length]);
+  React.useEffect(()=>{if(upload){studioSession.setItem('wpr-library-scroll-list','0');main.current?.scrollTo(0,0);}},[upload]);
   const patch=changes=>dispatch({type:'update-content-entry',id:post.id,patch:changes});
-  const select=id=>{setAnother(false);setReview(false);setSelected(id);sessionStorage.setItem('wpr-ready-selected',id);setEdit(null);setNotice('');};
+  const select=id=>{launch.current=null;setOpening(false);setAnother(false);setReview(false);setSelected(id);studioSession.setItem('wpr-ready-selected',id);setEdit(null);setNotice('');};
   const back=()=>upload?setUpload(false):post?select(''):studioShow(dispatch,'home');
-  const viewAdded=()=>{setSelected('');sessionStorage.removeItem('wpr-ready-selected');setAddedOnly(true);setSection('uploads');setSearch('');setFormat('');sessionStorage.setItem('wpr-library-scroll-list','0');main.current?.scrollTo(0,0);};
+  const viewAdded=()=>{setSelected('');studioSession.removeItem('wpr-ready-selected');setAddedOnly(true);setSection('uploads');setSearch('');setFormat('');studioSession.setItem('wpr-library-scroll-list','0');main.current?.scrollTo(0,0);};
   const undoImport=()=>{dispatch({type:'undo-content-batch',batchId:batch});setBatch('');setReceipt(null);setAddedOnly(false);setNotice('Removed the last addition from your library.');};
-  const importBatch=items=>{const keys=new Set(posts.map(p=>p.uploadKey).filter(Boolean)),unique=items.filter(p=>{const key=p.uploadKey||contentUploadKey(p);if(keys.has(key))return false;keys.add(key);return true;});if(!unique.length){setNotice('These items are already in your library.');return;}const id=uid(),entries=contentLibraryEntries(unique,id);dispatch({type:'add-content-batch',entries});setTab("All");setProgress("");setReceipt({ids:entries.map(p=>p.id),drafts:entries.filter(p=>p.layout==='source-draft').length});setBatch(id);setUpload(false);setSection(entries.every(isWebsiteQaUpload)?WEBSITE_QA_SECTION:'uploads');setSearch('');setFormat('');setAddedOnly(false);setNotice('');sessionStorage.setItem('wpr-library-scroll-list','0');main.current?.scrollTo(0,0);};
+  const importBatch=items=>{const keys=new Set(posts.map(p=>p.uploadKey).filter(Boolean)),unique=items.filter(p=>{const key=p.uploadKey||contentUploadKey(p);if(keys.has(key))return false;keys.add(key);return true;});if(!unique.length){setNotice('These items are already in your library.');return;}const id=uid(),entries=contentLibraryEntries(unique,id);dispatch({type:'add-content-batch',entries});setTab("All");setProgress("");setReceipt({ids:entries.map(p=>p.id),drafts:entries.filter(p=>p.layout==='source-draft').length});setBatch(id);setUpload(false);setSection(entries.every(isWebsiteQaUpload)?WEBSITE_QA_SECTION:'uploads');setSearch('');setFormat('');setAddedOnly(false);setNotice('');studioSession.setItem('wpr-library-scroll-list','0');main.current?.scrollTo(0,0);};
   const startWriting=format=>{const draft=contentDraftNew(post.sourceText);dispatch({type:'start-content-draft',draft:{...draft,librarySnapshot:libraryRepurposeSource(post),name:post.title,contentEntryId:post.id,caption:post.caption||'',returnView:'ready-content',settings:{...draft.settings,format}}});};
   const reuseWriting=()=>showRepurpose(dispatch, {
     input:libraryRepurposeSource(post), postId:post.id, returnTo:{postId:post.id},
   });
   const start=async()=>{
-    if(opening)return;
+    if(opening||launch.current)return;
     if(readyPostHasPlaceholders(post)||/\[[^\]]+\]/.test(post.imageText||'')){setNotice('Replace the bracketed details in Edit words before opening the canvas.');setEdit('words');return;}
     if(post.confirmation&&!post.confirmed){setNotice('Check and confirm the product details below first.');return;}
     const draft=contentDraftFromPost(post);
     if(!draft.slides.some(slide=>!slide.standardCta&&slide.blocks.some(block=>block.text.trim()))){setNotice('Add some image text first.');setEdit('words');return;}
+    const token={};
+    launch.current=token;
     setOpening(true);setNotice('');
-    try{await loadCarouselFonts(state.brand);if(!main.current)return;const project=contentProjectFromDraft(draft,state.brand);project.librarySnapshot=libraryRepurposeSource(post);dispatch({type:'create-project',project});}
-    catch(e){setNotice(e.message||'Could not open the canvas. Please try again.');}finally{setOpening(false);}
+    try{
+      await loadCarouselFonts(state.brand);
+      if(!main.current||launch.current!==token)return;
+      const project=contentProjectFromDraft(draft,state.brand);
+      project.librarySnapshot=libraryRepurposeSource(post);
+      dispatch({type:'create-project',project});
+    }catch(e){
+      if(launch.current===token)setNotice(e.message||'Could not open the canvas. Please try again.');
+    }finally{
+      if(launch.current===token){launch.current=null;setOpening(false);}
+    }
   };
   const originals=post?state.projects.filter(p=>p.contentEntryId===post.id&&!p.repurposeIdeaId).sort((a,b)=>Number(!!a.finished)-Number(!!b.finished)||b.updatedAt-a.updatedAt):[];
   const saved=originals[0];
@@ -188,7 +199,7 @@ function ContentLibrary() {
   const slides=post&&!isDraft&&post.format!=='Reel'?contentDraftFromPost(post).slides:[];
   const featuredTopics=['all','questions',WEBSITE_QA_SECTION,'brand','start','fit','care','small'];
   const topicIds=[...featuredTopics,...READY_CONTENT_SECTIONS.map(s=>s.id).filter(id=>!featuredTopics.includes(id))];
-  return <div className="simple-shell ready-library-shell"><SimpleStudioStyles/><StudioSectionHeader title="Content library" icon="templates" onBack={back} backLabel={post?'Back to all posts':'Home'}/><main ref={main} className="simple-content" onScroll={e=>sessionStorage.setItem(scrollKey,String(e.currentTarget.scrollTop))}><div className="simple-inner">
+  return <div className="simple-shell ready-library-shell"><SimpleStudioStyles/><StudioSectionHeader title="Content library" icon="templates" onBack={back} backLabel={post?'Back to all posts':'Home'}/><main ref={main} className="simple-content" onScroll={e=>studioSession.setItem(scrollKey,String(e.currentTarget.scrollTop))}><div className="simple-inner">
     {!post?<>{!upload&&<>{receipt&&<LibraryImportNotice receipt={receipt} onOpen={()=>select(receipt.ids[0])} onView={viewAdded} onUndo={undoImport}/>}{addedOnly&&<div className="content-added-filter"><span>Showing your last addition</span><button className="simple-action simple-secondary" onClick={()=>setAddedOnly(false)}>Show all uploads</button></div>}<div className="ready-library-tools"><button className="simple-action simple-secondary" onClick={()=>setUpload(true)}>+ Add content</button>{batch&&!receipt&&<button className="simple-action simple-secondary" onClick={undoImport}>Undo last import</button>}</div>
       {!addedOnly&&<><nav aria-label="Library collections" style={{display:'flex',gap:6,overflowX:'auto',padding:'6px 0'}}>
       {['All','Ready-made','Website Q&A','My Content','Favourites'].map(label=><button type="button" key={label} aria-pressed={tab===label}
