@@ -610,6 +610,12 @@ function BrandKitSection({ onOpenEditor }) {
   );
 }
 
+// Match the five sage swatches in the editor's Plum, pink & sage palette.
+const KIT_SAGE=['#DDE5D5','#C4D1B7','#A8BA98','#839972','#60774F'];
+function withKitColours(current,shades){
+  const seen=new Set(current.map(c=>c.toUpperCase()));
+  return [...current,...shades.filter(c=>!seen.has(c))];
+}
 const KIT_SECTIONS=['Brand identity','Typography','Placement','Colours','Handles','Voice'];
 const KIT_KINDS=['Cover','Content','Closing'];
 function KitRow({names,value,choose,label}){
@@ -780,7 +786,7 @@ function BrandKitModal({onClose}){
         </ModalSection>
 </>}
 {section==='Colours'&&<>
-        <ModalSection label="Brand colors" action={
+        <ModalSection label="Brand colours" action={
           <button className="btn btn-ghost" style={{ fontSize: 12 }}
             onClick={() => dispatch({ type: 'add-brand-color', color: '#F1CFEA' })}>
             <Icon name="plus" size={12} /> Add
@@ -803,15 +809,28 @@ function BrandKitModal({onClose}){
                     background: 'white', boxShadow: 'var(--shadow-sm)',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                     color: 'var(--pink-600)', border: '1px solid var(--line)',
-                    opacity: 0, transition: 'opacity .1s',
+                    opacity: 1,
                   }}
-                  onMouseEnter={e => e.currentTarget.style.opacity = '1'}
+                  aria-label={'Remove '+c}
                   className="color-remove"
                 >
                   <Icon name="x" size={10} />
                 </button>
               </div>
             ))}
+          </div>
+        </ModalSection>
+        <ModalSection label="Sage green" action={
+          <button disabled={KIT_SAGE.every(c=>brand.colors.some(v=>v.toUpperCase()===c))}
+            onClick={()=>setBrand(b=>({...b,colors:withKitColours(b.colors,KIT_SAGE)}))}>Add all</button>
+        }>
+          <div style={{display:'flex',gap:8}}>
+            {KIT_SAGE.map(c=>{
+              const added=brand.colors.some(v=>v.toUpperCase()===c);
+              return <button key={c} title={c} aria-label={(added?'Already added ':'Add ')+c} disabled={added}
+                style={{background:c,width:44,height:44,borderRadius:12,opacity:1,color:c==='#60774F'?'white':'#26351e'}}
+                onClick={()=>setBrand(b=>({...b,colors:withKitColours(b.colors,[c])}))}>{added?'✓':''}</button>;
+            })}
           </div>
         </ModalSection>
 </>}
