@@ -1909,6 +1909,20 @@ Object.assign(window, {
 });
 
 
+function selectionActionTop(above,below,left,height,handles){
+  const min=26,max=Math.max(min,height-86);
+  const nearby=handles&&Math.abs(handles.left-left)<120;
+  const fits=y=>y>=min&&y<=max&&(!nearby||Math.abs(handles.top-y)>=51);
+  // Try both sides, then stack beyond the transform controls, away from the selection.
+  const positions=[above,below];
+  if(nearby)positions.push(handles.top-51,handles.top+51);
+  const clear=positions.find(y=>fits(y)&&(y<=above||y>=below));
+  if(clear!==undefined)return clear;
+  // Oversized selections can fill the stage. Keep actions reachable at the nearest edge.
+  const edges=min-above<=below-max?[min,max]:[max,min];
+  return edges.find(fits)??edges[0];
+}
+
 function SelectionBubble({canvas,pan,stage,handles}){
   const {state,dispatch}=useStore(),clipboard=React.useContext(CanvasPasteContext);
   const items=canvas.elements.filter(e=>state.selection.includes(e.id)&&!e.hidden);
@@ -1923,10 +1937,7 @@ function SelectionBubble({canvas,pan,stage,handles}){
   const edge=(key,fn)=>fn(...bounds.map(b=>b[key]));
   const left=clamp((edge('left',Math.min)+edge('right',Math.max))/2,69,Math.max(69,stage.width-69));
   const above=edge('top',Math.min)-42,below=edge('bottom',Math.max)+42;
-  const limit=Math.max(26,stage.height-76);
-  let top=clamp(above>=26?above:below,26,limit);
-  if(handles&&Math.abs(handles.top-top)<49&&Math.abs(handles.left-left)<120)
-    top=handles.top+51<=limit?handles.top+51:Math.max(26,handles.top-51);
+  const top=selectionActionTop(above,below,left,stage.height,handles);
   const stop=e=>e.stopPropagation();
   return <div role="group" aria-label="Selection actions" data-mobile-element-control={ids[0]}
     onPointerDown={stop} onTouchStart={stop} onTouchEnd={stop} onClick={stop}
