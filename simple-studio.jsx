@@ -1,20 +1,40 @@
+// Navigation hints are optional. Keep the current session usable when
+// Safari denies storage or a large repurposing draft exceeds its quota.
+const studioSession=(()=>{
+  const fallback=new Map();
+  return {
+    getItem(key){
+      if(fallback.has(key))return fallback.get(key);
+      try{return sessionStorage.getItem(key);}catch{return null;}
+    },
+    setItem(key,value){
+      try{sessionStorage.setItem(key,value);fallback.delete(key);}
+      catch{fallback.set(key,String(value));}
+    },
+    removeItem(key){
+      try{sessionStorage.removeItem(key);fallback.delete(key);}
+      catch{fallback.set(key,null);}
+    }
+  };
+})();
+window.studioSession=studioSession;
 // Wonder Pads studio navigation and shared section header.
 // Navigation remembers the entry screen; it never changes a content draft.
 function studioParent(view,fallback) {
   const defaults={words:'home','ready-content':'words',repurpose:'words',history:'home',launch:'home',work:'home',brand:'home'};
   const allowed=['home','words','ready-content','repurpose','history','launch','work','brand'];
-  let saved;try{saved=sessionStorage.getItem('wpr-back-'+view);}catch{}
+  let saved;try{saved=studioSession.getItem('wpr-back-'+view);}catch{}
   return allowed.includes(saved)&&saved!==view?saved:(fallback||defaults[view]||'home');
 }
 function studioShow(dispatch,view) {
   if(['home','work','brand'].includes(view)){
-    sessionStorage.setItem('wpr-simple-section',view);
+    studioSession.setItem('wpr-simple-section',view);
     dispatch({type:'set-view',view:'home'});
   }else dispatch({type:'set-view',view});
 }
 function studioOpen(dispatch,view,from='home') {
   // Revisiting the parent (e.g. History -> Repurposer) must not create a loop.
-  if(view!==from&&studioParent(from)!==view)sessionStorage.setItem('wpr-back-'+view,from);
+  if(view!==from&&studioParent(from)!==view)studioSession.setItem('wpr-back-'+view,from);
   studioShow(dispatch,view);
 }
 function studioBack(dispatch,view,fallback) {
@@ -32,7 +52,7 @@ function StudioDock({current,change}){
   function open(id){
     if(id===current)return;
     if(id==='ready-content'){
-      sessionStorage.removeItem('wpr-ready-selected');
+      studioSession.removeItem('wpr-ready-selected');
       studioOpen(dispatch,id,current);
     }else if(change)change(id);
     else studioShow(dispatch,id);
@@ -74,7 +94,7 @@ function StudioStart({projects,drafts,library}){
           {row.canvas?<MiniPreview canvas={row.canvas} maxW={48} maxH={56}/>:<Icon name={row.info.startsWith('Writing')?'edit':'sparkles'} size={22}/>}</span>
         <span style={{flex:1}}><strong>{row.title}</strong><small>{row.info}</small></span>›</button>)}</div></>}
     <h2>Create a post</h2>
-    <button className="simple-action" onClick={()=>{sessionStorage.setItem('wpr-back-words','home');dispatch({type:'start-content-draft',draft:freshWritingDraft()});}}><Icon name="edit" size={18}/>Write or paste</button>
+    <button className="simple-action" onClick={()=>{studioSession.setItem('wpr-back-words','home');dispatch({type:'start-content-draft',draft:freshWritingDraft()});}}><Icon name="edit" size={18}/>Write or paste</button>
     <button className="simple-action simple-secondary" onClick={library}><Icon name="templates" size={18}/>Choose from Library</button>
     {finished.length>0&&<><h2>Recently completed</h2><div style={{display:'flex',gap:10,overflowX:'auto'}}>{finished.map(p=>
       <button key={p.id} title={p.name} aria-label={p.name} onClick={()=>dispatch({type:'open-project',id:p.id})} style={{flexShrink:0,padding:0,border:0,borderRadius:12,overflow:'hidden'}}>
@@ -190,21 +210,21 @@ function ProjectMenu({p,dispatch}) {
 function SimpleStudioHome() {
   const {state,dispatch}=useStore();
   const [section,setSection]=React.useState(()=>{
-    const saved=sessionStorage.getItem('wpr-simple-section');
+    const saved=studioSession.getItem('wpr-simple-section');
     return ['home','work','brand'].includes(saved)?saved:'home';
   });
   const [workTab,setWorkTab]=React.useState(()=>{
-    const saved=sessionStorage.getItem('wpr-work-tab');
+    const saved=studioSession.getItem('wpr-work-tab');
     return ['designs','writing','backup'].includes(saved) ? saved : 'designs';
   });
   const [workFilter,setWorkFilter]=React.useState(()=>{
-    const saved=sessionStorage.getItem('wpr-work-filter');
+    const saved=studioSession.getItem('wpr-work-filter');
     return ['all','progress','finished','archive'].includes(saved) ? saved : 'all';
   });
-  const [query,setQuery]=React.useState(()=>sessionStorage.getItem('wpr-work-query') || '');
-  const go=view=>{const target=['carousel','words'].includes(view)?'ready-content':view;if(target==='ready-content')sessionStorage.removeItem('wpr-ready-selected');studioOpen(dispatch,target,section);};
+  const [query,setQuery]=React.useState(()=>studioSession.getItem('wpr-work-query') || '');
+  const go=view=>{const target=['carousel','words'].includes(view)?'ready-content':view;if(target==='ready-content')studioSession.removeItem('wpr-ready-selected');studioOpen(dispatch,target,section);};
   const open=id=>dispatch({type:'open-project',id});
-  const openBrand=()=>{sessionStorage.setItem('wpr-back-brand',section);setSection('brand');};
+  const openBrand=()=>{studioSession.setItem('wpr-back-brand',section);setSection('brand');};
   const brandBack=['home','work'].includes(studioParent('brand'))?studioParent('brand'):'home';
   const allProjects=[...state.projects].sort((a,b)=>b.updatedAt-a.updatedAt);
   const projects=allProjects.filter(p=>!p.archived);
@@ -213,11 +233,11 @@ function SimpleStudioHome() {
   const textDrafts=[state.contentDraft,...(state.contentDrafts||[])].filter(d=>d&&(d.source?.trim()||d.slides?.length));
   // A draft is only "unfinished" while it has slides and has not yet been saved as a design.
   const hasUnsavedDraft=(state.carousel.slides?.length>0)&&!state.projects.some(p=>p.id===state.carousel.simpleProjectId);
-  React.useEffect(()=>sessionStorage.setItem('wpr-simple-section',section),[section]);
+  React.useEffect(()=>studioSession.setItem('wpr-simple-section',section),[section]);
   React.useEffect(()=>{
-    sessionStorage.setItem('wpr-work-tab',workTab);
-    sessionStorage.setItem('wpr-work-filter',workFilter);
-    sessionStorage.setItem('wpr-work-query',query);
+    studioSession.setItem('wpr-work-tab',workTab);
+    studioSession.setItem('wpr-work-filter',workFilter);
+    studioSession.setItem('wpr-work-query',query);
   },[workTab,workFilter,query]);
   const projectCard=p=><div className="tile-wrap" key={p.id}>
     <button className="tile" onClick={()=>open(p.id)}>

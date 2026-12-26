@@ -81,11 +81,14 @@ function contentDraftFromPost(post) {
     source:slides.map(s=>'# '+s.title+'\n'+(s.body||'')).join('\n\n')};
   return {...prepared,appliedSource:prepared.source,slides:contentCarouselSlides(prepared.slides,prepared.settings)};
 }
-// Open prepared library content with its default layout, without an intermediate picker.
-function contentProjectFromDraft(draft,brand){
-  const pages=draft.slides.map((slide,i)=>renderContentSlide(slide,draft.settings,brand,{
+function renderDraftPages(draft,brand){
+  return draft.slides.map((slide,i)=>renderContentSlide(slide,draft.settings,brand,{
     slideNumber:i+1,totalSlides:draft.slides.length,qaCoverBadge:i===0&&draft.qaCoverBadge,
   }));
+}
+// Open prepared library content with its default layout, without an intermediate picker.
+function contentProjectFromDraft(draft,brand){
+  const pages=renderDraftPages(draft,brand);
   if(!pages.length)throw new Error('Add some image text first.');
   return {id:uid(),name:draft.name||'My design',createdAt:now(),updatedAt:now(),canvases:pages,activeCanvasId:pages[0].id,
     projectType:pages.length===1?'post':'carousel',caption:draft.caption,captionDetached:true,contentWorkspaceSettings:draft.settings,
@@ -96,9 +99,11 @@ function isContentText(e) {
 }
 function contentDraftFromProject(project) {
   const draft=contentDraftNew(project.sourceDraft??project.sourceText??'');
-  const result={...draft,projectId:project.id,name:project.name,caption:project.caption||'',returnView:'editor',
+  const result={...draft,qaCoverBadge:project.canvases[0]?.elements.some(el=>el.qaCoverBadge),projectId:project.id,name:project.name,caption:project.caption||'',returnView:'editor',
     index:Math.max(0,project.canvases.findIndex(c=>c.id===project.activeCanvasId)),
-    settings:{...draft.settings,size:project.canvases[0]?.h===1080?'post':'portrait',format:project.canvases.length===1?'post':'carousel',...(project.carouselSettings?{split:project.carouselSettings.count?'balanced':'markers',count:project.carouselSettings.count||4,cover:!!project.carouselSettings.cover,closing:!!project.carouselSettings.outro}:{}),...project.contentWorkspaceSettings},
+    settings:{...draft.settings,size:project.canvases[0]?.h===1080?'post':'portrait',format:project.canvases.length===1?'post':'carousel',...(project.carouselSettings?{split:project.carouselSettings.count?'balanced':'markers',count:project.carouselSettings.count||4,cover:!!project.carouselSettings.cover,closing:!!project.carouselSettings.outro}:{}),...project.contentWorkspaceSettings,
+      autoClosing:project.canvases.some(c=>c.standardCta),
+      coverStyle:project.canvases[0]?.mobileLayoutId??project.contentWorkspaceSettings?.coverStyle??''},
     slides:project.canvases.map((c,i)=>({id:c.id,kind:c.slideKind||'content',standardCta:!!c.standardCta,look:c.contentLook||'gentle',sourceIndex:i,contentTone:c.contentTone||0,originalCanvas:c,
       blocks:c.elements.filter(isContentText).slice().sort((a,b)=>a.y-b.y||a.x-b.x).map(e=>({id:e.contentBlockId||e.id,role:e.__role==='heading'?'heading':e.__role==='sub'?'sub':'body',text:e.text,hidden:!!e.hidden})),
       // Keep user-added photos, shapes and illustrations when restyling a saved canvas.
@@ -115,11 +120,11 @@ function contentDraftFromProject(project) {
 function renderContentSlide(slide,settings,brand,options={}) {
   const topic=settings.topicId&&kitTopics(brand).find(t=>t.id===settings.topicId);
   if(slide.originalCanvas&&!options.force){
-    const original=slide.keepTypography?slide.originalCanvas:applyBrandSlideFonts(slide.originalCanvas,brand);
+    const original=slide.originalCanvas;
     return topic&&topic.id!==original.topicId?topicSlide(original,topic,slide.kind):original;
   }
   const cover=slide.kind==='hook'||slide.kind==='post';
-  const layout=cover&&KIT_COVERS.find(t=>t.id===(options.layoutId??settings.coverStyle??brand.defaultCover));
+  const layout=cover&&(!settings.blank||options.layoutId||settings.coverStyle)&&KIT_COVERS.find(t=>t.id===(options.layoutId??settings.coverStyle??brand.defaultCover));
   if(layout)options={...options,look:layout.look,headingScale:layout.headingScale};
   if(topic)options={...options,palette:{bg:topic.bg,ink:topic.body,accent:topic.accent}};
   const finish=c=>topicSlide(c,topic,slide.kind);
@@ -372,6 +377,8 @@ function SlideOutline({draft,index,patch,overflow,preview}){
 function ContentWorkspace({startWithWords=false}) {
   const {state,dispatch}=useStore(),mobile=useIsMobile();
   const draft=state.contentDraft;
+  const opening=React.useRef(false),latestDraft=React.useRef(draft);
+  React.useLayoutEffect(()=>{latestDraft.current=draft;return()=>{latestDraft.current=null;};},[draft]);
   const [preview,setPreview]=React.useState(false);
   const [showEntry,setShowEntry]=React.useState(startWithWords);
   const [tab,setTab]=React.useState(draft?.slides?.length?'design':'text'),[fonts,setFonts]=React.useState(false),[error,setError]=React.useState(''),[review,setReview]=React.useState(draft?.sourceReview||null),[busy,setBusy]=React.useState(false);
@@ -384,12 +391,12 @@ function ContentWorkspace({startWithWords=false}) {
     measure();const observer=new ResizeObserver(measure);observer.observe(stage);return()=>observer.disconnect();
   },[draft?.slides?.length,mobile,tab,showEntry,preview]);
   React.useEffect(()=>{if(zoom==='fit'&&stageRef.current)stageRef.current.scrollTo(0,0);},[zoom]);
-  React.useEffect(()=>{if(!draft){let input='';try{input=JSON.parse(sessionStorage.getItem('wpr-social-create-draft')||'{}').input||'';}catch{}dispatch({type:'set-content-draft',draft:contentDraftNew(input)});}},[]);
+  React.useEffect(()=>{if(!draft){let input='';try{input=JSON.parse(studioSession.getItem('wpr-social-create-draft')||'{}').input||'';}catch{}dispatch({type:'set-content-draft',draft:contentDraftNew(input)});}},[]);
   React.useEffect(()=>{if(draft?.slides?.length&&!draft.settings.blank&&draft.settings.format!=='post'&&draft.settings.autoClosing!==false&&!draft.slides.some(s=>s.standardCta))dispatch({type:'set-content-draft',draft:{...draft,slides:contentCarouselSlides(draft.slides,draft.settings)}});},[draft?.id,draft?.slides,draft?.settings]);
   React.useEffect(()=>{let live=true;setFonts(false);loadCarouselFonts(state.brand).then(()=>{if(live)setFonts(true);}).catch(()=>{if(live)setFonts(true);});return()=>{live=false;};},[state.brand.slideFontHeading,state.brand.slideFontSubheading]);
   const patch=(changes,history=false)=>{if(history){undo.current.push(draft);undo.current=undo.current.slice(-40);redo.current=[];}dispatch({type:'set-content-draft',draft:{...draft,...changes,updatedAt:now()}});setError('');};
   const travel=(from,to)=>{const next=from.current.pop();if(next){to.current.push(draft);dispatch({type:'set-content-draft',draft:next});}};
-  const canvases=React.useMemo(()=>draft?.slides?.map((s,i)=>renderContentSlide(s,draft.settings,state.brand,{slideNumber:i+1,totalSlides:draft.slides.length}))||[],[draft?.slides,draft?.settings,state.brand,fonts]);
+  const canvases=React.useMemo(()=>draft?.slides?renderDraftPages(draft,state.brand):[],[draft?.slides,draft?.settings,draft?.qaCoverBadge,state.brand,fonts]);
   if(!draft)return <p role="status">Opening your text workspace…</p>;
   const index=Math.min(draft.index||0,Math.max(0,draft.slides.length-1)),slide=draft.slides[index],canvas=canvases[index],overflow=canvases.map((c,i)=>contentOverflow(c)?i:-1).filter(i=>i>=0);
   const fitScale=canvas?Math.min((stageSize.w-24)/canvas.w,(stageSize.h-24)/canvas.h):1;
@@ -413,9 +420,17 @@ function ContentWorkspace({startWithWords=false}) {
     } catch(e) { setError(e.message); }
   };
   const previewSplit=()=>{try{const next=contentSplitSlide(slide),slides=[...draft.slides.slice(0,index),...next,...draft.slides.slice(index+1)],splitSettings={...settings,split:'markers'};setReview({slides,source:contentSlidesSource(slides,splitSettings),settings:splitSettings,original:draft.source,label:'Review split into two slides'});}catch(e){setError(e.message);}};
-  const back=()=>{if(draft.projectId)dispatch({type:'open-project',id:draft.projectId});else if(draft.returnView==='ready-content')showLibraryPost(dispatch,draft.contentEntryId);else{setShowEntry(true);setTab('text');}};
+  const back=()=>{latestDraft.current=null;if(draft.projectId)dispatch({type:'open-project',id:draft.projectId});else if(draft.returnView==='ready-content')showLibraryPost(dispatch,draft.contentEntryId);else{setShowEntry(true);setTab('text');}};
   const backLabel=draft.projectId?'Back to saved design':draft.returnView==='ready-content'?'Back to selected post':'Back to your words';
-  const proceed=async()=>{setBusy(true);try{await loadCarouselFonts(state.brand);const pages=draft.slides.map((s,i)=>renderContentSlide(s,settings,state.brand,{slideNumber:i+1,totalSlides:draft.slides.length}));const original=state.projects.find(p=>p.id===draft.projectId);const project={...(original||{}),id:original?.id||uid(),name:draft.name||draft.slides[0]?.blocks[0]?.text?.slice(0,65)||'My design',createdAt:original?.createdAt||now(),updatedAt:now(),canvases:pages,activeCanvasId:pages[index].id,projectType:pages.length===1?'post':'carousel',caption:draft.caption,captionDetached:true,contentWorkspaceSettings:settings,generatedSourceText:draft.appliedSource??draft.source,sourceText:original?.sourceText??draft.originalPaste??draft.source,sourceDraft:draft.source,contentEntryId:draft.contentEntryId||original?.contentEntryId,thumbnail:null};if(!original&&draft.contentEntryId){const sourcePost=state.calendar?.find(p=>p.id===draft.contentEntryId);if(sourcePost)project.librarySnapshot=draft.librarySnapshot??libraryRepurposeSource(sourcePost);}dispatch({type:'finish-content-draft',project});try{sessionStorage.removeItem('wpr-social-create-draft');}catch{}}catch(e){setError(e.message);}finally{setBusy(false);}};
+  const proceed=async()=>{
+    if(opening.current)return;
+    latestDraft.current=draft;
+    opening.current=true;setBusy(true);
+    try{
+      await loadCarouselFonts(state.brand);
+      if(latestDraft.current!==draft)return;
+      const pages=renderDraftPages(draft,state.brand);
+      const original=state.projects.find(p=>p.id===draft.projectId);const project={...(original||{}),id:original?.id||uid(),name:draft.name||draft.slides[0]?.blocks[0]?.text?.slice(0,65)||'My design',createdAt:original?.createdAt||now(),updatedAt:now(),canvases:pages,activeCanvasId:pages[index].id,projectType:pages.length===1?'post':'carousel',caption:draft.caption,captionDetached:true,contentWorkspaceSettings:settings,generatedSourceText:draft.appliedSource??draft.source,sourceText:original?.sourceText??draft.originalPaste??draft.source,sourceDraft:draft.source,contentEntryId:draft.contentEntryId||original?.contentEntryId,thumbnail:null};if(!original&&draft.contentEntryId){const sourcePost=state.calendar?.find(p=>p.id===draft.contentEntryId);if(sourcePost)project.librarySnapshot=draft.librarySnapshot??libraryRepurposeSource(sourcePost);}dispatch({type:'finish-content-draft',project});try{studioSession.removeItem('wpr-social-create-draft');}catch{}}catch(e){setError(e.message);}finally{opening.current=false;setBusy(false);}};
   const previewAi=async()=>{
     setBusy(true);setError('');
     try{
@@ -461,7 +476,7 @@ function ContentWorkspace({startWithWords=false}) {
         {kitTopics(state.brand).map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
       </select>
       {draft.slides.some(s=>!s.originalCanvas&&['hook','post'].includes(s.kind))&&<select aria-label="Cover style" style={{flex:1,minWidth:0,height:36,borderRadius:10,color:'#672d53'}}
-        value={settings.coverStyle??state.brand.defaultCover??''}
+        value={settings.coverStyle??(settings.blank?'':state.brand.defaultCover)??''}
         onChange={e=>{const coverStyle=e.target.value;patch({settings:{...settings,coverStyle},sourceSettings:{...sourceSettings,coverStyle}},true);}}>
         <option value="">Custom cover</option>
         {KIT_COVERS.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
@@ -557,7 +572,7 @@ function ContentEntryScreen({backLabel,draft,hasSlides=false,embedded=false,dirt
   return <div ref={shell} className={(embedded?'cw-source-panel':'cw-shell')+' cw-entry-shell'+(focused&&shortViewport?' cw-entry-typing':'')}>{!embedded&&<SimpleStudioStyles/>}
     {!embedded&&<StudioSectionHeader className="cw-header" title="Your words" icon="text" onBack={onBack} backLabel={backLabel||studioBackLabel('words','home')} disabled={busy} actions={<SaveIndicator/>}/>}
     {!embedded&&<WritingTabs words openWords={()=>{}} openSlides={onContinue} disabled={busy||!source.trim()}>
-      <button disabled={busy} onClick={()=>{sessionStorage.removeItem('wpr-ready-selected');studioOpen(dispatch,'ready-content','words');}}>Library</button>
+      <button disabled={busy} onClick={()=>{studioSession.removeItem('wpr-ready-selected');studioOpen(dispatch,'ready-content','words');}}>Library</button>
     </WritingTabs>}
 
 

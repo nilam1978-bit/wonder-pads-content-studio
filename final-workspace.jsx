@@ -58,9 +58,15 @@ function PreviewPhotos({pages,name,disabled,onSaved}) {
   React.useEffect(()=>{if(!files?.[imageIndex]){setUrl('');return;}const next=URL.createObjectURL(files[imageIndex]);setUrl(next);return()=>URL.revokeObjectURL(next);},[files,imageIndex]);
   let canShare=false;try{canShare=!!files&&typeof navigator.share==='function'&&!!navigator.canShare?.({files});}catch{}
   const prepare=async()=>{const token=++request.current;setBusy(true);setError('');try{const images=await prepareImageFiles(pages,'png',name);if(token===request.current)setFiles(images);}catch(e){if(token===request.current)setError(e.message||'Could not prepare photos.');}finally{if(token===request.current)setBusy(false);}};
-  const share=async()=>{try{setError('');await navigator.share({files});onSaved();}catch(e){if(e.name!=='AbortError')setError('Could not open sharing. Use the image preview below or Other downloads.');}};
+  const share=async()=>{
+    const token=++request.current;
+    setBusy(true);setError('');
+    try{await navigator.share({files});if(token===request.current)onSaved();}
+    catch(e){if(token===request.current&&e.name!=='AbortError')setError('Could not open sharing. Use the image preview below or Other downloads.');}
+    finally{if(token===request.current)setBusy(false);}
+  };
   return <div className="preview-photos">
-    <button className="simple-action" disabled={disabled||busy||!pages.length} onClick={files&&canShare?share:prepare}>{busy?'Preparing photos…':files&&canShare?'Open share sheet':'Save to Photos'}</button>
+    <button className="simple-action" disabled={disabled||busy||!pages.length} onClick={files&&canShare?share:prepare}>{busy?(files?'Sharing…':'Preparing photos…'):files&&canShare?'Open share sheet':'Save to Photos'}</button>
     {files&&canShare&&<small role="status">Choose Save Image{files.length>1?'s':''} if your phone offers it.</small>}
     {files&&<details open={!canShare}><summary>Save from image preview</summary><p>Touch and hold the image to save it if your device offers that option.</p>{files.length>1&&<div className="preview-inline"><button aria-label="Previous photo to save" disabled={!imageIndex} onClick={()=>setImageIndex(imageIndex-1)}>←</button><span>Image {imageIndex+1} of {files.length}</span><button aria-label="Next photo to save" disabled={imageIndex===files.length-1} onClick={()=>setImageIndex(imageIndex+1)}>→</button></div>}{url&&<img src={url} alt={'Photo ready to save '+(imageIndex+1)} style={{display:'block',maxWidth:'100%',maxHeight:320,margin:'auto'}}/>}<button className="sc-link" onClick={()=>downloadBlob(files[imageIndex],files[imageIndex].name)}>Download this image instead</button></details>}
     {error&&<p role="alert">{error}</p>}
@@ -97,7 +103,9 @@ function ProjectPreview({project,canvas,index,caption,go,onEdit,onDownload,busy,
     const dy=finger.clientY-start.y;
     if(Math.abs(dx)>45 && Math.abs(dx)>Math.abs(dy)*1.4) go(index+(dx<0?1:-1));
   };
-  const pages=React.useMemo(()=>scope==='all'?project.canvases:scope==='current'?[canvas]:project.canvases.filter(c=>chosen.includes(c.id)),[scope,project.canvases,canvas,chosen]);
+  // Swiping through previews should only invalidate a single-slide export.
+  const currentPage=scope==='current'?canvas:null;
+  const pages=React.useMemo(()=>scope==='all'?project.canvases:scope==='current'?[currentPage]:project.canvases.filter(c=>chosen.includes(c.id)),[scope,project.canvases,currentPage,chosen]);
   const name=(project.name||'design').replace(/[^\w-]/g,'_');
   const markSaved=()=>{if(pages.length===project.canvases.length&&!project.finished)dispatch({type:'update-project',id:project.id,patch:{finished:true,finishedAt:now()}});};
   return <main className="simple-content compact-preview"><section className="final-review" aria-label="Preview and download">
@@ -111,7 +119,7 @@ function ProjectPreview({project,canvas,index,caption,go,onEdit,onDownload,busy,
     {editing&&<div className="preview-caption-editor"><label>Caption<textarea aria-label="Edit caption" value={captionDraft} onChange={e=>setCaptionDraft(e.target.value)}/></label><div className="preview-inline"><button className="simple-action" onClick={()=>{dispatch({type:'update-project',id:project.id,patch:{caption:captionDraft,captionDetached:true}});setEditing(false);}}>Save caption</button><button className="sc-link" onClick={()=>setEditing(false)}>Cancel</button></div></div>}
     {copyNotice&&<p role="status" aria-live="polite">{copyNotice}</p>}
     {copyFallback&&<div className="preview-caption-editor"><label>{copyFallback.label}<textarea ref={fallbackRef} aria-label={`${copyFallback.label} to copy`} readOnly value={copyFallback.words} onFocus={e=>e.target.select()}/></label><button onClick={()=>{fallbackRef.current?.focus();fallbackRef.current?.select();}}>Select all</button><button onClick={onCloseCopy}>Close copy text</button></div>}
-    <div className="preview-save-actions"><PreviewPhotos pages={pages} name={name} disabled={busy} onSaved={markSaved}/><button className="simple-action simple-secondary" disabled={busy||!pages.length} onClick={()=>setDownloads(true)}>Other downloads</button></div>
+    <div className="preview-save-actions"><PreviewPhotos key={JSON.stringify([name,pages.map(p=>p.id)])} pages={pages} name={name} disabled={busy} onSaved={markSaved}/><button className="simple-action simple-secondary" disabled={busy||!pages.length} onClick={()=>setDownloads(true)}>Other downloads</button></div>
     {error&&<p role="alert">{error}</p>}
     {downloads&&<PreviewDownloads project={project} pages={pages} disabled={busy} onClose={()=>setDownloads(false)} onDownload={onDownload}/>}
   </section></main>;
