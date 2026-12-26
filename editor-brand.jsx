@@ -654,6 +654,7 @@ function BrandKitModal({onClose}){
     onClose();
   };
   const close=()=>{if(brand===state.brand||confirm('Discard unsaved Brand Kit changes?'))onClose();};
+  const [colourTab,setColourTab]=bS('Brand palette');
   const visual=section==='Typography'||section==='Placement';
   return <div className="modal-back" onClick={close}>
     <div className="modal kit-edit" role="dialog" aria-modal="true" aria-label="Edit Brand Kit" onClick={e=>e.stopPropagation()}>
@@ -785,7 +786,9 @@ function BrandKitModal({onClose}){
           </div>
         </ModalSection>
 </>}
-{section==='Colours'&&<>
+{section==='Colours'&&<div className="kit-visual">
+        <KitRow label="Colours" names={['Brand palette','Topic colours']} value={colourTab} choose={setColourTab}/>
+        {colourTab==='Topic colours'?<KitTopics brand={brand} update={update}/>:<>
         <ModalSection label="Brand colours" action={
           <button className="btn btn-ghost" style={{ fontSize: 12 }}
             onClick={() => dispatch({ type: 'add-brand-color', color: '#F1CFEA' })}>
@@ -833,7 +836,7 @@ function BrandKitModal({onClose}){
             })}
           </div>
         </ModalSection>
-</>}
+</>}</div>}
 {section==='Voice'&&<>
         <ModalSection label="Voice examples" action={
           <button className="btn btn-ghost" style={{ fontSize: 12 }}
@@ -921,18 +924,53 @@ Object.assign(window, {
 });
 
 
+function KitTopics({brand,update}){
+  const topics=kitTopics(brand);
+  const [id,select]=bS('');
+  const current=topics.find(t=>t.id===id)||topics[0];
+  const save=topicColours=>update({topicColours});
+  const edit=patch=>save(topics.map(t=>t===current?{...t,...patch}:t));
+  return <>
+    <div className="kit-line" style={{overflowX:'auto',paddingBlock:8}}>
+      {topics.map(t=><button key={t.id} onClick={()=>select(t.id)} aria-pressed={current===t}
+        style={{flexShrink:0,background:t.bg,color:t.heading,border:current===t?'2px solid #78265f':'1px solid #ddd'}}>{t.name||'Untitled'}</button>)}
+      <button style={{flexShrink:0}} onClick={()=>{const t={...kitTopics({})[1],name:'New topic',id:uid()};save([...topics,t]);select(t.id);}}>+ Topic</button>
+    </div>
+    {current&&<>
+      <div className="kit-line">
+        <input className="kit-stretch" aria-label="Topic name" value={current.name} onChange={e=>edit({name:e.target.value})}/>
+        <button onClick={()=>{if(confirm('Remove this topic from your kit?'))save(topics.filter(t=>t!==current));}}>Remove</button>
+      </div>
+      <div style={{display:'flex',gap:12,alignItems:'center',marginBlock:12}}>
+        <div style={{width:'45%',aspectRatio:'4/5',borderRadius:8,padding:12,overflowWrap:'anywhere',background:current.bg,color:current.body}}>
+          <small style={{color:current.accent}}>{current.name}</small>
+          <h3 style={{color:current.heading,fontFamily:brand.fontHeading}}>How many cloth pads do I need?</h3>
+          Start with your routine
+        </div>
+        <div style={{flex:1}}>{['bg','heading','body','accent'].map(k=><label className="kit-line" key={k} style={{justifyContent:'space-between'}}>
+          {k==='bg'?'Background':k[0].toUpperCase()+k.slice(1)}
+          <input type="color" style={{width:42,height:38}} value={current[k]} onChange={e=>edit({[k]:e.target.value})}/>
+        </label>)}</div>
+      </div>
+      <small>Cover and closing use the full colour. Content uses a lighter tint.</small>
+    </>}
+  </>;
+}
 function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
   const [selectedRole,setRole]=bS('body'),[item,selectItem]=bS('logo'),[query,search]=bS('');
   const [zoom,setZoom]=bS(false),drag=bR(null);
   const [,w,h]=KIT_RATIOS.find(r=>r[0]===ratio);
-  const canvas={w,h,slideKind:kind==='Cover'?'hook':kind==='Closing'?'cta':'content'};
-  const id=kitProfileKey(canvas),profiles=brand.slideProfiles||{},profile=profiles[id]||{};
+  const [chosen,setChosen]=bS(null);
+  const cover=kind==='Cover'?(chosen??brand.defaultCover??''):'';
+  const layout=KIT_COVERS.find(t=>t.id===cover);
+  const canvas={w,h,mobileLayoutId:cover,slideKind:kind==='Cover'?'hook':kind==='Closing'?'cta':'content'};
+  const id=kitProfileKey(canvas),profiles=brand.slideProfiles||{},profile=kitProfile(canvas,brand);
   const items=kitItems(brand),active=items.find(i=>i[0]===item)||items[0];
   const role=selectedRole==='cta'&&kind!=='Closing'?'body':selectedRole;
   const key=placement?active[0]:role,group=placement?'place':'type';
   const defaults={eyebrow:['CLOTH PAD GUIDE',30],heading:[kind==='Closing'?'Ready to try cloth?':'How many cloth pads do I need?',kind==='Cover'?90:72],subheading:['Start with your routine',46],body:['Think about how often you wash and how long your pads take to dry.',42],cta:['Save this for later',44]};
   const available=Object.keys(defaults).filter(r=>r!=='cta'||kind==='Closing');
-  const typeFor=r=>({family:r==='heading'?'DM Serif Display':'Montserrat',size:defaults[r][1],align:'left',lineHeight:r==='body'?1.4:1.15,letterSpacing:r==='eyebrow'?4:0,fontWeight:['subheading','eyebrow'].includes(r)?700:400,...Object.fromEntries(Object.entries(brand.newTextDefaults?.[r]||{}).filter(([,v])=>v)),...profile.type?.[r]});
+  const typeFor=r=>({family:r==='heading'?'DM Serif Display':'Montserrat',size:defaults[r][1],align:'left',lineHeight:r==='body'?1.4:1.15,letterSpacing:r==='eyebrow'?4:0,fontWeight:['subheading','eyebrow'].includes(r)?700:400,...Object.fromEntries(Object.entries(brand.newTextDefaults?.[r]||{}).filter(([,v])=>v)),...(layout&&r==='heading'?{size:Math.round(124*(layout.headingScale||1)),family:layout.id==='statement'?'Montserrat':'DM Serif Display',fontWeight:layout.id==='statement'?800:400,align:layout.id==='large-text'?'center':'left'}:{}),...profile.type?.[r]});
   const visibleByDefault=k=>{
     const platform=brand.handles.find(h=>h.id===k)?.platform;
     return k==='logo'?kind!=='Content':platform==='instagram'?kind!=='Cover':platform==='website'&&kind==='Closing';
@@ -943,7 +981,7 @@ function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
     const next={...profiles};
     for(const name of targets){
       if(!placement&&key==='cta'&&name!=='Closing')continue;
-      const bucket=ratio+'-'+name,old=next[bucket]||{},fields={...old[group]};
+      const bucket=ratio+'-'+name+(!placement&&cover&&name==='Cover'?'@'+cover:''),old=next[bucket]||{},fields={...old[group]};
       if(entry)fields[key]=entry;else delete fields[key];
       next[bucket]={...old,[group]:fields};
     }
@@ -953,7 +991,7 @@ function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
   const [,redraw]=bS(0);
   React.useEffect(()=>{
     let live=true;
-    if(!placement)fontChangePatch({fontWeight:value.fontWeight,italic:value.italic},value.family).then(()=>{if(live)redraw(n=>n+1);}).catch(()=>{});
+    if(value.family)fontChangePatch({fontWeight:value.fontWeight,italic:value.italic},value.family).then(()=>{if(live)redraw(n=>n+1);}).catch(()=>{});
     return ()=>{live=false;};
   },[placement,value.family,value.fontWeight,value.italic]);
   const art=React.useMemo(()=>searchIllustrations('pad stack','').find(a=>!a.crop)||searchIllustrations('pad','').find(a=>!a.crop),[]);
@@ -976,10 +1014,25 @@ function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
     textAlign:e.align,lineHeight:e.lineHeight,letterSpacing:(e.letterSpacing||0)*100/w+'cqw',color:'#372431'});
   const slider=(label,field,min,max,step)=><label className="kit-line">{label}<input type="range" {...{min,max,step}} value={value[field]} onChange={e=>change({[field]:Number(e.target.value)})}/><output>{value[field]}</output></label>;
   const faces=ALL_FONT_OPTIONS.filter(f=>!query||f.family===value.family||f.family.toLowerCase().includes(query.toLowerCase()));
+  const fontControls=(<div className="kit-line"><input type="search" className="kit-stretch" aria-label="Filter fonts" placeholder="Find font" value={query} onChange={e=>search(e.target.value)}/>
+        <button aria-pressed={value.fontWeight>=600} onClick={()=>change({fontWeight:value.fontWeight>=600?400:700})}><b>B</b></button>
+        <button aria-pressed={!!value.italic} onClick={()=>change({italic:!value.italic})}><i>I</i></button>
+        <button aria-pressed={!!value.underline} onClick={()=>change({underline:!value.underline})}><u>U</u></button>
+        {['left','center','right'].map(a=><button key={a} aria-label={'Align '+a} aria-pressed={(value.align||(placement?'center':'left'))===a} onClick={()=>change({align:a})}><Icon name={'align_'+a[0]} size={15}/></button>)}</div>);
   return <>
     <div className="kit-line"><KitRow names={KIT_KINDS} label="Slide type" value={kind} choose={setKind}/>
       <select style={{flex:'0 0 82px'}} aria-label="Aspect ratio" value={ratio} onChange={e=>setRatio(e.target.value)}>{KIT_RATIOS.map(([name])=><option key={name}>{name}</option>)}</select></div>
-    <div className="kit-stage" style={{aspectRatio:w+'/'+h,width:zoom?'100%':'min(100%, '+(42*w/h)+'dvh)'}}>
+    {!placement&&kind==='Cover'&&<div className="kit-line" style={{overflowX:'auto',padding:3}}>
+      {[{id:'',name:'Custom'},...KIT_COVERS].map(t=><button key={t.id} aria-pressed={cover===t.id} onClick={()=>setChosen(t.id)}
+        style={{flexShrink:0,display:'flex',alignItems:'center',gap:4,fontFamily:t.id==='editorial'?'DM Serif Display':undefined,fontWeight:t.id==='statement'?800:500,fontSize:t.id==='large-text'?16:13}}>
+        <span aria-hidden="true" style={{display:'inline-grid',alignContent:'center',width:25,height:31,
+          background:t.id==='statement'?'#572342':t.id==='editorial'?'linear-gradient(#fff9fc 82%,#d489c3 82%)':'#f7dfef',
+          color:t.id==='statement'?'white':'#572342',border:t.id==='framed'?'3px double #78265f':'none',
+          fontSize:t.id==='large-text'?18:11}}>{t.id==='statement'?'AB':'Aa'}</span>
+        {t.id===(brand.defaultCover||'')?'★ ':''}{t.name}</button>)}
+    </div>}
+    {!placement&&kind==='Cover'&&cover!==(brand.defaultCover||'')&&<button className="kit-plain" onClick={()=>update({defaultCover:cover})}>★ Make {layout?.name||'Custom'} default</button>}
+    <div className="kit-stage"  style={{boxShadow:cover==='framed'?'inset 0 0 0 4px #78265f':undefined,background:cover==='editorial'?'linear-gradient(#fff9fc 87%,#d489c3 87%)':undefined,aspectRatio:w+'/'+h,width:zoom?'100%':'min(100%, '+(42*w/h)+'dvh)'}}>
       {text.map(([r,e])=><button key={r} aria-label={'Select '+STUDIO_TEXT_ROLES[r]} data-active={!placement&&r===role} data-muted={placement} disabled={placement} onPointerDown={ev=>{
         if(placement||!ev.isPrimary||ev.button!==0)return;
         setRole(r);
@@ -1025,6 +1078,12 @@ function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
     <div className="kit-line"><KitRow label={placement?'Brand element':'Text style'} names={placement?items:available.map(r=>[r,STUDIO_TEXT_ROLES[r]])} value={key} choose={placement?selectItem:setRole}/>
       <button aria-label="Toggle larger preview" onClick={()=>setZoom(!zoom)}>{zoom?'−':'+'}</button></div>
     {placement?<><div className="kit-line"><label><input type="checkbox" checked={value.visible} onChange={e=>change({visible:e.target.checked})}/> Show on {kind.toLowerCase()}</label>{value.visible?'Drag to position':'Hidden · drag to show'}</div>
+      {key!=='logo'&&<>
+        <div className="kit-line"><select aria-label="Brand font" value={value.family||el.fontFamily} onChange={e=>{change({family:e.target.value});search('');}}>
+          {faces.map(f=><option key={f.family} value={f.family}>{f.label}</option>)}</select></div>
+        {fontControls}
+        <label className="kit-line">Letter spacing<input type="range" min="-3" max="12" step=".5" value={value.letterSpacing??0} onChange={e=>change({letterSpacing:+e.target.value})}/>{value.letterSpacing??0}</label>
+      </>}
       {slider('Size','size',key==='logo'?30:12,key==='logo'?420:104,1)}
       <div className="kit-line" style={{flexWrap:"wrap"}}>{['x','y'].map(axis=>{
         const limit=Math.max(0,Math.round(axis==='x'?w-el.w:h-el.h));
@@ -1035,11 +1094,7 @@ function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
       <button aria-label="Smaller" onClick={()=>change({size:Math.max(8,value.size-1)})}>−</button>
       <input type="number" aria-label="Font size" min={8} max={300} value={value.size} onChange={e=>change({size:clamp(+e.target.value,1,300)})}/>
       <button aria-label="Larger" onClick={()=>change({size:Math.min(300,value.size+1)})}>+</button></div>
-      <div className="kit-line"><input type="search" className="kit-stretch" aria-label="Filter fonts" placeholder="Find font" value={query} onChange={e=>search(e.target.value)}/>
-        <button aria-pressed={value.fontWeight>=600} onClick={()=>change({fontWeight:value.fontWeight>=600?400:700})}><b>B</b></button>
-        <button aria-pressed={!!value.italic} onClick={()=>change({italic:!value.italic})}><i>I</i></button>
-        <button aria-pressed={!!value.underline} onClick={()=>change({underline:!value.underline})}><u>U</u></button>
-        {['left','center','right'].map(a=><button key={a} aria-label={'Align '+a} aria-pressed={value.align===a} onClick={()=>change({align:a})}><Icon name={'align_'+a[0]} size={15}/></button>)}</div>
+      {fontControls}
       <div className="kit-line"><small>Drag text to position</small>
         {value.position&&<button onClick={()=>{const {position,boxWidth,...rest}=value;put(rest);}}>Reset position</button>}</div>
       <label className="kit-line">Text width<input type="range" min="15" max="100"

@@ -113,7 +113,17 @@ function contentDraftFromProject(project) {
   return {...result,source:saved!==applied?saved:canvasChanged?current:saved,appliedSource:canvasChanged?current:applied};
 }
 function renderContentSlide(slide,settings,brand,options={}) {
-  if(slide.originalCanvas&&!options.force)return slide.keepTypography?slide.originalCanvas:applyBrandSlideFonts(slide.originalCanvas,brand);
+  const topic=settings.topicId&&kitTopics(brand).find(t=>t.id===settings.topicId);
+  if(slide.originalCanvas&&!options.force){
+    const original=slide.keepTypography?slide.originalCanvas:applyBrandSlideFonts(slide.originalCanvas,brand);
+    return topic&&topic.id!==original.topicId?topicSlide(original,topic,slide.kind):original;
+  }
+  const cover=slide.kind==='hook'||slide.kind==='post';
+  const layout=cover&&KIT_COVERS.find(t=>t.id===(options.layoutId??settings.coverStyle??brand.defaultCover));
+  if(layout)options={...options,look:layout.look,headingScale:layout.headingScale};
+  if(topic)options={...options,palette:{bg:topic.bg,ink:topic.body,accent:topic.accent}};
+  const finish=c=>topicSlide(c,topic,slide.kind);
+
   const standard=!!slide.standardCta;
   const style=contentLook(options.look||slide.look);
   const look=options.palette
@@ -123,7 +133,7 @@ function renderContentSlide(slide,settings,brand,options={}) {
   const badge=options.qaCoverBadge?newQaCoverBadge({w:W,h:H}):null;
   const afterBadge=badge?badge.y+badge.h+40:0;
   if(look.id==='blank'){
-    const c={id:slide.id,name:'Slide',slideKind:slide.kind,standardCta:standard,contentLook:'blank',w:W,h:H,
+    const c={id:slide.id,mobileLayoutId:layout?.id,name:'Slide',slideKind:slide.kind,standardCta:standard,contentLook:'blank',w:W,h:H,
       bg:slide.blankBackground||{type:'color',value:'transparent'},elements:[]};
     const top=Math.max(86,afterBadge);
     let y=top;
@@ -140,11 +150,11 @@ function renderContentSlide(slide,settings,brand,options={}) {
     anchorKitBlocks(c.elements,c,brand);
     c.elements.push(...(slide.assets||[]),...positionStudioSlots([],c,brand));
     if(badge)c.elements.push(badge);
-    return c;
+    return finish(c);
   }
   const middle=slide.kind==='content'&&!standard&&(options.slideNumber??((slide.sourceIndex??1)+1))>1,floralBackground=!!look.background&&!standard&&!middle;
   const background=middle&&look.id==='informative'?['#FFF9FC','#FCF8F2','#F5F8F3'][slide.contentTone||0]:look.bg;
-  const c={id:slide.id,name:slide.kind==='hook'?'Cover':slide.kind==='cta'?'Closing slide':'Slide',slideKind:slide.kind,standardCta:standard,contentLook:look.id,contentTone:slide.contentTone||0,w:W,h:H,bg:{type:'color',value:background},elements:[]};
+  const c={id:slide.id,mobileLayoutId:layout?.id,name:slide.kind==='hook'?'Cover':slide.kind==='cta'?'Closing slide':'Slide',slideKind:slide.kind,standardCta:standard,contentLook:look.id,contentTone:slide.contentTone||0,w:W,h:H,bg:{type:'color',value:background},elements:[]};
   const els=c.elements,m=86,top=Math.max(afterBadge,standard?100:slide.kind==='content'?130:floralBackground?180:Math.max(180,102+(brand.logo?coverLogoPixels(brand):0))),bottom=floralBackground?H*1153/1350-34:H-(standard?380:210);
   if(floralBackground){
     // Fit the complete uploaded artwork, including its footer, in either ratio.
@@ -168,37 +178,45 @@ function renderContentSlide(slide,settings,brand,options={}) {
   if(slide.photo)shape('rect',{x:m,y:photoY,w:W-m*2,h:Math.round(H*.22),fill:'#E8D8E3',radius:16});
   els.push(...(slide.assets||[]));
   if(standard)els.push(...ctaEngagementElements(c,look.ink));
-  const branding=floralBackground?positionStudioSlots([],c,brand):brandBackgroundElements(standard?'content-closing':middle?'content-footer':slide.kind==='hook'?'content-cover':'content-closing',c,brand);
+  const branding=floralBackground?positionStudioSlots([],c,brand):brandBackgroundElements(standard?'content-closing':middle?'content-footer':cover?'content-cover':'content-closing',c,brand);
   branding.forEach(e=>{if(e.type==='text')e.color=look.ink;});els.push(...branding);
   if(slide.footerLine)els.push(newElement('text',{text:slide.footerLine,__role:'body',contentBlockId:slide.footerId,x:m,y:H-290,w:W-m*2,fontSize:30,fontFamily:'Montserrat',color:look.ink}));
   if(badge)els.push(badge);
-  return c;
+  return finish(c);
 }
 function renderExistingContentLayout(canvas,brand,layout,kind,palette){
   const authored=canvas.elements.filter(el=>isContentText(el)&&!el.locked&&!el.qaCoverBadge&&
     !['handle','action'].includes(el.closingPart)&&!['eyebrow','label','handle','instagram','website'].includes(slideTextRole(el,canvas)))
     .sort((a,b)=>a.y-b.y||a.x-b.x);
   const blocks=authored.map(el=>({
-    id:el.id,role:el.__role==='sub'?'sub':slideFontRole(el,canvas)==='heading'?'heading':'body',
+    id:el.id,role:slideFontRole(el,canvas)==='subheading'?'sub':slideFontRole(el,canvas)==='heading'?'heading':'body',
     text:el.text,hidden:!!el.hidden,
   }));
+  const ratioBrand=canvas.w===1080&&[1080,1350].includes(canvas.h)?brand:{...brand,slideProfiles:{}};
   const rendered=renderContentSlide({id:canvas.id,kind,blocks,look:layout.look,standardCta:canvas.standardCta},
-    {size:canvas.w===canvas.h?'post':'portrait'},brand,{
+    {size:canvas.w===canvas.h?'post':'portrait',topicId:canvas.topicId},ratioBrand,{layoutId:layout.id,
       fit:true,headingScale:layout.headingScale,palette,qaCoverBadge:canvas.elements.some(el=>el.qaCoverBadge),
     });
-  const fitted=resizeSlideToFit(rendered,canvas);
+  let fitted=resizeSlideToFit(rendered,canvas);
+  if(canvas.w!==rendered.w||canvas.h!==rendered.h){
+    const type=kitProfile(fitted,brand).type||{};
+    fitted.elements=fitted.elements.map(e=>e.contentBlockId?kitText(e,type[slideFontRole(e,fitted)],canvas.w/1080):e);
+    anchorKitBlocks(fitted.elements.filter(e=>e.contentBlockId),fitted,brand);
+  }
   const text=new Map(fitted.elements.filter(el=>el.contentBlockId).map(el=>[el.contentBlockId,el]));
   const generatedDecor=fitted.elements.filter(el=>el.contentDecoration&&!el.qaCoverBadge);
   const elements=canvas.elements.filter(el=>!el.contentFrame&&
     !(el.contentDecoration&&((el.type==='rect'&&!el.radius)||el.fromBrand)&&!el.quickBrandPlacement&&!el.qaCoverBadge))
     .map(el=>{
       const next=text.get(el.id);
+      if(!next&&kind==='hook'&&!el.locked&&slideFontRole(el,canvas)==='eyebrow')return seedStudioText(el,fitted,brand);
       if(!next)return palette?.ink&&el.type==='text'&&!el.locked?{...el,color:palette.ink}:el;
-      const {x,y,w,h,fontFamily,fontSize,fontWeight,italic,underline,align,lineHeight,color}=next;
-      return {...el,x,y,w,h,fontFamily,fontSize,fontWeight,italic,underline,align,lineHeight,color};
+      const {x,y,w,h,fontFamily,fontSize,fontWeight,italic,underline,align,lineHeight,letterSpacing,color}=next;
+      return {...el,x,y,w,h,fontFamily,fontSize,fontWeight,italic,underline,align,lineHeight,letterSpacing,color};
     });
-  return {...canvas,bg:fitted.bg,contentLook:layout.look,occasionLayoutId:null,closingLayoutId:null,
+  const result={...canvas,slideKind:kind,mobileLayoutId:layout.id,bg:fitted.bg,contentLook:layout.look,occasionLayoutId:null,closingLayoutId:null,
     elements:[...generatedDecor,...elements]};
+  return topicSlide(result,kitTopics(brand).find(t=>t.id===canvas.topicId),kind);
 }
 
 function contentOverflow(canvas) {
@@ -436,6 +454,19 @@ function ContentWorkspace({startWithWords=false}) {
     <div className="outline-history"><button disabled={!undo.current.length} onClick={()=>travel(undo,redo)}>Undo</button>
       <button disabled={!redo.current.length} onClick={()=>travel(redo,undo)}>Redo</button>
       <span>{single?'Single post':canvases.length+' slides'}</span></div>
+    <div style={{display:'flex',gap:6,padding:'2px 12px 6px'}}>
+      <select aria-label="Topic colours" style={{flex:1,minWidth:0,height:36,borderRadius:10,color:'#672d53'}} value={settings.topicId||''}
+        onChange={e=>{const topicId=e.target.value;patch({settings:{...settings,topicId},sourceSettings:{...sourceSettings,topicId}},true);}}>
+        <option value="">Topic colours</option>
+        {kitTopics(state.brand).map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
+      </select>
+      {draft.slides.some(s=>!s.originalCanvas&&['hook','post'].includes(s.kind))&&<select aria-label="Cover style" style={{flex:1,minWidth:0,height:36,borderRadius:10,color:'#672d53'}}
+        value={settings.coverStyle??state.brand.defaultCover??''}
+        onChange={e=>{const coverStyle=e.target.value;patch({settings:{...settings,coverStyle},sourceSettings:{...sourceSettings,coverStyle}},true);}}>
+        <option value="">Custom cover</option>
+        {KIT_COVERS.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
+      </select>}
+    </div>
     <SlideOutline draft={draft} index={index} patch={patch} overflow={overflow} preview={i=>{patch({index:i});setTab('design');setPreview(true);}}/>
     {error&&<p role="alert">{error}</p>}<SaveErrorBanner/>
     <footer className="cw-footer"><button disabled={busy} onClick={()=>{setTab('design');setPreview(true);}}>Preview{overflow.length?' · Check '+overflow.length:''}</button>
