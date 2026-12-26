@@ -698,7 +698,15 @@ function IconLibraryGrid({onChoose,accent='none',selected}){
 function IconsPanel({ replacement = null, onReplaced, showAddedCount = false } = {}) {
   const { state, dispatch } = useStore();
   const canvas = activeCanvas(state);
-  const [topic, setTopic] = React.useState('');
+  const scrollRef=React.useRef(null),topicsRef=React.useRef(null);
+  const [topic,setTopic]=React.useState(()=>{
+    try{return sessionStorage.getItem('art-topic')||'';}catch{return '';}
+  });
+  const favourites=state.brand.artFavourites||[],recent=state.brand.artRecent||[];
+  function toggleStar(id){
+    const next=favourites.includes(id)?favourites.filter(value=>value!==id):[id,...favourites];
+    dispatch({type:'update-brand',patch:{artFavourites:next}});
+  }
   const [query, setQuery] = React.useState('');
   const [error, setError] = React.useState('');
   const [busy, setBusy] = React.useState(false);
@@ -706,7 +714,37 @@ function IconsPanel({ replacement = null, onReplaced, showAddedCount = false } =
   const latest = React.useRef(null);
   latest.current = { canvas, replacement };
   React.useEffect(() => () => { latest.current = null; }, []);
-  const matches = React.useMemo(()=>searchIllustrations(query,topic),[query,topic]);
+  const matches=React.useMemo(()=>{
+    const category=['stars','recent'].includes(topic)?'':topic;
+    const found=new Map();
+    const words=query.trim().toLowerCase();
+    const synonyms=[['wash','laundry','washing','rinse'],['calendar','schedule','reminder'],['pouch','wet bag','storage bag'],['night','sleep','overnight'],['school','backpack'],['sew','sewing','handmade'],['snap','button'],['change','clock','time']];
+    const searches=new Set([words]);
+    for(const group of synonyms){
+      const term=group.find(t=>words.split(' ').includes(t)||words===t);
+      if(term)for(const other of group)searches.add(words.replace(term,other));
+    }
+    for(const text of searches)for(const item of searchIllustrations(text,category))found.set(item.id,item);
+    const order=topic==='recent'?recent:topic==='stars'?favourites:null;
+    return order?order.map(id=>found.get(id)).filter(Boolean):[...found.values()];
+  },[query,topic,state.brand.artFavourites,state.brand.artRecent]);
+  React.useLayoutEffect(()=>{
+    const grid=scrollRef.current,row=topicsRef.current;
+    if(!grid||!row)return;
+    const key='art-scroll-'+topic;
+    try{
+      sessionStorage.setItem('art-topic',topic);
+      grid.scrollTop=query?0:Number(sessionStorage.getItem(key))||0;
+    }catch{}
+    const selected=row.querySelector('[aria-pressed=true]');
+    if(selected){
+      const box=row.getBoundingClientRect(),target=selected.getBoundingClientRect();
+      if(target.left<box.left||target.right>box.right)row.scrollLeft+=target.left-box.left;
+    }
+    const save=()=>{try{if(!query)sessionStorage.setItem(key,String(grid.scrollTop));}catch{}};
+    grid.addEventListener('scroll',save,{passive:true});
+    return ()=>grid.removeEventListener('scroll',save);
+  },[topic,query]);
 
   async function loadArtwork(load) {
     if (!canvas || busy) return;
@@ -724,6 +762,7 @@ function IconsPanel({ replacement = null, onReplaced, showAddedCount = false } =
       const x = el ? el.x + (el.w - w) / 2 : (canvas.w - w) / 2;
       const y = el ? el.y + (el.h - h) / 2 : (canvas.h - h) / 2;
       const patch = illustrationPatch(item, x, y, w, src);
+      if(item.id!=='uploaded-artwork')dispatch({type:'update-brand',patch:{artRecent:[item.id,...recent.filter(id=>id!==item.id)].slice(0,32)}});
       if (el) {
         const logoSize = isBrandLogo(el) ? brandLogoSizePatch(el) : {};
         dispatch({ type: 'update-element', id: el.id, patch: { ...patch, ...logoSize, artworkRevision: uid() } });
@@ -754,15 +793,31 @@ function IconsPanel({ replacement = null, onReplaced, showAddedCount = false } =
     });
   }
 
-  function upload(event) {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-    if (!['image/png','image/jpeg','image/webp','image/svg+xml'].includes(file.type) || file.size > 8 * 1024 * 1024) {
-      setError('Choose a PNG, JPG, WebP, or SVG image up to 8 MB.');
-      return;
+  async function upload(event){
+    const files=Array.from(event.target.files||[]);
+    event.target.value='';
+    if(!files.length||busy)return;
+    if(files.some(file=>!['image/png','image/jpeg','image/webp','image/svg+xml'].includes(file.type)||file.size>8*1024*1024)){
+      setError('Choose PNG, JPG, WebP or SVG files up to 8 MB each.');return;
     }
-    loadArtwork(async () => {
+    if(files.length===1||replacement){loadArtwork(()=>decode(files[0]));return;}
+    setBusy(true);setError('');
+    try{
+      const elements=[],cols=Math.ceil(Math.sqrt(files.length)),rows=Math.ceil(files.length/cols);
+      for(const file of files){
+        const {item,src}=await decode(file);
+        if(latest.current?.canvas?.id!==canvas.id)return;
+        const ratio=item.width/item.height,cw=canvas.w/cols,ch=canvas.h/rows;
+        const width=Math.min(360,cw*.85,ch*ratio*.85),i=elements.length;
+        const x=(i%cols+.5)*cw-width/2,y=(Math.floor(i/cols)+.5)*ch-width/ratio/2;
+        elements.push(newElement('image',illustrationPatch(item,x,y,width,src)));
+      }
+      dispatch({type:'paste-canvas-elements',projectId:state.activeProjectId,canvasId:canvas.id,elements});
+      setAdded(n=>n+elements.length);
+    }catch{setError('A file could not be opened. No artwork was added.');}
+    finally{setBusy(false);}
+  }
+  async function decode(file){
       let src = await new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
@@ -782,33 +837,47 @@ function IconsPanel({ replacement = null, onReplaced, showAddedCount = false } =
         src = bitmap.toDataURL('image/png');
       }
       return { item: { id:'uploaded-artwork', label:file.name, width:img.naturalWidth, height:img.naturalHeight }, src };
-    });
+
   }
 
   return <>
+    <style>{`
+      .mobile-artwork-search .illustration-collections{gap:4px;padding-bottom:2px}
+      .mobile-artwork-search .illustration-collections button{padding:4px 8px;min-height:32px}
+      .mobile-insert-full[data-tool=icons]>.illustration-grid.art-tiles,.illustration-grid.art-tiles{grid-template-columns:repeat(auto-fill,minmax(94px,1fr));gap:5px}
+      .art-tiles .art-cell{position:relative;min-width:0}
+      .art-tiles .illustration-choice{width:100%;padding:3px}
+      .art-tiles .illustration-choice img,.art-tiles .illustration-choice svg{height:auto;aspect-ratio:1;object-fit:contain}
+      .art-cell .art-star{position:absolute;top:2px;right:2px;width:32px;height:32px;border-radius:50%;padding:0;background:#fffdfbec;color:#78265f;font-size:20px}
+      .art-cell .art-star[aria-pressed=true]{background:#f8e0ef}
+    `}</style>
     <PanelHeader title={replacement ? 'Replace artwork' : 'Wonder Pads illustrations'} />
     <div className="mobile-artwork-search">
     <input type="search" className="text-input" aria-label="Search illustrations" placeholder="Search pad, wash, flower"
       value={query} onChange={e=>setQuery(e.target.value)} style={{marginBottom:12,minHeight:44}}/>
-    <div className="illustration-collections" role="group" aria-label="Illustration topics">
+    <div ref={topicsRef} className="illustration-collections" role="group" aria-label="Illustration topics">
       <button type="button" aria-pressed={!topic} onClick={()=>setTopic('')}>All</button>
+      <button type="button" aria-pressed={topic==='stars'} onClick={()=>setTopic('stars')}>★ Favourites</button>
+      <button type="button" aria-pressed={topic==='recent'} onClick={()=>setTopic('recent')}>Recent</button>
       {ILLUSTRATION_TOPICS.map(({id,label})=><button key={id} type="button" aria-pressed={topic===id} onClick={()=>setTopic(id)}>{label}</button>)}
     </div>
 
     <label className="mobile-artwork-upload" style={{display:'grid',gap:5,marginBottom:12}}>Upload your artwork
-      <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={upload} disabled={busy}/>
+      <input type="file" multiple={!replacement} accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={upload} disabled={busy}/>
     </label>
     {error && <p role="alert">{error}</p>}
     {showAddedCount&&added>0&&<small role="status">{added} added to this slide</small>}
     </div>
-    <div className="mobile-search-results illustration-grid">
-      {matches.map(item=><button key={item.id} aria-label={(replacement ? 'Replace with ' : 'Add ') + item.label}
+    <div ref={scrollRef} className="mobile-search-results illustration-grid art-tiles">
+      {matches.map(item=><div className="art-cell" key={item.id}><button type="button" aria-label={(replacement ? 'Replace with ' : 'Add ') + item.label}
         title={item.label} disabled={busy} onClick={()=>add(item)} className="illustration-choice">
         {item.crop
           ? <svg aria-hidden="true" viewBox={item.crop.x+' '+item.crop.y+' '+item.crop.w+' '+item.crop.h}><image href={item.src} width={item.sheetWidth} height={item.sheetHeight}/></svg>
           : <img src={item.src} alt="" loading="lazy" decoding="async"/>}
         <span>{item.label}</span>
-      </button>)}
+      </button>
+        <button type="button" className="art-star" aria-label={'Favourite '+item.label} aria-pressed={favourites.includes(item.id)} onClick={()=>toggleStar(item.id)}>{favourites.includes(item.id)?'★':'☆'}</button>
+      </div>)}
     </div>
     {!matches.length && <p>No illustrations found. Try another search or topic.</p>}
   </>;

@@ -353,7 +353,7 @@ function starterBackgroundElements(template, canvas, brand = defaultBrand()) {
 function applyBrandSlideFonts(canvas, brand = {}) {
   let changed=false;
   const elements=canvas.elements.map(el=>{
-    if(!brand.brandPositions?.logo&&el.brandLayout==='content-cover'&&el.brandSlot==='logo'&&brand.coverLogoSize){
+    if(!kitProfile(canvas,brand).place?.logo&&!brand.brandPositions?.logo&&el.brandLayout==='content-cover'&&el.brandSlot==='logo'&&brand.coverLogoSize){
       const size=coverLogoSizeOn(canvas,brand);
       if(el.w===size&&el.h===size)return el;
       changed=true;return {...el,x:el.x+el.w-size,w:size,h:size};
@@ -402,35 +402,97 @@ function slideFontRole(el,canvas){
   const role=slideTextRole(el,canvas);
   if(role==='eyebrow'||el.__role==='eyebrow')return 'eyebrow';
   if(['label','handle'].includes(role))return null;
-  if(el.ctaTextSlot||el.__role==='cta'||role==='cta'||canvas.standardCta||canvas.slideKind==='cta')return 'cta';
+  if(el.ctaTextSlot==='title')return 'heading';
+  if(el.ctaTextSlot==='body'||el.__role==='cta'||role==='cta')return 'cta';
   if(el.__role==='sub'||(!el.__role&&role==='h2'))return 'subheading';
   if(role==='h1'||role==='h2'||el.__role==='heading')return 'heading';
+  // Generated standard closings use the body block for the action line.
+  if(canvas.standardCta&&el.contentBlockId&&el.__role==='body')return 'cta';
   return role==='body'?'body':null;
 }
 // Defaults only seed new text. Existing projects keep their own overrides.
-function seedStudioText(el,canvas,brand){
-  const role=slideFontRole(el,canvas);
-  if(!role)return el;
-  const {family,size}=brand?.newTextDefaults?.[role]||{};
-  if(!family&&!size)return el;
+const KIT_RATIOS=[
+  ['4:5',1080,1350],['1:1',1080,1080],['9:16',1080,1920],['16:9',1280,720],
+  ['Facebook',1200,630],['A4 landscape',1123,794],['3:4',1800,2400]
+];
+function kitProfileKey(c){
+  const ratio=KIT_RATIOS.find(([,w,h])=>w*c.h===h*c.w);
+  const kind=c.standardCta||c.slideKind==='cta'||c.name==='Closing slide'?'Closing':c.slideKind==='hook'||c.name==='Cover'?'Cover':'Content';
+  return ratio?ratio[0]+'-'+kind:'';
+}
+function kitProfile(c,brand){
+  const id=kitProfileKey(c),profile=brand?.slideProfiles?.[id]||{};
+  // Keep old saved values intact, but ignore stray CTA overrides on non-closing slides.
+  if(!id.endsWith('-Closing')&&profile.type?.cta){
+    const {cta,...type}=profile.type;
+    return {...profile,type};
+  }
+  return profile;
+}
+function kitText(el,style,scale=1){
+  if(!style)return el;
   const next={...el};
-  if(family){next.fontFamily=family;next.fontWeight=nearestWeight(family,el.fontWeight);}
-  if(size)next.fontSize=size;
+  if(style.family)next.fontFamily=style.family;
+  if(style.size)next.fontSize=style.size*scale;
+  if(style.letterSpacing!=null)next.letterSpacing=style.letterSpacing*scale;
+  for(const key of ['lineHeight','italic','underline','align','fontWeight'])if(style[key]!=null)next[key]=style[key];
+  if(style.family||style.fontWeight)next.fontWeight=nearestWeight(next.fontFamily,next.fontWeight);
+  delete next.brandFontBase;
   next.h=textLayout(next).height;
   return next;
 }
+function seedStudioText(el,canvas,brand){
+  const role=slideFontRole(el,canvas);
+  if(!role||el.locked)return el;
+  const profile=kitProfile(canvas,brand);
+  const next=kitText(el,brand?.newTextDefaults?.[role]);
+  return kitText(next,profile.type?.[role],canvas.w/1080);
+}
+function kitItems(brand){
+  return [['logo','Logo',brand.logo],['shopName','Name',brand.shopName],['tagline','Tagline',brand.tagline],
+    ...(brand.handles||[]).map(h=>[h.id,platformById(h.platform)?.label||h.platform,h.value])].filter(row=>row[2]);
+}
+function kitItemDefault(key,brand){
+  const handle=brand.handles?.find(h=>h.id===key);
+  const defaults=key==='logo'?{size:124,x:.92,y:.05}:key==='shopName'?{size:40,x:.5,y:.07}:
+    key==='tagline'?{size:26,x:.5,y:.91}:{size:28,x:handle?.platform==='website' ? .91 : .09,y:.95};
+  return {...defaults,...brand.brandPositions?.[key],visible:true};
+}
 function positionStudioBrand(el,canvas,brand,key){
-  const pref=brand?.brandPositions?.[key];
+  const pref=kitProfile(canvas,brand).place?.[key]||brand?.brandPositions?.[key];
   if(!pref)return el;
-  const scale=canvas.w/1080,size=pref.size*scale;
-  const next=el.type==='image'?{...el,w:size,h:size}:{...el,fontSize:size,w:Math.min(canvas.w,Math.max(300*scale,size*(String(el.text).length*.65+2))),align:'center'};
+  const scale=canvas.w/1080,size=Math.min(canvas.h,pref.size*scale);
+  const next=el.type==='image'?{...el,w:size,h:size}:{...el,fontSize:size,w:Math.min(canvas.w,Math.max(240*scale,size*(String(el.text).length*.65+2))),align:'center'};
   if(next.type==='text')next.h=textLayout(next).height;
   next.x=Math.max(0,canvas.w-next.w)*pref.x;
   next.y=Math.max(0,canvas.h-next.h)*pref.y;
   return next;
 }
+function kitElement(key,value,canvas,brand){
+  const common={fromBrand:true,brandSlot:key,kitKey:key,role:key,brandLayout:'kit'};
+  const item=key==='logo'?newElement('image',{...common,src:value,radius:9999}):
+    newElement('text',{...common,text:value,fontFamily:key==='shopName'?brand.fontHeading:brand.fontBody});
+  return positionStudioBrand(item,canvas,brand,key);
+}
 function positionStudioSlots(elements,canvas,brand){
-  return elements.map(el=>positionStudioBrand(el,canvas,brand,el.brandSlot==='logo'?'logo':brand.handles?.find(h=>h.platform===el.brandSlot)?.id));
+  const prefs=kitProfile(canvas,brand).place||{},seen=new Set(),result=[];
+  for(const el of elements){
+    const key=el.kitKey||(el.brandSlot==='logo'?'logo':brand.handles?.find(h=>h.platform===el.brandSlot)?.id);
+    seen.add(key);
+    if(el.locked){result.push(el);continue;}
+    if(prefs[key]?.visible===false)continue;
+    result.push(positionStudioBrand(el,canvas,brand,key));
+  }
+  if(Object.keys(prefs).length)for(const [key,,value] of kitItems(brand)){
+    if(!seen.has(key)&&prefs[key]?.visible)result.push(kitElement(key,value,canvas,brand));
+  }
+  return result;
+}
+function applyKitToCopy(canvas,brand){
+  const profile=kitProfile(canvas,brand);
+  if(!profile.type&&!profile.place)return canvas;
+  const elements=canvas.elements.map(el=>el.locked?el:kitText(el,profile.type?.[slideFontRole(el,canvas)],canvas.w/1080));
+  return {...canvas,elements:positionStudioSlots(elements,canvas,brand)};
 }
 function applySlideFonts(canvas, fonts) {
   let changed = false;
@@ -1742,6 +1804,6 @@ function prepareStudioRestore(backup) {
   } });
 }
 
-Object.assign(window, { STUDIO_TEXT_ROLES, seedStudioText, positionStudioBrand, slideFontRole, uid, clamp, now, SIZE_PRESETS, defaultCanvas, newElement, framePhotoContext, photoCutoutContext, photoCutoutPatch, isSquareFrame, photoCropContext, photoCropRect, photoImageStyle, photoFilterStyle, photoSizePatch, newProject, newBlankProject, defaultBrand, defaultCarousel, reducer, initialState, computeSnapGuides, brandBackgroundElements, reflowBrandBackground, SLIDE_TEXT_STYLES, newEyebrowText, slideTextRole, styleSlideText, cleanSlideSwipe, starterBackgroundElements, StoreCtx, useStore, StoreProvider, activeProject, activeCanvas, useMediaQuery, useIsMobile, alignElementsToPage, exportEditableProjectFile, parseEditableProjectFile, STORAGE_KEY });
+Object.assign(window, { KIT_RATIOS,kitProfileKey,kitProfile,kitText,kitItems,kitItemDefault,kitElement,applyKitToCopy,positionStudioSlots,STUDIO_TEXT_ROLES, seedStudioText, positionStudioBrand, slideFontRole, uid, clamp, now, SIZE_PRESETS, defaultCanvas, newElement, framePhotoContext, photoCutoutContext, photoCutoutPatch, isSquareFrame, photoCropContext, photoCropRect, photoImageStyle, photoFilterStyle, photoSizePatch, newProject, newBlankProject, defaultBrand, defaultCarousel, reducer, initialState, computeSnapGuides, brandBackgroundElements, reflowBrandBackground, SLIDE_TEXT_STYLES, newEyebrowText, slideTextRole, styleSlideText, cleanSlideSwipe, starterBackgroundElements, StoreCtx, useStore, StoreProvider, activeProject, activeCanvas, useMediaQuery, useIsMobile, alignElementsToPage, exportEditableProjectFile, parseEditableProjectFile, STORAGE_KEY });
 
 

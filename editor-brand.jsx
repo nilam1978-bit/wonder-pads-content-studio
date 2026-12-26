@@ -276,6 +276,10 @@ function BrandPanel({ showQuickPlacement = true, showHeading = true, compact = f
   const addHandle = (handle) => {
     if (!canvas) return;
     const w = canvas.w;
+    if(kitProfile(canvas,brand).place?.[handle.id]){
+      dispatch({type:'add-element',element:kitElement(handle.id,handle.value,canvas,brand)});
+      return;
+    }
     if(brand.brandPositions?.[handle.id]){
       const text=newElement('text',{text:handle.value,fromBrand:true,role:'handleText',fontFamily:brand.fontBody});
       const placed=positionStudioBrand(text,canvas,brand,handle.id);
@@ -515,19 +519,11 @@ function BrandKitSection({ onOpenEditor }) {
 
   return (
     <div className="wpr-brand-kit-section" style={{ padding: '10px 40px 30px', maxWidth: 1400, margin: '0 auto', width: '100%', boxSizing: 'border-box' }}>
-      <div style={{ marginBottom: 18, display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 }}>
-        <div>
-          <h2 style={{ margin: 0, fontFamily: 'DM Serif Display', fontWeight: 400, fontSize: 24, color: 'var(--ink)' }}>
-            Brand kit
-          </h2>
-          <p style={{ margin: '2px 0 0', color: 'var(--ink-3)', fontSize: 13 }}>
-            Your logo, handles and colors, reused across every design
-          </p>
-        </div>
-        <button className="btn btn-tonal" onClick={() => setOpen(true)}>
-          <Icon name="brand_kit" size={14} /> Edit brand kit
-        </button>
-      </div>
+      <button className="btn" style={{display:'flex',alignItems:'center',justifyContent:'center',gap:8,
+        width:'100%',minHeight:46,marginBottom:14,background:'#78265f',color:'#fff',border:0,
+        borderRadius:12,fontSize:16,fontWeight:700,whiteSpace:'nowrap'}} onClick={() => setOpen(true)}>
+        <Icon name="brand_kit" size={19} /> Edit brand kit
+      </button>
 
       <div style={{
         display: 'grid', gridTemplateColumns: 'minmax(220px, 300px) 1fr auto',
@@ -614,37 +610,93 @@ function BrandKitSection({ onOpenEditor }) {
   );
 }
 
-function BrandKitModal({ onClose }) {
-  const { state, dispatch } = useStore();
-  const brand = state.brand;
-  const fileRef = bR(null);
-  const fontRequests = bR({});
-  const [logoTab,setLogoTab]=React.useState('presets');
-  const [logoSizeDraft,setLogoSizeDraft]=React.useState(String(coverLogoPixels(brand)));
-  React.useEffect(()=>setLogoSizeDraft(String(coverLogoPixels(brand))),[brand.coverLogoSize]);
-
-  const update = (patch) => dispatch({ type: 'update-brand', patch });
-  const handleLogoUpload = (e) => {
-    const f = e.target.files?.[0];
-    if (!f) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => update({ logo: ev.target.result });
-    reader.readAsDataURL(f);
-    e.target.value = '';
+// Match the five sage swatches in the editor's Plum, pink & sage palette.
+const KIT_SAGE=['#DDE5D5','#C4D1B7','#A8BA98','#839972','#60774F'];
+function withKitColours(current,shades){
+  const seen=new Set(current.map(c=>c.toUpperCase()));
+  return [...current,...shades.filter(c=>!seen.has(c))];
+}
+const KIT_SECTIONS=['Brand identity','Typography','Placement','Colours','Handles','Voice'];
+const KIT_KINDS=['Cover','Content','Closing'];
+function KitRow({names,value,choose,label}){
+  const ref=bR(null);
+  React.useLayoutEffect(()=>{
+    const node=ref.current,active=node.querySelector('[aria-pressed=true]');
+    if(!active)return;
+    const r=active.getBoundingClientRect(),b=node.getBoundingClientRect();
+    if(r.left<b.left)node.scrollLeft+=r.left-b.left;
+    else if(r.right>b.right)node.scrollLeft+=r.right-b.right;
+  },[value]);
+  return <div ref={ref} className="kit-row" role="group" aria-label={label}>{names.map(entry=>{
+    const [key,name]=Array.isArray(entry)?entry:[entry,entry];
+    return <button key={key} aria-pressed={key===value} onClick={()=>choose(key)}>{name}</button>;
+  })}</div>;
+}
+function BrandKitModal({onClose}){
+  const {state,dispatch:commit}=useStore();
+  const [brand,setBrand]=bS(state.brand),fileRef=bR(null);
+  const [section,select]=bS(()=>{try{const last=localStorage.getItem('kit-section');if(KIT_SECTIONS.includes(last))return last;}catch{}return 'Brand identity';});
+  const [ratio,setRatio]=bS('4:5'),[kind,setKind]=bS('Content');
+  const [loading,setLoading]=bS(false);
+  const dispatch=action=>setBrand(current=>reducer({...state,brand:current},action).brand);
+  const update=patch=>setBrand(current=>({...current,...patch}));
+  const handleLogoUpload=e=>{
+    const file=e.target.files?.[0];if(!file)return;
+    setLoading(true);
+    const reader=new FileReader();
+    reader.onload=()=>update({logo:reader.result});
+    reader.onloadend=()=>setLoading(false);
+    reader.readAsDataURL(file);e.target.value='';
   };
-
-  return (
-    <div className="modal-back" onClick={onClose}>
-      <div className="modal" onClick={e => e.stopPropagation()}
-        style={{ maxWidth: 640, width: '92%', maxHeight: '88vh', overflowY: 'auto', overflowX: 'hidden', padding: 28, boxSizing: 'border-box' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
-          <div>
-            <h3 style={{ margin: 0, fontFamily: 'DM Serif Display', fontWeight: 400, fontSize: 26 }}>Brand kit</h3>
-            <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--ink-3)' }}>These flow into every design you create.</p>
-          </div>
-          <button className="icon-btn" onClick={onClose}><Icon name="x" size={16} /></button>
-        </div>
-
+  const save=()=>{
+    const patch=Object.fromEntries(Object.entries(brand).filter(([key,value])=>value!==state.brand[key]));
+    if(Object.keys(patch).length)commit({type:'update-brand',patch});
+    onClose();
+  };
+  const close=()=>{if(brand===state.brand||confirm('Discard unsaved Brand Kit changes?'))onClose();};
+  const visual=section==='Typography'||section==='Placement';
+  return <div className="modal-back" onClick={close}>
+    <div className="modal kit-edit" role="dialog" aria-modal="true" aria-label="Edit Brand Kit" onClick={e=>e.stopPropagation()}>
+      <style>{`
+        .modal.kit-edit{width:min(100%,570px);max-width:100%;height:min(var(--studio-viewport-height,100dvh),920px);max-height:100dvh;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);color:#432238;background:#fff}
+        .kit-edit *{box-sizing:border-box}
+        .kit-edit>header,.kit-line{display:flex;align-items:center;gap:6px}
+        .kit-edit>header{padding:4px 12px;justify-content:space-between;border-bottom:1px solid #f1e2ec}
+        .kit-edit h2{font:22px/1.1 'DM Serif Display',serif;margin:0}
+        .kit-edit button,.kit-edit select,.kit-edit input:not([type=range]){border-radius:9px;border:1px solid #e7d5e0;background:#fff;color:#572342;font:600 12px 'Plus Jakarta Sans',sans-serif;min-height:35px;padding:5px 9px;min-width:0}
+        .kit-edit button[aria-pressed=true],.kit-edit button.kit-save{background:#78265f;color:white;border-color:#78265f}
+        .kit-edit button:disabled{opacity:.45}
+        .kit-edit .kit-row{display:flex;gap:4px;overflow-x:auto;flex:none;scrollbar-width:none;padding:4px 0}
+        .kit-edit>.kit-row{padding:6px 10px;border-bottom:1px solid #f3e7ef}
+        .kit-row button{flex:none;white-space:nowrap}
+        .kit-row button[aria-pressed=false]{background:#fcf8f7;border-color:transparent}
+        .kit-content{min-height:0;overflow:auto;overscroll-behavior:contain;padding:12px}
+        .kit-content input.text-input,.kit-content textarea{font-size:16px}
+        .kit-content .color-remove{opacity:1!important;min-height:22px;padding:2px}.kit-edit .kit-line input[type=search]{width:60px}
+        .kit-content.kit-visual{padding:0 10px 10px}
+        .kit-visual .kit-row{flex:1;min-width:0}
+        .kit-visual .kit-row button{flex:1 0 auto;padding-inline:7px}
+        .kit-visual .kit-row button[aria-pressed=true]{background:#f7dfef;color:#742458;border-color:transparent}
+        .kit-visual .kit-line{margin:4px 0;justify-content:space-between;font-size:12px}
+        .kit-visual .kit-line select,.kit-visual input[type=range]{flex:1;min-width:0;accent-color:#78265f}
+        .kit-visual .kit-line input[type=number]{width:58px;text-align:center;font-size:16px;padding:3px}
+        .kit-visual .kit-line label{flex:none}
+        .kit-visual .kit-stage{position:relative;margin:6px auto 9px;background:#fff0f5;box-shadow:0 2px 10px #55204223;overflow:hidden;container-type:inline-size}
+        .kit-visual .kit-stage button{position:absolute;min-height:0;min-width:0;padding:0;border:none;border-radius:0;background:none;white-space:pre-wrap;overflow-wrap:anywhere;user-select:none;-webkit-user-select:none}
+        .kit-visual .kit-stage button[data-active=true]{outline:1.5px solid #9c256c;outline-offset:1px;z-index:3}
+        .kit-visual .kit-stage button[data-active=true]:after{content:'';position:absolute;width:7px;height:7px;right:-4px;bottom:-4px;border-radius:50%;background:white;border:1px solid #98225e}
+        .kit-visual .kit-stage button:disabled{opacity:1}
+        .kit-visual .kit-stage img{pointer-events:none;object-fit:contain;width:100%;height:100%}
+        .kit-visual .kit-stage [data-muted=true]{filter:grayscale(1);opacity:.38!important}
+        .kit-visual .kit-line .kit-plain{border:0;color:#78265f}
+        .kit-edit .kit-line .kit-stretch{flex:1}
+      `}</style>
+      <header><button aria-label="Back" onClick={close}><Icon name="arrow_left" size={18}/></button>
+        <h2>Edit Brand Kit</h2><button className="kit-save" disabled={loading} onClick={save}>Save</button></header>
+      <KitRow label="Brand Kit sections" names={KIT_SECTIONS} value={section} choose={name=>{select(name);try{localStorage.setItem('kit-section',name);}catch{}}}/>
+      <div key={visual?'visual':section} className={'kit-content'+(visual?' kit-visual':'')}>
+        {visual&&<KitCanvas {...{brand,update,kind,setKind,ratio,setRatio}} placement={section==='Placement'}/>}
+{section==='Brand identity'&&<>
         {/* Logo */}
         <ModalSection label="Logo">
           <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
@@ -672,13 +724,6 @@ function BrandKitModal({ onClose }) {
             </div>
           </div>
         </ModalSection>
-
-        <ModalSection label="Cover logo size">
-          <div role="tablist" aria-label="Cover logo sizing" style={{display:'flex',gap:8,marginBottom:10}}>{[['presets','Presets'],['custom','Custom size']].map(([id,label])=><button key={id} role="tab" aria-selected={logoTab===id} className={'btn '+(logoTab===id?'btn-primary':'btn-tonal')} onClick={()=>setLogoTab(id)}>{label}</button>)}</div>
-          {logoTab==='presets'?<div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{[[64,'Small'],[88,'Medium'],[140,'Large'],[DEFAULT_COVER_LOGO_SIZE,'250 px']].map(([size,label])=><button key={size} className="btn btn-tonal" aria-pressed={coverLogoPixels(brand)===size} onClick={()=>update({coverLogoSize:size})}>{label}</button>)}</div>:<label style={{display:'grid',gap:6,fontSize:12}}>Logo size on a 1080px slide ({MIN_COVER_LOGO_SIZE} to {MAX_COVER_LOGO_SIZE}px)<input aria-label="Cover logo size" className="text-input" type="number" min={MIN_COVER_LOGO_SIZE} max={MAX_COVER_LOGO_SIZE} value={logoSizeDraft} onChange={e=>setLogoSizeDraft(e.target.value)} onBlur={()=>{const n=coverLogoPixels({coverLogoSize:logoSizeDraft});setLogoSizeDraft(String(n));update({coverLogoSize:n});}} /></label>}
-          <p style={{fontSize:12,color:'var(--ink-3)'}}>Applies to editable cover logos in previews and saved designs. Logos built into floral artwork keep their original size.</p>
-        </ModalSection>
-
         {/* Text */}
         <ModalSection label="Shop name">
           <input className="text-input" value={brand.shopName}
@@ -692,8 +737,7 @@ function BrandKitModal({ onClose }) {
             placeholder="Your one stop shop for healthy menstruation" />
         </ModalSection>
 
-        <StudioDefaults brand={brand} update={update}/>
-        <ModalSection label="Fonts">
+        <ModalSection label="Shop name and handle fonts">
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <div>
               <div style={{ fontSize: 10, color: 'var(--ink-3)', marginBottom: 4 }}>Heading font</div>
@@ -711,26 +755,8 @@ function BrandKitModal({ onClose }) {
             </div>
           </div>
         </ModalSection>
-
-        <ModalSection label="Fonts for all slides & posts">
-          <p style={{fontSize:12,color:'var(--ink-3)',lineHeight:1.5}}>Choose the font for text after # and ##. Changes apply to headings in every saved design and draft, and to new posts. Text and positions stay in place; check wrapping after changing fonts.</p>
-          <div style={{display:'grid',gap:12}}>
-            {[['slideFontHeading','# Heading'],['slideFontSubheading','## Subheading']].map(([key,label])=><label key={key} style={{display:'grid',gap:5,fontSize:12}}>{label}
-              <select aria-label={label+' font'} className="pk-select" style={{width:'100%',fontFamily:brand[key]||'inherit',padding:'10px 24px 10px 12px'}} value={brand[key]||''} onChange={async e=>{
-                const family=e.target.value;
-                const request=(fontRequests.current[key]||0)+1; fontRequests.current[key]=request;
-                if(family)await fontChangePatch({fontWeight:400},family);
-                if(fontRequests.current[key]===request)update({[key]:family});
-              }}>
-                <option value="">Use template font</option>
-                {ALL_FONT_OPTIONS.map(f=><option key={f.family} value={f.family}>{f.label}</option>)}
-              </select>
-              <div role="group" aria-label={label+' style'} style={{display:'flex',flexWrap:'wrap',gap:8}}>{[['bold','Bold'],['italic','Italic'],['underline','Underline']].map(([style,name])=><button type="button" key={style} className={"btn "+(brand[key+'Style']?.[style]?'btn-primary':'btn-tonal')} aria-label={label+' '+name} aria-pressed={!!brand[key+'Style']?.[style]} onClick={e=>{e.preventDefault();update({[key+'Style']:{...brand[key+'Style'],[style]:!brand[key+'Style']?.[style]}});}}>{name}</button>)}<button type="button" className="btn btn-ghost" onClick={e=>{e.preventDefault();update({[key+'Style']:{}});}}>Reset style</button></div>
-              <span style={{fontFamily:brand[key]||'inherit',fontSize:key==='slideFontHeading'?23:18,fontWeight:brand[key+'Style']?.bold?700:400,fontStyle:brand[key+'Style']?.italic?'italic':'normal',textDecoration:brand[key+'Style']?.underline?'underline':'none'}}>Your flow. Your comfort.</span>
-            </label>)}
-          </div>
-        </ModalSection>
-
+</>}
+{section==='Handles'&&<>
         <ModalSection label="Social handles" action={
           <button className="btn btn-ghost" style={{ fontSize: 12 }}
             onClick={() => dispatch({ type: 'add-brand-handle', handle: { platform: 'instagram', value: '' } })}>
@@ -758,8 +784,9 @@ function BrandKitModal({ onClose }) {
             ))}
           </div>
         </ModalSection>
-
-        <ModalSection label="Brand colors" action={
+</>}
+{section==='Colours'&&<>
+        <ModalSection label="Brand colours" action={
           <button className="btn btn-ghost" style={{ fontSize: 12 }}
             onClick={() => dispatch({ type: 'add-brand-color', color: '#F1CFEA' })}>
             <Icon name="plus" size={12} /> Add
@@ -782,9 +809,9 @@ function BrandKitModal({ onClose }) {
                     background: 'white', boxShadow: 'var(--shadow-sm)',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                     color: 'var(--pink-600)', border: '1px solid var(--line)',
-                    opacity: 0, transition: 'opacity .1s',
+                    opacity: 1,
                   }}
-                  onMouseEnter={e => e.currentTarget.style.opacity = '1'}
+                  aria-label={'Remove '+c}
                   className="color-remove"
                 >
                   <Icon name="x" size={10} />
@@ -793,8 +820,21 @@ function BrandKitModal({ onClose }) {
             ))}
           </div>
         </ModalSection>
-
-        {/* Voice examples — real posts the AI learns from */}
+        <ModalSection label="Sage green" action={
+          <button disabled={KIT_SAGE.every(c=>brand.colors.some(v=>v.toUpperCase()===c))}
+            onClick={()=>setBrand(b=>({...b,colors:withKitColours(b.colors,KIT_SAGE)}))}>Add all</button>
+        }>
+          <div style={{display:'flex',gap:8}}>
+            {KIT_SAGE.map(c=>{
+              const added=brand.colors.some(v=>v.toUpperCase()===c);
+              return <button key={c} title={c} aria-label={(added?'Already added ':'Add ')+c} disabled={added}
+                style={{background:c,width:44,height:44,borderRadius:12,opacity:1,color:c==='#60774F'?'white':'#26351e'}}
+                onClick={()=>setBrand(b=>({...b,colors:withKitColours(b.colors,[c])}))}>{added?'✓':''}</button>;
+            })}
+          </div>
+        </ModalSection>
+</>}
+{section==='Voice'&&<>
         <ModalSection label="Voice examples" action={
           <button className="btn btn-ghost" style={{ fontSize: 12 }}
             onClick={() => dispatch({ type: 'add-voice-example', example: { text: '' } })}>
@@ -854,15 +894,11 @@ function BrandKitModal({ onClose }) {
             )}
           </div>
         </ModalSection>
-
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 20 }}>
-          <button className="btn btn-primary" onClick={onClose}>Done</button>
-        </div>
+</>}
       </div>
     </div>
-  );
+  </div>;
 }
-
 function ModalSection({ label, action, children }) {
   return (
     <div style={{ marginBottom: 20 }}>
@@ -885,65 +921,111 @@ Object.assign(window, {
 });
 
 
-
-function StudioDefaults({brand,update}){
-  const text=brand.newTextDefaults||{},positions=brand.brandPositions||{};
-  const [selected,setSelected]=React.useState('logo');
-  const choices=[['logo','Logo',140],['shopName',brand.shopName,50],['tagline',brand.tagline,26],
-    ...(brand.handles||[]).map(h=>[h.id,h.value,28])].filter(([,label])=>label);
-  const [key,label,size]=choices.find(([id])=>id===selected)||choices[0];
-  const pref=positions[key]||{x:.5,y:.5,size};
-  const setPosition=patch=>update({brandPositions:{...positions,[key]:{...pref,...patch}}});
-  const drag=React.useRef(null);
-  const page={w:1080,h:1350};
-  const field={width:'100%',minWidth:0,padding:6,fontSize:14};
+function KitCanvas({brand,update,placement,kind,setKind,ratio,setRatio}){
+  const [selectedRole,setRole]=bS('body'),[item,selectItem]=bS('logo'),[query,search]=bS('');
+  const [zoom,setZoom]=bS(false),drag=bR(null);
+  const [,w,h]=KIT_RATIOS.find(r=>r[0]===ratio);
+  const canvas={w,h,slideKind:kind==='Cover'?'hook':kind==='Closing'?'cta':'content'};
+  const id=kitProfileKey(canvas),profiles=brand.slideProfiles||{},profile=profiles[id]||{};
+  const items=kitItems(brand),active=items.find(i=>i[0]===item)||items[0];
+  const role=selectedRole==='cta'&&kind!=='Closing'?'body':selectedRole;
+  const key=placement?active[0]:role,group=placement?'place':'type';
+  const defaults={eyebrow:['CLOTH PAD GUIDE',30],heading:[kind==='Closing'?'Ready to try cloth?':'How many cloth pads do I need?',kind==='Cover'?90:72],subheading:['Start with your routine',46],body:['Think about how often you wash and how long your pads take to dry.',42],cta:['Save this for later',44]};
+  const available=Object.keys(defaults).filter(r=>r!=='cta'||kind==='Closing');
+  const typeFor=r=>({family:r==='heading'?'DM Serif Display':'Montserrat',size:defaults[r][1],align:'left',lineHeight:r==='body'?1.4:1.15,letterSpacing:r==='eyebrow'?4:0,fontWeight:['subheading','eyebrow'].includes(r)?700:400,...Object.fromEntries(Object.entries(brand.newTextDefaults?.[r]||{}).filter(([,v])=>v)),...profile.type?.[r]});
+  const visibleByDefault=k=>{
+    const platform=brand.handles.find(h=>h.id===k)?.platform;
+    return k==='logo'?kind!=='Content':platform==='instagram'?kind!=='Cover':platform==='website'&&kind==='Closing';
+  };
+  const placeFor=k=>profile.place?.[k]||{...kitItemDefault(k,brand),visible:visibleByDefault(k)};
+  const value=placement?placeFor(key):typeFor(key);
+  const put=(entry,targets=[kind])=>{
+    const next={...profiles};
+    for(const name of targets){
+      if(!placement&&key==='cta'&&name!=='Closing')continue;
+      const bucket=ratio+'-'+name,old=next[bucket]||{},fields={...old[group]};
+      if(entry)fields[key]=entry;else delete fields[key];
+      next[bucket]={...old,[group]:fields};
+    }
+    update({slideProfiles:next});
+  };
+  const change=patch=>put({...value,...(placement?{visible:true}:{}),...patch});
+  const [,redraw]=bS(0);
+  React.useEffect(()=>{
+    let live=true;
+    if(!placement)fontChangePatch({fontWeight:value.fontWeight,italic:value.italic},value.family).then(()=>{if(live)redraw(n=>n+1);}).catch(()=>{});
+    return ()=>{live=false;};
+  },[placement,value.family,value.fontWeight,value.italic]);
+  const art=React.useMemo(()=>searchIllustrations('pad stack','').find(a=>!a.crop)||searchIllustrations('pad','').find(a=>!a.crop),[]);
+  const scaled=w/1080;
+  const sampleBrand={...brand,slideProfiles:{[id]:{place:Object.fromEntries(items.map(([k])=>[k,placeFor(k)]))}}};
+  const placed=items.map(([k,label,v])=>[k,label,kitElement(k,v,canvas,sampleBrand)]);
+  const el=placed.find(([k])=>k===active[0])[2];
+  const wide=w>h, left=w*.07,width=w*(wide?.59:.86);
+  let y=h*.09;
+  const roles=available.filter(r=>r===role||(kind==='Closing'?['heading','cta','body']:kind==='Cover'?['heading','subheading','eyebrow']:['eyebrow','heading','subheading','body']).includes(r));
+  const text=roles.map(r=>{
+    const words=wide?{heading:'How many pads?',subheading:'Your routine',body:'Allow time for drying.',cta:'Save for later'}:{};
+    const style=typeFor(r),e=kitText(newElement('text',{text:words[r]||defaults[r][0],x:left,y,w:r==='eyebrow'?width*.8:width}),style,scaled);
+    y+=e.h+h*.025;
+    return [r,e];
+  });
+  const box=e=>({left:100*e.x/w+'%',top:100*e.y/h+'%',width:100*e.w/w+'%',height:100*e.h/h+'%',
+    fontFamily:e.fontFamily,fontSize:(e.fontSize||28)*100/w+'cqw',fontWeight:e.fontWeight,fontStyle:e.italic?'italic':'normal',textDecoration:e.underline?'underline':'none',
+    textAlign:e.align,lineHeight:e.lineHeight,letterSpacing:(e.letterSpacing||0)*100/w+'cqw',color:'#372431'});
+  const slider=(label,field,min,max,step)=><label className="kit-line">{label}<input type="range" {...{min,max,step}} value={value[field]} onChange={e=>change({[field]:Number(e.target.value)})}/><output>{value[field]}</output></label>;
+  const faces=ALL_FONT_OPTIONS.filter(f=>!query||f.family===value.family||f.family.toLowerCase().includes(query.toLowerCase()));
   return <>
-    <ModalSection label="New text defaults">
-      <p style={{fontSize:12}}>Leave a field empty to keep the layout setting. Sizes are in pixels. Existing designs stay unchanged.</p>
-      {Object.entries(STUDIO_TEXT_ROLES).filter(([id])=>id!=='custom').map(([id,name])=>{
-        const item=text[id]||{};
-        const patch=change=>update({newTextDefaults:{...text,[id]:{...item,...change}}});
-        return <div key={id} style={{display:'grid',gridTemplateColumns:'85px 1fr 66px',gap:5,alignItems:'center',marginBottom:6,fontSize:13}}>
-          <span>{name}</span>
-          <select className="pk-select" style={field} aria-label={name+' default font'} value={item.family||''} onChange={e=>patch({family:e.target.value})}>
-            <option value="">Layout</option>
-            {ALL_FONT_OPTIONS.map(f=><option key={f.family} value={f.family}>{f.label}</option>)}
-          </select>
-          <input type="number" inputMode="numeric" min="1" max="400" className="text-input" style={field} placeholder="px" aria-label={name+' default size'} value={item.size||''} onChange={e=>patch({size:clamp(Number(e.target.value),0,400)})}/>
-        </div>;
+    <div className="kit-line"><KitRow names={KIT_KINDS} label="Slide type" value={kind} choose={setKind}/>
+      <select style={{flex:'0 0 82px'}} aria-label="Aspect ratio" value={ratio} onChange={e=>setRatio(e.target.value)}>{KIT_RATIOS.map(([name])=><option key={name}>{name}</option>)}</select></div>
+    <div className="kit-stage" style={{aspectRatio:w+'/'+h,width:zoom?'100%':'min(100%, '+(42*w/h)+'dvh)'}}>
+      {text.map(([r,e])=><button key={r} aria-label={'Select '+STUDIO_TEXT_ROLES[r]} data-active={!placement&&r===role} data-muted={placement} disabled={placement} style={{...box(e),color:r==='eyebrow'||r==='subheading'?'#822959':'#35232e'}} onClick={()=>setRole(r)}>{e.text}</button>)}
+      {art&&<img data-muted={placement} alt="" src={art.src} style={{position:'absolute',left:wide?'65%':'25%',width:wide?'29%':'50%',top:wide?'23%':100*y/h+'%',height:wide?'52%':Math.max(0,87-100*y/h)+'%',pointerEvents:'none'}}/>}
+      {placed.map(([k,label,e])=>{
+        const current=placement&&k===key;
+        const visible=placeFor(k).visible;
+        if(!visible&&!current)return null;
+        return <button key={k} disabled={!placement} aria-label={'Select '+label} data-active={current} data-muted={placement&&!current}
+          style={{...box(e),touchAction:placement?'none':'auto',zIndex:current?4:placement?2:0,pointerEvents:placement?'auto':'none'}}
+          onClick={()=>selectItem(k)}
+          onPointerDown={ev=>{
+            selectItem(k);ev.currentTarget.setPointerCapture(ev.pointerId);
+            const rect=ev.currentTarget.parentElement.getBoundingClientRect();
+            drag.current={k,x:ev.clientX,y:ev.clientY,start:placeFor(k),dx:rect.width*(1-e.w/w),dy:rect.height*(1-e.h/h)};
+          }}
+          onPointerMove={ev=>{
+            const d=drag.current;
+            if(d?.k!==k||key!==k||!ev.currentTarget.hasPointerCapture(ev.pointerId))return;
+            change({visible:true,x:clamp(d.start.x+(ev.clientX-d.x)/Math.max(1,d.dx),0,1),y:clamp(d.start.y+(ev.clientY-d.y)/Math.max(1,d.dy),0,1)});
+          }} onLostPointerCapture={()=>{drag.current=null;}}>
+          {k==='logo'?<img src={e.src} draggable={false} alt="Logo"/>:e.text}
+        </button>;
       })}
-    </ModalSection>
-    <ModalSection label="Brand size and position">
-      <select className="pk-select" style={field} aria-label="Brand item" value={key} onChange={e=>setSelected(e.target.value)}>
-        {choices.map(([id,name])=><option key={id} value={id}>{name}</option>)}
-      </select>
-      <p style={{fontSize:12}}>Drag the selected item on this 4:5 preview. Saved positions also adapt to square posts.</p>
-      <div style={{position:'relative',margin:'10px auto',width:'min(100%,240px)',aspectRatio:'4/5',overflow:'hidden',background:'#fffafa',border:'1px solid #dbbfce',containerType:'inline-size'}}>
-        {choices.filter(([id])=>id===key||positions[id]).map(([id,name])=>{
-          const active=id===key,logo=id==='logo',pos=active?pref:positions[id];
-          const el=positionStudioBrand({type:logo?'image':'text',text:name,fontFamily:id==='shopName'?brand.fontHeading:brand.fontBody,lineHeight:1.2,fontWeight:400,letterSpacing:0},page,{brandPositions:{[id]:pos}},id);
-          return <div key={id} style={{position:'absolute',left:el.x/10.8+'%',top:el.y/13.5+'%',width:el.w/10.8+'%',height:el.h/13.5+'%',fontSize:(el.fontSize||40)/10.8+'cqw',fontFamily:el.fontFamily,textAlign:'center',lineHeight:1.2,outline:active?'2px solid #97527c':'none',opacity:active?1:.55,zIndex:active?1:0,touchAction:'none',userSelect:'none',cursor:'move',pointerEvents:active?'auto':'none'}}
-            onPointerDown={e=>{
-              e.currentTarget.setPointerCapture(e.pointerId);
-              const box=e.currentTarget.parentElement.getBoundingClientRect();
-              drag.current={startX:e.clientX,startY:e.clientY,...pos,w:box.width*(1-el.w/page.w),h:box.height*(1-el.h/page.h)};
-            }}
-            onPointerMove={e=>{
-              const d=drag.current;
-              if(!d||!e.currentTarget.hasPointerCapture(e.pointerId))return;
-              setPosition({x:d.w>0?clamp(d.x+(e.clientX-d.startX)/d.w,0,1):0,y:d.h>0?clamp(d.y+(e.clientY-d.startY)/d.h,0,1):0});
-            }} onLostPointerCapture={()=>{drag.current=null;}}>
-            {logo&&brand.logo?<img draggable={false} src={brand.logo} alt="Logo" style={{width:'100%',height:'100%',objectFit:'contain',pointerEvents:'none'}}/>:name}
-          </div>;
-        })}
-      </div>
-      <label style={{display:'flex',alignItems:'center',gap:8,fontSize:13}}>Size
-        <input type="range" min={key==='logo'?32:12} max={key==='logo'?500:100} value={pref.size} style={{flex:1,minWidth:0}} onChange={e=>setPosition({size:Number(e.target.value)})}/>{pref.size}px
-      </label>
-      <div style={{display:'flex',gap:8,marginTop:8}}>
-        <button type="button" className="btn btn-tonal" onClick={()=>setPosition({x:.5,y:.5})}>Centre</button>
-        <button type="button" className="btn btn-tonal" disabled={!positions[key]} onClick={()=>{const next={...positions};delete next[key];update({brandPositions:next});}}>Reset item</button>
-      </div>
-    </ModalSection>
+    </div>
+    {!placement&&y>h&&<small role="status">Text extends past the sample. Reduce size or spacing.</small>}
+    <div className="kit-line"><KitRow label={placement?'Brand element':'Text style'} names={placement?items:available.map(r=>[r,STUDIO_TEXT_ROLES[r]])} value={key} choose={placement?selectItem:setRole}/>
+      <button aria-label="Toggle larger preview" onClick={()=>setZoom(!zoom)}>{zoom?'−':'+'}</button></div>
+    {placement?<><div className="kit-line"><label><input type="checkbox" checked={value.visible} onChange={e=>change({visible:e.target.checked})}/> Show on {kind.toLowerCase()}</label>{value.visible?'Drag to position':'Hidden · drag to show'}</div>
+      {slider('Size','size',key==='logo'?30:12,key==='logo'?420:104,1)}
+      <div className="kit-line" style={{flexWrap:"wrap"}}>{['x','y'].map(axis=>{
+        const limit=Math.max(0,Math.round(axis==='x'?w-el.w:h-el.h));
+        return <label key={axis}>{axis.toUpperCase()} <input type="number" min={0} max={limit} value={Math.round(el[axis])} onChange={e=>change({[axis]:clamp(+e.target.value/(limit||1),0,1)})}/></label>;
+      })}{['←','↔','→','↑','↕','↓'].map((symbol,i)=><button key={i} aria-label={['Left','Centre horizontally','Right','Top','Centre vertically','Bottom'][i]} onClick={()=>change({[i<3?'x':'y']:(i%3)/2})}>{symbol}</button>)}</div>
+    </>:<>
+      <div className="kit-line"><select aria-label="Font" value={value.family} onChange={e=>{change({family:e.target.value});search('');}}>{faces.map(f=><option key={f.family} value={f.family}>{f.label}</option>)}</select>
+      <button aria-label="Smaller" onClick={()=>change({size:Math.max(8,value.size-1)})}>−</button>
+      <input type="number" aria-label="Font size" min={8} max={300} value={value.size} onChange={e=>change({size:clamp(+e.target.value,1,300)})}/>
+      <button aria-label="Larger" onClick={()=>change({size:Math.min(300,value.size+1)})}>+</button></div>
+      <div className="kit-line"><input type="search" className="kit-stretch" aria-label="Filter fonts" placeholder="Find font" value={query} onChange={e=>search(e.target.value)}/>
+        <button aria-pressed={value.fontWeight>=600} onClick={()=>change({fontWeight:value.fontWeight>=600?400:700})}><b>B</b></button>
+        <button aria-pressed={!!value.italic} onClick={()=>change({italic:!value.italic})}><i>I</i></button>
+        <button aria-pressed={!!value.underline} onClick={()=>change({underline:!value.underline})}><u>U</u></button>
+        {['left','center','right'].map(a=><button key={a} aria-label={'Align '+a} aria-pressed={value.align===a} onClick={()=>change({align:a})}><Icon name={'align_'+a[0]} size={15}/></button>)}</div>
+      {slider('Line spacing','lineHeight',.8,2.4,.05)}
+      {slider('Letter spacing','letterSpacing',-3,12,.5)}
+    </>}
+    <div className="kit-line"><button className="kit-plain" onClick={()=>put(null)}>Reset item</button>
+      {(placement||key!=='cta')&&<button onClick={()=>{if(confirm('Copy this item to the other slide types at this ratio?'))put(value,KIT_KINDS);}}>Copy to other slides</button>}</div>
+    <small>New posts · {w} × {h} · Sample wording only</small>
   </>;
 }

@@ -1,9 +1,11 @@
 function ResizeCopyDialog({ project, onClose, onCreate }) {
   const dialog = React.useRef(null);
+  const {state}=useStore();
+  const [useKit,setUseKit]=React.useState(false);
   const [presetId, setPresetId] = React.useState('ig-story');
   const [index, setIndex] = React.useState(Math.max(0, project.canvases.findIndex(c => c.id === project.activeCanvasId)));
   const preset = SIZE_PRESETS.find(size => size.id === presetId);
-  const resized = React.useMemo(() => project.canvases.map(canvas => resizeSlideToFit(canvas, preset)), [project.canvases, preset]);
+  const resized = React.useMemo(() => project.canvases.map(canvas => {const fitted=resizeSlideToFit(canvas,preset);return useKit?applyKitToCopy(fitted,state.brand):fitted;}), [project.canvases,preset,useKit,state.brand]);
   const sameSize = project.canvases.every(canvas => canvas.w === preset.w && canvas.h === preset.h);
   const preview = resized[index];
   const textOverflow = preview.elements.some(el => el.type === 'text' && !el.hidden &&
@@ -29,6 +31,7 @@ function ResizeCopyDialog({ project, onClose, onCreate }) {
     <label>New size<select aria-label="New size" value={presetId} onChange={event => setPresetId(event.target.value)}>
       {SIZE_PRESETS.map(size => <option key={size.id} value={size.id}>{size.name} · {size.w} × {size.h}</option>)}
     </select></label>
+    <label><input type="checkbox" checked={useKit} onChange={e=>setUseKit(e.target.checked)}/> Use saved Brand Kit settings for this ratio</label>
     <p>Fits every slide proportionally and centres the layout on the new page.</p>
     <div className="studio-resize-preview">
       <MiniPreview canvas={preview} maxW={Math.min(350, window.innerWidth - 72)} maxH={Math.min(400, Math.round(window.innerHeight * .43))} />
