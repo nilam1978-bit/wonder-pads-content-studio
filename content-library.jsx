@@ -100,6 +100,10 @@ function ContentLibrary() {
   const [receipt,setReceipt]=React.useState(null),[addedOnly,setAddedOnly]=React.useState(false);
   const [section,setSection]=React.useState(()=>READY_CONTENT_SECTIONS.some(s=>s.id===browse.section)?browse.section:'all'),[format,setFormat]=React.useState(browse.format||''),[search,setSearch]=React.useState(browse.search||'');
   const [selected,setSelected]=React.useState(()=>studioSession.getItem('wpr-ready-selected')||''),[edit,setEdit]=React.useState(null),[upload,setUpload]=React.useState(false),[batch,setBatch]=React.useState(browse.batch||''),[notice,setNotice]=React.useState(''),[opening,setOpening]=React.useState(false);
+  React.useLayoutEffect(()=>{
+    const active=main.current?.querySelector?.('nav[aria-label="Library collections"] [aria-pressed=true]');
+    if(active)active.parentElement.scrollLeft=Math.max(0,active.offsetLeft-active.parentElement.offsetLeft-20);
+  },[tab,selected,upload]);
   React.useEffect(()=>{dispatch({type:'import-ready-posts',posts:window.WONDER_READY_POSTS||[]});},[]);
   React.useEffect(()=>{if(edit)editHeading.current?.focus();},[edit]);
   const posts=(state.calendar||[]).filter(p=>!p.libraryRemoved&&(p.packId==='wp-weeks-1-8'||p.packId==='user-uploads')).slice().sort(compareReadyLibraryPosts);
@@ -128,13 +132,15 @@ function ContentLibrary() {
     if(tab==='Website Q&A')return qa;
     if(tab==='Ready-made')return !qa&&p.packId==='wp-weeks-1-8';
     if(tab==='My Content')return !!p.idea||p.packId==='user-uploads'||groups.has(p.id);
+    if(tab==='Repurposed')return versions(p.id).length>0;
     if(tab==='Favourites')return !!(p.idea||p).favourite;
     return true;
   };
   const visible=filterReadyLibrary([...standalone,...posts].filter(matches),{section,format}).filter(p=>{
     const q=search.trim().toLowerCase();
-    return !q||filterReadyLibrary([p],{section,format,search}).length||versions(p.id).some(({version:v})=>[v.hook,v.outline,...v.formats.map(f=>f.text)].join(' ').toLowerCase().includes(q));
+    return !q||filterReadyLibrary([p],{section,format,search}).length||versions(p.id).some(({version:v})=>[REPURPOSE_ANGLES[v.angle]?.label,v.hook,v.outline,...v.formats.map(f=>f.text)].join(' ').toLowerCase().includes(q));
   }),post=posts.find(p=>p.id===selected),isDraft=post?.layout==='source-draft';
+  if(tab==='Repurposed'&&!addedOnly)visible.sort((a,b)=>Math.max(...groups.get(b.id).map(i=>i.updatedAt))-Math.max(...groups.get(a.id).map(i=>i.updatedAt)));
   const clearFilters=()=>{setTab("All");setProgress("");setSearch('');setSection('all');setFormat('');setAddedOnly(false);};
   const scrollKey='wpr-library-scroll-'+(post?post.id:'list');
   React.useEffect(()=>{studioSession.setItem('wpr-library-browse',JSON.stringify({section,format,search,batch,tab,progress}));},[section,format,search,batch,tab,progress]);
@@ -213,11 +219,11 @@ function ContentLibrary() {
     </label>;
   };
   return <div className="simple-shell ready-library-shell"><SimpleStudioStyles/><StudioSectionHeader title="Content library" icon="templates" className="library-heading"
-    actions={!post&&!upload&&<button className="library-add" type="button" aria-label="Add content" onClick={()=>setUpload(true)}>+ Add</button>} onBack={back} backLabel={post?'Back to all posts':'Home'}/><main ref={main} className="simple-content" onScroll={e=>studioSession.setItem(scrollKey,String(e.currentTarget.scrollTop))}><div className="simple-inner">
+    onBack={back} backLabel={post?'Back to all posts':'Home'}/><main ref={main} className="simple-content with-create" onScroll={e=>studioSession.setItem(scrollKey,String(e.currentTarget.scrollTop))}><div className="simple-inner">
     {!post?<>{!upload&&<>{receipt&&<LibraryImportNotice receipt={receipt} onOpen={()=>select(receipt.ids[0])} onView={viewAdded} onUndo={undoImport}/>}{addedOnly&&<div className="content-added-filter"><span>Showing your last addition</span><button className="simple-action simple-secondary" onClick={()=>setAddedOnly(false)}>Show all uploads</button></div>}{batch&&!receipt&&<div className="ready-library-tools"><button className="simple-action simple-secondary" onClick={undoImport}>Undo last import</button></div>}
       {addedOnly?countLabel:<div className="library-browse">
         <nav aria-label="Library collections">
-          {['All','Ready-made','Website Q&A','My Content','Favourites'].map(label=><button type="button" key={label} aria-label={label} aria-pressed={tab===label}
+          {['All','Repurposed','Ready-made','Website Q&A','My Content','Favourites'].map(label=><button type="button" key={label} aria-label={label} aria-pressed={tab===label}
             onClick={()=>{clearFilters();setTab(label);}}>{label==='Favourites'?<Icon name="heart" size={17}/>:label}</button>)}
         </nav>
         <div className="library-find">
@@ -233,7 +239,14 @@ function ContentLibrary() {
       </div>}</>}
       {upload&&<ContentUpload existing={posts} onImport={importBatch} onClose={()=>setUpload(false)}/>}
       {!upload&&<><style>{`
-        .library-heading .library-add{background:#76265b;color:white;border:0;border-radius:12px;padding:0 13px;min-height:38px;white-space:nowrap;font-size:14px;font-weight:700}
+        .post-list .rewrite-group{display:flex;flex-direction:column;min-width:0;max-width:none;gap:6px;margin:0;background:white;border-radius:15px;padding:12px;color:#53203e}
+        .rewrite-group .rewrite-switch{display:flex;gap:5px;overflow-x:auto}
+        .rewrite-switch button{border:0;background:#fbf1f8;color:#702657;border-radius:10px;font-weight:600;padding:9px;white-space:nowrap}
+        .rewrite-switch button[aria-pressed=true]{background:#702657;color:white}
+        .post-list .rewrite-group .rewrite-card{padding:0;border:none}
+        .post-list .rewrite-group .rewrite-card header strong{display:none}
+        .rewrite-group .rewrite-card header{justify-content:flex-end}
+        .post-list .rewrite-group small{color:#755269}
         @media(max-width:640px){.ready-library-shell .library-heading{gap:6px;padding:4px 12px 4px 6px}.ready-library-shell .library-heading .studio-section-heading h1{font-size:clamp(18px,5vw,21px)}}
         @media(max-width:370px){.ready-library-shell .library-heading .studio-section-icon{display:none}}
         .library-browse{display:grid;gap:7px;margin:0 0 10px;grid-template-columns:minmax(0,1fr)}
@@ -260,7 +273,8 @@ function ContentLibrary() {
         .post-summary strong,.post-summary .excerpt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;font-size:16px;line-height:1.3}
         .post-summary .excerpt{font-size:14px;color:#755269}
         .post-list .studio-quick{border-top:1px solid #f0dfea;border-radius:0;margin:0 6px;padding:5px 1px}
-      `}</style><div className="post-list">{visible.map(p=>{
+      `}</style>{tab==='Repurposed'&&<RewriteStyles/>}<div className="post-list">{visible.map(p=>{
+        if(tab==='Repurposed'&&!addedOnly)return <LibraryRewrites key={p.id} post={p} entries={versions(p.id)} search={search}/>;
         const item=p.idea||p,source=p.idea?p.idea.source:libraryRepurposeSource(p);
         const prepared=p.format==='Reel'||p.layout==='source-draft'?null:contentDraftFromPost(p);
         const count=prepared?.slides.length||0,n=versions(p.id).length;
@@ -298,7 +312,7 @@ function ContentLibrary() {
             <button type="button" className="quick-label" disabled={!source&&!p.idea} onClick={()=>p.idea?open():showRepurpose(dispatch,{input:source,postId:p.id,returnTo:{postId:p.id}})}>Repurpose</button>
           </StudioQuickActions>
         </article>;
-      })}</div>{!visible.length&&<div><p>No matching posts.</p><button type="button" className="simple-action simple-secondary" onClick={clearFilters}>Clear filters</button></div>}</>}
+      })}</div>{!visible.length&&<div><p>{tab==='Repurposed'&&!filtered?'Tap Repurpose on a Library post to save your first rewrite here.':'No matching posts.'}</p><button type="button" className="simple-action simple-secondary" onClick={clearFilters}>Clear filters</button></div>}</>}
     </>:<section className="ready-fields library-post-detail">
       <div className="library-post-heading">
         <div>
@@ -353,7 +367,7 @@ function ContentLibrary() {
           </article>)}
       </div>
     </section>}<SaveErrorBanner/>{!post&&notice&&<p role="alert">{notice}</p>}
-  </div></main>{!upload&&<StudioDock current="ready-content" change={id=>{select('');studioShow(dispatch,id);}}/>}</div>;
+  </div></main>{!upload&&<StudioDock current="ready-content" browse={()=>{select('');clearFilters();main.current?.scrollTo(0,0);}} upload={()=>{select('');setUpload(true);}} change={id=>{select('');studioShow(dispatch,id);}}/>}</div>;
 }
 Object.assign(window,{ContentLibrary});
 
