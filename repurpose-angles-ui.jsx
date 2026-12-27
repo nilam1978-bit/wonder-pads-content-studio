@@ -21,6 +21,11 @@ function returnToRepurposeFromCanvas(dispatch, project) {
   let seed;
   try { seed = JSON.parse(studioSession.getItem(REPURPOSE_CANVAS_RETURN_KEY) || 'null'); } catch {}
   studioSession.removeItem(REPURPOSE_CANVAS_RETURN_KEY);
+  if(seed?.library&&seed.ideaId===project.repurposeIdeaId){
+    studioSession.removeItem('wpr-ready-selected');
+    studioShow(dispatch,'ready-content');
+    return;
+  }
   if (seed?.mode === 'formats' && !project.repurposeIdeaId) showRepurpose(dispatch, seed);
   else if (seed?.ideaId && seed.ideaId === project.repurposeIdeaId) showRepurpose(dispatch, seed);
   else if (project.repurposeIdeaId) openRepurposeIdea(dispatch, project.repurposeIdeaId);
@@ -114,9 +119,10 @@ function RewriteCard({version, output, busy, feedback, edit, regenerate, copy, r
   </article>;
 }
 
-function RepurposeScreen() {
+function RepurposeScreen({embedded}={}) {
   const { state, dispatch } = useStore();
   const [seed] = React.useState(() => {
+    if(embedded)return {ideaId:embedded.idea.id};
     try { return JSON.parse(studioSession.getItem(REPURPOSE_SEED_KEY) || '{}') || {}; }
     catch { return {}; }
   });
@@ -134,6 +140,8 @@ function RepurposeScreen() {
   const [copyFallback, setCopyFallback] = React.useState('');
   const copyField = React.useRef(null);
   const operation = React.useRef(false);
+  const mounted=React.useRef(true);
+  React.useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
   const idea = ideas.find(item => item.id === ideaId);
   const source = idea?.source ?? '';
   const angles = idea?.angles ?? REPURPOSE_DEFAULT_ANGLES;
@@ -143,6 +151,7 @@ function RepurposeScreen() {
   const patch = changes => update({ patch: changes });
 
   React.useEffect(() => {
+    if(embedded)return;
     try { studioSession.removeItem(REPURPOSE_SEED_KEY); } catch {}
     if (!idea && typeof seed.input === 'string' && seed.input.trim()) {
       patch({ source: seed.input, ...(seed.postId ? { libraryPostId: seed.postId } : {}) });
@@ -170,7 +179,7 @@ function RepurposeScreen() {
     setIdeaId(id); setPickingPost(false); setError(''); setCopyFallback(''); setNotice('');
   };
   const rememberCanvasReturn = (nextMode = 'angles') => {
-    studioSession.setItem(REPURPOSE_CANVAS_RETURN_KEY, JSON.stringify({ ideaId, returnTo: seed.returnTo, mode: nextMode }));
+    studioSession.setItem(REPURPOSE_CANVAS_RETURN_KEY, JSON.stringify({ ideaId, library:!!embedded, returnTo: seed.returnTo, mode: nextMode }));
   };
   const newIdea = () => {
     setIdeaId(uid()); setNotice(''); setError(''); setCopyFallback('');
@@ -182,7 +191,7 @@ function RepurposeScreen() {
   const [target,setTarget]=React.useState('');
   const [focusId,setFocusId]=React.useState('');
   React.useEffect(()=>{
-    if(focusId)document.getElementById('version-'+focusId)?.scrollIntoView({block:'start'});
+    if(!embedded&&focusId)document.getElementById('version-'+focusId)?.scrollIntoView({block:'start'});
   },[focusId]);
   const run = async (key,label,task) => {
     if(operation.current)return;
@@ -198,6 +207,7 @@ function RepurposeScreen() {
     update({versions:results});
     setTarget('');
     if(results.length<selected.length)setNotice('Missing tones: '+selected.filter(a=>!results.some(v=>v.angle===a)).map(a=>REPURPOSE_ANGLES[a].label).join(', ')+'. Try those again.');
+    else if(embedded)embedded.choose(results[0].formats[0].id);
     else setFocusId(results[results.length-1].id);
   });
   const design=(key,version,output,kind,text,saved)=>run(key,saved?'Opening…':'Creating '+kind+'…',async()=>{
@@ -222,6 +232,7 @@ function RepurposeScreen() {
     draft.slides=prepareContentSlides(words,draft.settings);
     if(kind==='carousel'&&draft.slides.length<2)throw new Error('Could not separate the slides. Please try again.');
     await loadCarouselFonts(state.brand);
+    if(!mounted.current)return;
     const project={...contentProjectFromDraft(draft,state.brand),repurposeIdeaId:ideaId};
     const link=kind==='carousel'?{projectId:project.id}:{postId:project.id};
     if(output)update({versionId:version.id,outputId:output.id,outputPatch:link});
@@ -244,6 +255,21 @@ function RepurposeScreen() {
 
   const cards=versions.flatMap(version=>(version.formats.length?[...version.formats].reverse():[null])
     .map(output=>({version,output,key:output?.id||version.id})));
+  const renderCard=({version:v,output,key})=><RewriteCard key={key} version={v} output={output}
+          projects={state.projects} busy={!!busy} feedback={feedback(key)}
+          edit={text=>{
+            if(output)update({versionId:v.id,outputId:output.id,outputPatch:{text},versionPatch:v.rewrite?{hook:text.slice(0,90)}:{}});
+            else update({versionId:v.id,versionPatch:{hook:text,outline:''}});
+          }}
+          copy={text=>run(key,'Copying…',async()=>{if(await copyText(text))setNotice('Copied.');else setCopyFallback(text);})}
+          regenerate={()=>generate(key,v)}
+          remove={()=>{
+            if(!confirm('Delete this version? Saved designs will stay in My Work.'))return;
+            if(v.formats.length>1)update({versionId:v.id,versionPatch:{formats:v.formats.filter(f=>f.id!==output.id)}});
+            else update({removeVersion:v.id});
+          }}
+          design={(kind,text,saved)=>design(key,v,output,kind,text,saved)}/>;
+  if(embedded)return renderCard(embedded);
   return <div className="simple-shell rp-angle-shell">
     <SimpleStudioStyles/>
     <StudioSectionHeader title="Repurpose" icon="sparkles" onBack={back} disabled={!!busy}
@@ -252,20 +278,7 @@ function RepurposeScreen() {
     <StudioSourceTabs current="repurpose" disabled={!!busy}/>
     {pickingPost && <RepurposeLibraryPicker onClose={() => setPickingPost(false)} onPick={choosePost}/>}
     <main className="simple-content"><div className="simple-inner rp-angle-main">
-      <style>{`
-        .rp-angle-main .rewrite-card{padding:12px;border-radius:16px;background:white;border:1px solid #efd8e7;min-width:0;display:grid;gap:8px;color:#53203e}
-        .rewrite-card header,.rewrite-card footer,.rewrite-tones{display:flex;gap:5px;align-items:center}
-        .rewrite-card header strong{flex:1;overflow-wrap:anywhere;font-size:14px}
-        .rewrite-card button{border:1px solid #ead1e2;border-radius:10px;min-height:38px;padding:5px 8px;background:white;color:#76265b;font-weight:600;font-size:13px}
-        .rewrite-card header button{min-width:36px;display:grid;place-items:center}
-        .rewrite-card footer button{flex:1;background:#fcf1f8}
-        .rewrite-card p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.5;margin:0;color:#372534}
-        .rewrite-tones{flex-wrap:wrap}
-        .rewrite-card button[aria-pressed=true],.rewrite-card button.rewrite-go{background:#77265c;color:white;border-color:#77265c}
-        .rewrite-card button:disabled{opacity:.5}
-        .rewrite-card [role=alert]{color:#92223a}
-        .rp-angle-main>div[id^=version-]{display:grid;gap:8px;min-width:0}
-      `}</style>
+      <RewriteStyles/>
       <section className="rewrite-card">
         <header><strong>Your words</strong>
           <button disabled={!!busy} onClick={()=>setPickingPost(true)}>From Library</button>
@@ -280,21 +293,51 @@ function RepurposeScreen() {
       </section>
       {!!cards.length&&<strong>Rewritten versions · {cards.length}</strong>}
       {[...versions].reverse().map(v=><div id={'version-'+v.id} key={v.id}>
-        {cards.filter(c=>c.version===v).map(({output,key})=><RewriteCard key={key} version={v} output={output}
-          projects={state.projects} busy={!!busy} feedback={feedback(key)}
-          edit={text=>{
-            if(output)update({versionId:v.id,outputId:output.id,outputPatch:{text},versionPatch:v.rewrite?{hook:text.slice(0,90)}:{}});
-            else update({versionId:v.id,versionPatch:{hook:text,outline:''}});
-          }}
-          copy={text=>run(key,'Copying…',async()=>{if(await copyText(text))setNotice('Copied.');else setCopyFallback(text);})}
-          regenerate={()=>generate(key,v)}
-          remove={()=>{
-            if(!confirm('Delete this version? Saved designs will stay in My Work.'))return;
-            if(v.formats.length>1)update({versionId:v.id,versionPatch:{formats:v.formats.filter(f=>f.id!==output.id)}});
-            else update({removeVersion:v.id});
-          }}
-          design={(kind,text,saved)=>design(key,v,output,kind,text,saved)}/>)}
+        {cards.filter(c=>c.version===v).map(renderCard)}
       </div>)}
     </div></main>
   </div>;
 }
+
+function RewriteStyles(){
+  return (      <style>{`
+        .rp-angle-main .rewrite-card{padding:12px;border-radius:16px;background:white;border:1px solid #efd8e7;min-width:0;display:grid;gap:8px;color:#53203e}
+        .rewrite-card header,.rewrite-card footer,.rewrite-tones{display:flex;gap:5px;align-items:center}
+        .rewrite-card header strong{flex:1;overflow-wrap:anywhere;font-size:14px}
+        .rewrite-card button{border:1px solid #ead1e2;border-radius:10px;min-height:38px;padding:5px 8px;background:white;color:#76265b;font-weight:600;font-size:13px}
+        .rewrite-card header button{min-width:36px;display:grid;place-items:center}
+        .rewrite-card footer button{flex:1;background:#fcf1f8}
+        .rewrite-card p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.5;margin:0;color:#372534}
+        .rewrite-tones{flex-wrap:wrap}
+        .rewrite-card button[aria-pressed=true],.rewrite-card button.rewrite-go{background:#77265c;color:white;border-color:#77265c}
+        .rewrite-card button:disabled{opacity:.5}
+        .rewrite-card [role=alert]{color:#92223a}
+        .rp-angle-main>div[id^=version-]{display:grid;gap:8px;min-width:0}
+      `}</style>
+);
+}
+function LibraryRewrites({post,entries,search}){
+  const [chosen,choose]=React.useState('');
+  const query=search.trim().toLowerCase();
+  const items=entries.flatMap(({idea,version})=>(version.formats.length?version.formats:[null]).map(output=>({
+    idea,version,output,key:output?.id||version.id,
+    label:REPURPOSE_ANGLES[version.angle]?.label||version.angle,
+    text:output?.text??[version.hook,version.outline].join(' ')
+  }))).reverse().sort((a,b)=>b.idea.updatedAt-a.idea.updatedAt);
+  const matches=items.filter(item=>!query||[post.title,item.label,item.text].join(' ').toLowerCase().includes(query));
+  const available=matches.length?matches:items;
+  const active=available.find(item=>item.key===chosen)||available[0];
+  if(!active)return null;
+  const names=new Map();
+  return <section className="rp-angle-main rewrite-group">
+    <strong>{post.title}</strong>
+    <small>{items.length} {items.length===1?'version':'versions'} · Updated {timeAgo(items[0].idea.updatedAt)}</small>
+    <div className="rewrite-switch">{available.map(item=>{
+      const name=item.label+(item.output&&item.output.format!=='caption'?' · '+(REPURPOSE_FORMATS[item.output.format]?.label||item.output.format):'');
+      const n=(names.get(name)||0)+1;names.set(name,n);
+      return <button type="button" key={item.key} aria-pressed={active.key===item.key} onClick={()=>choose(item.key)}>{name}{n>1?' '+n:''}</button>;
+    })}</div>
+    <RepurposeScreen key={active.idea.id} embedded={{...active,choose}}/>
+  </section>;
+}
+Object.assign(window,{LibraryRewrites,RewriteStyles});

@@ -47,7 +47,104 @@ function studioBackLabel(view,fallback) {
 
 function StudioSourceTabs(){return null;}
 
-function StudioDock({current,change}){
+function CreateButton({current,browse,upload}){
+  const {dispatch}=useStore();
+  const [open,setOpen]=React.useState(false);
+  const trigger=React.useRef(null);
+  React.useEffect(()=>{
+    if(!open)return;
+    const dismiss=e=>{if(e.key==='Escape'){setOpen(false);trigger.current?.focus();}};
+    document.addEventListener('keydown',dismiss);
+    return ()=>document.removeEventListener('keydown',dismiss);
+  },[open]);
+  const write=()=>{
+    studioSession.setItem('wpr-back-words',current);
+    dispatch({type:'start-content-draft',draft:freshWritingDraft()});
+  };
+  const fromLibrary=()=>{
+    if(current!=='ready-content')studioSession.removeItem('wpr-library-browse');
+    browse();
+  };
+  return <div className="studio-create">
+    {open&&<><div style={{position:'fixed',inset:0,background:'#32152c24'}} onClick={()=>setOpen(false)}/>
+      <div className="create-pop" role="group" aria-label="Create options">
+        {[[write,'edit','Write or paste'],[fromLibrary,'templates','From Library'],[upload,'upload','Upload content']].map(([action,icon,title])=>action&&
+          <button type="button" key={title} onClick={()=>{setOpen(false);action();}}><Icon name={icon} size={18}/>{title}</button>)}
+      </div></>}
+    <button type="button" ref={trigger} className="create-trigger" aria-label={open?'Close create options':'Create post'} aria-expanded={open} onClick={()=>setOpen(!open)}>
+      <span aria-hidden="true">+</span>
+    </button>
+  </div>;
+}
+
+function starterPosts(state,limit,day,skip){
+  const occupied=new Set();
+  const owners=new Map((state.repurposeIdeas||[]).map(i=>[i.id,i.libraryPostId]));
+  for(const idea of state.repurposeIdeas||[])if(idea.versions?.length)occupied.add(idea.libraryPostId);
+  for(const item of [...state.projects,state.contentDraft,...(state.contentDrafts||[])]){
+    if(!item)continue;
+    occupied.add(item.contentEntryId);
+    occupied.add(owners.get(item.repurposeIdeaId));
+  }
+  const seen=new Set();
+  const pool=(state.calendar||[]).filter(p=>{
+    if(!['wp-weeks-1-8','user-uploads'].includes(p.packId)||p.libraryRemoved||p.libraryUsed||p.status==='posted'||occupied.has(p.id)||!p.title)return false;
+    const key=p.title.trim().toLowerCase();
+    if(seen.has(key))return false;
+    seen.add(key);return true;
+  });
+  const rank=p=>Array.from(day+'-'+p.id).reduce((n,c)=>Math.imul(n^c.charCodeAt(0),16777619)>>>0,2166136261);
+  const ranked=pool.map(p=>({p,score:rank(p)})).sort((a,b)=>a.score-b.score);
+  const result=[],topics=new Set(),formats=new Set();
+  while(result.length<limit&&ranked.length){
+    const score=p=>(skip.includes(p.id)?0:8)+(p.favourite?4:0)+(topics.has(p.librarySection)?0:2)+(formats.has(p.format)?0:1);
+    const best=ranked.reduce((a,b)=>score(a.p)>=score(b.p)?a:b);
+    ranked.splice(ranked.indexOf(best),1);
+    result.push(best.p);topics.add(best.p.librarySection);formats.add(best.p.format);
+  }
+  return {result,more:pool.length>limit};
+}
+
+function StudioSuggestions({limit}){
+  const {state,dispatch}=useStore();
+  const [day,setDay]=React.useState(()=>new Date().toDateString());
+  const [shuffle,setShuffle]=React.useState({n:0,skip:[]});
+  React.useEffect(()=>{
+    dispatch({type:'import-ready-posts',posts:window.WONDER_READY_POSTS||[]});
+    const timer=setInterval(()=>setDay(new Date().toDateString()),60000);
+    return ()=>clearInterval(timer);
+  },[]);
+  const {result,more}=starterPosts(state,limit,day+shuffle.n,shuffle.skip);
+  if(!result.length)return null;
+  return <>
+    <div style={{display:'flex',alignItems:'center',justifyContent:'space-between'}}><h2>Up next from Library</h2>
+      {more&&<button className="btn-ghost" onClick={()=>setShuffle({n:shuffle.n+1,skip:result.map(p=>p.id)})}>↻ Shuffle</button>}</div>
+    {result.map(p=>{
+      const view=()=>{studioSession.setItem('wpr-ready-selected',p.id);studioOpen(dispatch,'ready-content','home');};
+      const input=libraryRepurposeSource(p);
+      const excerpt=input.startsWith(p.title)?input.slice(p.title.length).trim():input;
+      const write=()=>{
+        if(readyPostHasPlaceholders(p)||p.confirmation&&!p.confirmed)return view();
+        const draft=p.layout==='source-draft'||p.format==='Reel'?contentDraftNew(input):contentDraftFromPost(p);
+        dispatch({type:'start-content-draft',draft:{...draft,name:p.title,contentEntryId:p.id,caption:p.caption||'',librarySnapshot:input,returnView:'home'}});
+      };
+      return <article key={p.id} style={{background:'white',borderRadius:13,marginBottom:8}}>
+        <button className="resume-row" style={{display:'block',borderRadius:13}} onClick={view}>
+          <small style={{margin:'0 0 4px'}}>{readySectionName(p)} · {p.format}</small>
+          <strong>{p.title}</strong>
+          {excerpt&&<small style={{whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{excerpt}</small>}
+        </button>
+        <div className="studio-quick">
+          <button aria-label={'Favourite '+p.title} aria-pressed={!!p.favourite} onClick={()=>dispatch({type:'update-content-entry',id:p.id,patch:{favourite:!p.favourite}})}><Icon name="heart" size={18}/></button>
+          <button className="quick-label" onClick={write}>Write</button>
+          <button className="quick-label" disabled={!input} onClick={()=>showRepurpose(dispatch,{input,postId:p.id,returnTo:{postId:p.id}})}>Repurpose</button>
+        </div>
+      </article>;
+    })}
+  </>;
+}
+
+function StudioDock({current,change,browse,upload}){
   const {dispatch}=useStore();
   function open(id){
     if(id===current)return;
@@ -57,7 +154,8 @@ function StudioDock({current,change}){
     }else if(change)change(id);
     else studioShow(dispatch,id);
   }
-  return <nav aria-label="Main navigation" style={{display:'flex',flexShrink:0,background:'#fff',borderTop:'1px solid #ead5e2',padding:'5px 8px max(5px,env(safe-area-inset-bottom))'}}>
+  return <nav aria-label="Main navigation" style={{position:'relative',display:'flex',flexShrink:0,background:'#fff',borderTop:'1px solid #ead5e2',padding:'5px 8px max(5px,env(safe-area-inset-bottom))'}}>
+    {current!=='brand'&&<CreateButton key={current} current={current} upload={upload} browse={browse||(()=>open('ready-content'))}/>}
     {[['home','Home','home'],['ready-content','Library','templates'],['work','My Work','layer']].map(([id,title,icon])=>
       <button key={id} type="button" aria-current={id===current?'page':undefined} onClick={()=>open(id)}
         style={{display:'grid',placeItems:'center',gap:2,padding:4,minHeight:44,flex:1,border:0,borderRadius:11,fontSize:12,fontWeight:700,color:'#652c53',background:id===current?'#f9e4f2':'transparent'}}><Icon name={icon} size={19}/>{title}</button>)}
@@ -86,7 +184,7 @@ function DesignActions({p,dispatch,completed=false,gallery=false}){
   </StudioQuickActions>;
 }
 
-function StudioStart({projects,drafts,library}){
+function StudioStart({projects,drafts}){
   const {state,dispatch}=useStore();
   const [expanded,expand]=React.useState(false);
   const [previewId,preview]=React.useState(null);
@@ -117,11 +215,9 @@ function StudioStart({projects,drafts,library}){
       .studio-start .resume-design .studio-quick{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));max-width:240px;gap:0;padding:0}
       .studio-start .resume-design .studio-quick button{min-width:0;min-height:38px;padding:0}
       .resume-design .studio-quick svg{width:16px;height:16px}
-      .studio-start .create-options{display:grid;grid-template-columns:1fr 1.15fr;gap:7px}
-      .studio-start .create-options .simple-action,.simple-header .studio-brand-kit{min-height:40px;padding:6px;display:flex;justify-content:center;align-items:center;gap:5px;font-size:13px;font-weight:600;border-radius:10px}
+      .simple-header .studio-brand-kit{min-height:40px;padding:6px;display:flex;justify-content:center;align-items:center;gap:5px;font-size:13px;font-weight:600;border-radius:10px}
       .simple-header .studio-brand-kit{padding-inline:12px}
       @media(max-width:640px){.simple-shell header.simple-header{padding:6px 12px 0}.simple-header .brand-lockup{gap:8px}.simple-header .brand-lockup img{width:40px;height:40px}.simple-header .brand-lockup strong{font-size:20px}.simple-header+.simple-content{padding-top:3px}}
-      @media(max-width:350px){.studio-start .create-options{grid-template-columns:1fr}}
     `}</style>
     {rows.length>0&&<><div style={{display:'flex',alignItems:'baseline',justifyContent:'space-between'}}><h2>Continue working</h2>
       {rows.length>3&&<button className="btn-ghost" onClick={()=>expand(!expanded)}>{expanded?"Show less":"See all"}</button>}</div>
@@ -133,9 +229,7 @@ function StudioStart({projects,drafts,library}){
         <span style={{width:48,height:56,display:'grid',placeItems:'center',background:'#f8e9f3',borderRadius:8,overflow:'hidden',flexShrink:0}}>
           <Icon name={row.info.startsWith('Writing')?'edit':'sparkles'} size={22}/></span>
         <span style={{flex:1}}><strong>{row.title}</strong><small>{row.info}</small></span>{row.draft?null:'›'}</button>{row.draft&&<button type="button" style={{position:'absolute',right:4,top:'50%',transform:'translateY(-50%)',width:42,height:42,border:0,color:'#782958',background:'white'}} aria-label={'Delete draft '+row.title} onClick={()=>{if(confirm('Delete writing draft “'+row.title+'”?'))dispatch({type:'remove-writing-draft',id:row.id});}}><Icon name="trash" size={17}/></button>}</div>)}</div></>}
-    <h2>Create a post</h2><div className="create-options">
-    <button className="simple-action" onClick={()=>{studioSession.setItem('wpr-back-words','home');dispatch({type:'start-content-draft',draft:freshWritingDraft()});}}><Icon name="edit" size={18}/>Write or paste</button>
-    <button className="simple-action simple-secondary" onClick={library}><Icon name="templates" size={18}/>From Library</button></div>
+    <StudioSuggestions limit={Math.max(1,4-rows.length)}/>
     {finished.length>0&&<><h2>Recently completed</h2><div style={{display:'flex',gap:10,overflowX:'auto'}}>{finished.map(p=>
       <button key={p.id} title={p.name} aria-label={p.name} aria-pressed={previewId===p.id} onClick={()=>preview(previewId===p.id?null:p.id)} style={{outline:previewId===p.id?'3px solid #79285d':undefined,outlineOffset:-3,flexShrink:0,padding:0,border:0,borderRadius:12,overflow:'hidden'}}>
         <MiniPreview canvas={p.canvases[0]} maxW={106} maxH={130}/></button>)}</div>
@@ -167,6 +261,14 @@ function SimpleStudioStyles() {
     .studio-section-header button:focus-visible{outline:2px solid #893773;outline-offset:2px}
     @media(max-width:639px){.studio-section-header{gap:8px;padding:6px 12px}.studio-section-header .studio-section-back span:not(.studio-back-text){display:none}.studio-section-header .studio-section-heading h1{font-size:21px}.studio-section-header .studio-section-heading p{font-size:10px;letter-spacing:.04em}.studio-section-header .studio-section-icon{width:36px;height:36px}.studio-section-actions .desktop-only{display:none}}
     @media(max-width:359px){.studio-section-header{gap:7px;padding-inline:10px}.studio-section-header .studio-section-icon{display:none}}
+    .studio-create{position:absolute;right:16px;bottom:calc(100% + 12px);z-index:40}
+    .create-trigger{position:relative;display:grid;place-items:center;width:54px;height:54px;border:0;border-radius:50%;color:white;background:#702253;box-shadow:0 4px 14px #54204344;font:32px/1 Arial}
+    .create-trigger span{transition:transform .16s}
+    .create-trigger[aria-expanded=true] span{transform:rotate(45deg)}
+    .create-pop{position:absolute;bottom:64px;right:0;border-radius:15px;background:white;box-shadow:0 4px 22px #40193333;padding:5px}
+    .create-pop button{display:flex;align-items:center;gap:10px;white-space:nowrap;width:100%;border:0;background:white;padding:12px;color:#64214e;min-height:44px;font-size:14px;font-weight:600;border-radius:10px}
+    .create-pop button:hover{background:#fcf1f8}
+    .simple-shell .simple-content.with-create{padding-bottom:86px}
     .simple-shell{height:var(--studio-viewport-height,100dvh);display:flex;flex-direction:column;background:#fcf6fa;color:#2a1f2a;overflow:hidden}
     .simple-header{display:flex;align-items:center;justify-content:space-between;padding:16px 24px;background:white;border-bottom:1px solid #efdfeb;gap:12px;flex-shrink:0}
     .simple-header strong{font:24px 'DM Serif Display',serif}.simple-header small{display:block;color:#826d7e;font-size:12px;margin-top:4px}
@@ -276,7 +378,6 @@ function SimpleStudioHome() {
     return ['all','progress','finished','favourites','archive'].includes(saved) ? saved : 'all';
   });
   const [query,setQuery]=React.useState(()=>studioSession.getItem('wpr-work-query') || '');
-  const go=view=>{const target=['carousel','words'].includes(view)?'ready-content':view;if(target==='ready-content')studioSession.removeItem('wpr-ready-selected');studioOpen(dispatch,target,section);};
   const open=id=>dispatch({type:'open-project',id});
   const openBrand=()=>{studioSession.setItem('wpr-back-brand',section);setSection('brand');};
   const brandBack=['home','work'].includes(studioParent('brand'))?studioParent('brand'):'home';
@@ -308,8 +409,8 @@ function SimpleStudioHome() {
       <button className="simple-action simple-secondary studio-brand-kit" aria-current={section==='brand' ? 'page' : undefined}
         onClick={openBrand}>Brand Kit</button>
     </header>:<StudioSectionHeader title={section==='work'?'My Work':'Brand Kit'} subtitle={section==='work'?'Your saved designs and writing':'Your look, set once'} icon={section==='work'?'templates':'brand_kit'} onBack={()=>setSection(section==='brand'?brandBack:'home')} backLabel={section==='brand'?studioBackLabel('brand','home'):'Back to studio home'} actions={section!=='brand'&&<button className="simple-action simple-secondary studio-brand-kit" onClick={openBrand}>Brand Kit</button>}/>}
-    <main className="simple-content"><div className="simple-inner">
-      {section==='home'&&<><StudioStart projects={projects} drafts={textDrafts} library={()=>go('ready-content')}/>
+    <main className={section==='brand'?'simple-content':'simple-content with-create'}><div className="simple-inner">
+      {section==='home'&&<><StudioStart projects={projects} drafts={textDrafts}/>
       {hasUnsavedDraft&&<button className="studio-strip" onClick={()=>openCarouselDraft(state,dispatch)}>Continue unfinished carousel ›</button>}</>}
       {section==='work'&&<><div className="studio-hero"><div><span className="studio-eyebrow">My work</span><h1>Everything you've made.</h1><p>Tap a design to open it. Tap the page count to rename or archive.</p></div><div className="hero-count"><b>{projects.length}</b>Designs</div></div><nav className="simple-nav" aria-label="My Work sections" style={{padding:'0 0 12px'}}>{[['designs','Designs'],['writing','Saved writing'],['backup','Backup & restore']].map(([id,label])=><button key={id} aria-current={workTab===id} onClick={()=>setWorkTab(id)}>{label}</button>)}</nav>
         {workTab==='designs'&&<><p className="simple-muted">{finishedList.length} finished · {inProgress.length} in progress. A design counts as finished once you download it. You can change that on any card.</p><nav className="simple-nav" aria-label="Filter designs" style={{padding:'0 0 12px'}}>{[['all','All'],['progress','In progress'],['finished','Finished'],['favourites','Favourites'],['archive','Archive']].map(([id,label])=><button key={id} aria-current={workFilter===id} onClick={()=>setWorkFilter(id)}>{label}</button>)}</nav><label className="simple-muted studio-work-search">Find a design <input aria-label="Find a design" value={query} onChange={e=>setQuery(e.target.value)}/></label>{['all','progress'].includes(workFilter)&&textDrafts.filter(d=>(String(d.name||'')+d.source).toLowerCase().includes(query.toLowerCase())).map(d=><button className="studio-draft-card" key={d.id} onClick={()=>dispatch({type:'resume-content-draft',id:d.id})}><strong>Continue with your words</strong><span>{d.name||d.source?.split('\n')[0]?.replace(/^#+\s*/,'')||'Untitled draft'}</span><span>{d.slides?.length?`${d.slides.length} slides · `:''}Edited {timeAgo(d.updatedAt)}</span></button>)}<div className="tile-grid work-gallery">{shownProjects.map(projectCard)}</div>{!shownProjects.length&&<p>{projects.length?'Nothing matches here. Try another filter.':'No designs yet. Start a post from Home.'}</p>}</>}
