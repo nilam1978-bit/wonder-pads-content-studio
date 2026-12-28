@@ -152,7 +152,7 @@ function ContentLibrary() {
   const viewAdded=()=>{setSelected('');studioSession.removeItem('wpr-ready-selected');setAddedOnly(true);setSection('uploads');setSearch('');setFormat('');studioSession.setItem('wpr-library-scroll-list','0');main.current?.scrollTo(0,0);};
   const undoImport=()=>{dispatch({type:'undo-content-batch',batchId:batch});setBatch('');setReceipt(null);setAddedOnly(false);setNotice('Removed the last addition from your library.');};
   const importBatch=items=>{const keys=new Set(posts.map(p=>p.uploadKey).filter(Boolean)),unique=items.filter(p=>{const key=p.uploadKey||contentUploadKey(p);if(keys.has(key))return false;keys.add(key);return true;});if(!unique.length){setNotice('These items are already in your library.');return;}const id=uid(),entries=contentLibraryEntries(unique,id);dispatch({type:'add-content-batch',entries});setTab("All");setProgress("");setReceipt({ids:entries.map(p=>p.id),drafts:entries.filter(p=>p.layout==='source-draft').length});setBatch(id);setUpload(false);setSection(entries.every(isWebsiteQaUpload)?WEBSITE_QA_SECTION:'uploads');setSearch('');setFormat('');setAddedOnly(false);setNotice('');studioSession.setItem('wpr-library-scroll-list','0');main.current?.scrollTo(0,0);};
-  const startWriting=format=>{const draft=contentDraftNew(post.sourceText);dispatch({type:'start-content-draft',draft:{...draft,librarySnapshot:libraryRepurposeSource(post),name:post.title,contentEntryId:post.id,caption:post.caption||'',returnView:'ready-content',settings:{...draft.settings,format}}});};
+  const startWriting=format=>{const draft=contentDraftNew(post.sourceText,post);dispatch({type:'start-content-draft',draft:{...draft,librarySnapshot:libraryRepurposeSource(post),name:post.title,contentEntryId:post.id,caption:post.caption||'',returnView:'ready-content',settings:{...draft.settings,format}}});};
   const reuseWriting=()=>showRepurpose(dispatch, {
     input:libraryRepurposeSource(post), postId:post.id, returnTo:{postId:post.id},
   });
@@ -289,7 +289,7 @@ function ContentLibrary() {
           const existing=[state.contentDraft,...(state.contentDrafts||[])].find(d=>d&&d.contentEntryId===p.id&&!d.projectId);
           if(existing)return dispatch({type:'resume-content-draft',id:existing.id});
           if(hasDesign||(!p.idea&&(readyPostHasPlaceholders(p)||p.confirmation&&!p.confirmed)))return open();
-          const draft=prepared||contentDraftNew(source);
+          const draft=prepared||contentDraftNew(source,p);
           dispatch({type:'start-content-draft',draft:{...draft,name:p.title,contentEntryId:p.id,caption:p.caption||'',librarySnapshot:source,returnView:'ready-content'}});
         };
         const remove=()=>{

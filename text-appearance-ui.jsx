@@ -8,7 +8,7 @@ function TextAppearanceControls({el,mode='effects',update,allSlides=false}){
   const colors=[...new Set([wordColour,el.textEffectColor||'#963D80',...(state.brand.colors||[]),...PLUM_SAGE_PALETTE,'#78265F','#F1CFEA','#FFF8EE','#FFFFFF','#361929','#A8C3A0'].map(color=>String(color).toUpperCase()))].filter(color=>/^#[0-9a-f]{3,8}$/i.test(color));
   const disabled=!!el.locked;
   const swatches=(value,label,onChange)=><div className="text-appearance-colors" role="group" aria-label={label}>{colors.map(color=><button type="button" key={color} aria-label={label+' '+color} aria-pressed={value?.toLowerCase()===color.toLowerCase()} disabled={disabled} title={color} style={{background:color}} onClick={()=>onChange(color)}/>)}<input type="color" aria-label={'Custom '+label.toLowerCase()} disabled={disabled} value={/^#[0-9a-f]{6}$/i.test(value)?value:'#963D80'} onChange={e=>onChange(e.target.value)}/></div>;
-  const choice=(id,label,active,patch)=><button type="button" key={id} disabled={disabled} className="text-appearance-choice" aria-pressed={active} onClick={()=>update(patch)}>{label}</button>;
+  const choice=(id,label,active,patch)=><button type="button" key={id} data-effect={mode==='effects'?id:undefined} disabled={disabled} className="text-appearance-choice" aria-pressed={active} onClick={()=>update(patch)}>{label}</button>;
   return <div className="text-appearance-controls" data-mode={mode} aria-label={mode==='highlight'?'Word highlight controls':mode==='looks'?'Quick text looks':'Text effect controls'}>
     {mode==='highlight'?<>
       <div className="text-appearance-choices">{WORD_HIGHLIGHT_OPTIONS.filter(([id])=>id!=='none').map(([id,label])=>choice(id,label,(el.keywordHighlightStyle==='none'?'color':el.keywordHighlightStyle||'color')===id,{keywordHighlightStyle:id}))}</div>
@@ -66,10 +66,11 @@ function useAppearanceFonts(active){
 Object.assign(window,{useAppearanceFonts});
 
 function TextOutlineThickness({el,allSlides}){
+  const {state,dispatch}=useStore();
   const {live,done}=useLiveElementEdit(el.id,allSlides),plan=textAppearancePlan(el);
   return <fieldset disabled={!!el.locked} onBlur={done} style={{border:0,padding:0,margin:0,minWidth:0}}>
-    <label style={{display:'flex',justifyContent:'space-between',gap:8,fontSize:12}}>Outline thickness <output aria-label="Outline width">{plan.strokeWidth.toFixed(1)} px</output></label>
-    <LiveSlider label="Outline thickness" min={.5} max={12} step={.5} value={plan.outlineThickness} onLive={value=>{if(!el.locked)live({textOutlineThickness:value});}} onDone={done}/>
-    <div style={{display:'flex',justifyContent:'space-between',fontSize:10,color:'#826d7e'}}><span>Thin</span><span>Thick</span></div>
+    <MobileControlSlider label="Outline width" min={.5} max={12} step={.5} unit="×" value={plan.outlineThickness}
+      onLive={v=>live({textOutlineThickness:v})} onDone={done}
+      onSet={v=>dispatch(mobileStyleAction(state,el.id,{textOutlineThickness:v},allSlides))}/>
   </fieldset>;
 }

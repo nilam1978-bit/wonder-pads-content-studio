@@ -11,7 +11,9 @@ function ColorFadeControls({el,compact=false}){
 function ColorFadeOptions({el,compact,onChange,onLive=onChange,onDone}){
   const [section,setSection]=React.useState(null);
   const plan=colorFadePlan(el);
-  const slider=(label,key,value)=><label className="color-fade-slider"><span>{label}</span>
+  const slider=(label,key,value)=>compact?<MobileControlSlider label={label} min={0} max={100} unit="%" value={Math.round(value)}
+    onLive={v=>onLive(key==='opacity'?{opacity:v/100}:{[key]:v})} onDone={onDone}
+    onSet={v=>onChange(key==='opacity'?{opacity:v/100}:{[key]:v})}/>:<label className="color-fade-slider"><span>{label}</span>
     <LiveSlider label={'Color Fade '+label} min={0} max={100} step={1} value={value}
       onLive={v=>onLive(key==='opacity'?{opacity:v/100}:{[key]:v})} onDone={onDone}/>
     <output>{Math.round(value)}%</output>
@@ -52,10 +54,10 @@ function ColorFadeOptions({el,compact,onChange,onLive=onChange,onDone}){
 function MobileColorFadePanel({onClose,onDone,children}){
   return <section className="mobile-ribbon-panel" aria-label="Color Fade controls"
     onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();onClose();}}}>
-    <header><strong>Color Fade</strong><div style={{display:'flex',gap:12}}>
+    {onDone!==undefined&&<header><strong>Color Fade</strong><div style={{display:'flex',gap:12}}>
       {onDone!==undefined&&<button type="button" className="mobile-ribbon-pin" onClick={onClose}>Cancel</button>}
       <button type="button" className="mobile-ribbon-pin" disabled={onDone===null} onClick={onDone||onClose}>Done</button>
-    </div></header>
+    </div></header>}
     <div className="mobile-ribbon-panel-body">{children}</div>
   </section>;
 }

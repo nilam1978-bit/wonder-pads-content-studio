@@ -68,3 +68,38 @@ for(const [ratio,w,h] of KIT_RATIOS){
 assert.equal(renderContentSlide({blocks:[block],kind:'hook'},{topicId:'education'},b).mobileLayoutId,'statement');
 `,env);
 console.log('108 topic/layout cases, resize, brand visibility, Q&A, navigation and reopening passed')
+
+// Use the actual layout catalogues and Library records.
+const read=name=>fs.readFileSync(require.resolve('../'+name),'utf8');
+const occasions=read('occasion-layouts.jsx'),closings=read('closing-layouts.jsx');
+vm.runInNewContext(read('ready-content-data.js'),env);
+vm.runInNewContext(occasions.slice(0,occasions.indexOf('function occasionLayoutCanvas'))+
+ closings.slice(0,closings.indexOf('];')+2)+
+ mobile.slice(mobile.indexOf('const MOBILE_EVERYDAY_LAYOUTS'),mobile.indexOf('function isMobileClosingSlide'))+
+ mobile.slice(mobile.indexOf('function mobileLayoutChoices'),mobile.indexOf('function MobileLayoutThumbnail'))+
+ `
+function readyPostSlides(post){return post.slides}
+const guide=window.WONDER_READY_POSTS.find(p=>p.title.startsWith('Which side of a cloth pad'));
+const pop=window.WONDER_READY_POSTS.find(p=>p.kitId==='popup');
+const guideDraft=contentDraftFromPost(guide);
+assert.equal(guideDraft.settings.topicId,'education');
+const guideDesign=contentProjectFromDraft(guideDraft,b);
+const [front,inside]=guideDesign.canvases;
+assert.equal(front.bg.value,'#DDE5D5');
+assert.equal(front.mobileLayoutId,'large-text');
+assert(front.elements.some(e=>e.text===guide.slides[0].title));
+const ids=(page,kind,tab='recommended',p=guideDesign)=>mobileLayoutChoices(tab,kind,page,p).map(l=>l.id);
+assert(!ids(front,'hook').includes('market-day'));
+assert(ids(front,'hook','all').includes('market-day'));
+assert.equal(ids(inside,'content')[0],'editorial');
+assert.equal(ids(guideDesign.canvases.at(-1),'cta')[0],'save');
+const event=contentProjectFromDraft(contentDraftFromPost(pop),b);
+assert.equal(ids(event.canvases[0],'hook','recommended',event)[0],'market-day');
+assert.equal(ids(event.canvases.at(-1),'cta','recommended',event)[0],'see-you-at-market');
+assert.equal(contentDraftNew('A long post',pop).settings.topicId,'news');
+assert.equal(rankedLayouts('hook','x'.repeat(90),'')[0],'editorial');
+assert.equal(rankedLayouts('content','Tips','1. Start')[0],'editorial');
+assert.equal(libraryLayoutHints({librarySection:'questions'}).topicId,'qa');
+assert.equal(libraryLayoutHints({title:'Ready stock drop'}).occasion,'rts-drop');
+`,env);
+console.log('Library guide, event, topic colours and slide recommendations passed');
