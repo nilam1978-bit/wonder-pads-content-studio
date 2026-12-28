@@ -352,18 +352,12 @@
 .studio-phone-editor .mobile-ribbon-context .mobile-library-strip {padding:6px}
 .studio-phone-editor .mobile-brand-typography {margin-top:8px}
 
-/* Text formatting stays together while the scope and Done stay in view. */
-.text-tools .text-scope {
-  display:flex; align-items:center; flex-wrap:wrap; gap:4px;
-  padding:5px 7px 0; color:#682451; font-size:11px; font-weight:700;
-}
-.text-scope > span { margin-right:auto; padding-inline:2px; }
-.text-tools .text-scope button {
-  min-height:32px; padding:4px 7px; border:0; border-radius:9px;
-  background:#f9edf6; color:#692450; font:inherit;
-}
-.text-tools .text-scope button[aria-pressed=true] { background:#76265b;color:white; }
-.text-scope .mobile-current-font-action {display:contents}
+.matching-style{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:8px 10px 2px;color:#622049;font-size:13px}
+.matching-style strong,.matching-style span{grid-column:1/-1}
+.matching-style span{font-size:12px;overflow-wrap:anywhere;color:#725168}
+.matching-style button{border:0;background:#faeef6;color:#712756;border-radius:10px;min-height:36px;font-size:13px;font-weight:700}
+.matching-style button:first-of-type{background:#76265b;color:white}
+.text-tools [data-mode=highlight] .text-appearance-choices{grid-template-columns:repeat(4,minmax(0,1fr))}
 .text-tools .mobile-ribbon-items {gap:3px}
 .text-tools .mobile-ribbon-divider {background:#e3cedc;flex:0 0 1px;margin-inline:1px}
 .text-tools .mobile-ribbon-items button:has(.mobile-ribbon-font) {

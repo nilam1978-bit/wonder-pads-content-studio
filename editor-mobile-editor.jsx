@@ -138,10 +138,9 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
   const [fadeDraft,setFadeDraft]=meS(null);
   const [multiSelecting,setMultiSelecting]=meS(false);
   // The active tool opens above the ribbon without changing the canvas layout.
-  const [fontOffer,setFontOffer]=meS(null);
+  const originalText=meR(null);
+  const [finishing,setFinishing]=meS(false);
   const [tray, setTray] = meS(null);
-  const [textStyleAllSlides,setTextStyleAllSlides]=meS(false);
-  meE(()=>setFontOffer(null),[canvas?.id,state.selection.join(","),textStyleAllSlides]);
   const [fitRequest,setFitRequest]=meS(0);
   // Edit words in the compact popover above the existing ribbon.
   const [wordDraft,setWordDraft]=meS(null),[wordPreview,setWordPreview]=meS(null);
@@ -150,7 +149,7 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
   const beginEdit=id=>{
     const el=canvas.elements.find(e=>e.id===id);
     if(!el||el.locked||el.type!=='text')return;
-    setTray(null);setOpenSheet(null);setWordDraft({id,canvasId:canvas.id});
+    setFinishing(false);setTray(null);setOpenSheet(null);setWordDraft({id,canvasId:canvas.id});
   };
   const closeWords=()=>{document.activeElement?.blur?.();setWordDraft(null);};
 
@@ -167,7 +166,7 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
 
   // A tool belongs to the item it was opened for.
   meE(() => {
-    setTray(null);setTextStyleAllSlides(false);
+    setTray(null);
     if(['text','images','elements','shapes','frames'].includes(openSheet))setOpenSheet(null);
   }, [canvas?.id, primaryEl?.id]);
   meE(()=>{setWordDraft(d=>d&&(d.canvasId!==canvas?.id||d.id!==primaryEl?.id||primaryEl?.locked||primaryEl?.hidden)?null:d);},[canvas?.id,primaryEl?.id,primaryEl?.locked,primaryEl?.hidden]);
@@ -197,7 +196,7 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
       if(event.touches?.length>1)return;
       const target=event.target;
       // Only actual controls are inside. Blank dock padding must also dismiss.
-      if(target.closest?.('.text-scope,.mobile-ribbon,.mobile-ribbon-panel,[data-font-offer],.mobile-elements-library,.compact-word-editor,dialog,.sheet-back,.mobile-ribbon-backdrop'))return;
+      if(target.closest?.('.matching-style,.mobile-ribbon,.mobile-ribbon-panel,.mobile-elements-library,.compact-word-editor,dialog,.sheet-back,.mobile-ribbon-backdrop'))return;
       setTray(null);setWordDraft(null);
       if(['text','images','icons','elements','shapes','frames','ai','style','bg','add-fade'].includes(openSheet))setOpenSheet(null);
       if(!multiSelecting && (target.closest?.('.mobile-ribbon-dock') || (target.closest?.('[data-mobile-stage]')&&!target.closest?.('[data-el-id],[data-mobile-element-control]')))){
@@ -208,9 +207,16 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
     document.addEventListener('touchstart',outside,true);
     return()=>{document.removeEventListener('pointerdown',outside,true);document.removeEventListener('touchstart',outside,true);};
   },[openSheet,multiSelecting]);
-  const textRole=canvas&&primaryEl?.type==='text'&&slideFontRole(primaryEl,canvas);
-  const scopedText=!!(textStyleAllSlides&&textRole&&!primaryEl.locked&&proj?.canvases.length>1);
-  meE(()=>setTextStyleAllSlides(false),[textRole,primaryEl?.locked,proj?.id]);
+  // Remember the immutable element at selection time, including edits made in different trays.
+  React.useLayoutEffect(()=>{
+    originalText.current=state.selection.length===1&&primaryEl?.type==='text'?primaryEl:null;
+    setFinishing(false);
+  },[proj?.id,canvas?.id,primaryEl?.id,state.selection.length,multiSelecting]);
+  const sessionText=originalText.current;
+  const change=finishing&&canvas&&proj&&matchingStyleChange(sessionText,primaryEl,canvas,proj);
+  meE(()=>{
+    if(finishing&&!change&&originalText.current===sessionText){setFinishing(false);dispatch({type:'set-selection',ids:[]});}
+  },[finishing,!!change]);
   if (!proj || !canvas) return null;
 
   const openTool = (tool) => {
@@ -241,8 +247,9 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
     closeSheet();
   };
 
-  const pickTool = (tool) => {setWordDraft(null);setTray(t => (t === tool ? null : tool));};
+  const pickTool = (tool) => {setFinishing(false);setWordDraft(null);setTray(t => (t === tool ? null : tool));};
   const clearSelection = () => {
+    setFinishing(false);
     setWordDraft(null);
     setTray(null);setMultiSelecting(false);
     dispatch({ type: 'set-selection', ids: [] });
@@ -313,18 +320,19 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
             {wordDraft?.id===primaryEl.id&&primaryEl.type==='text'&&!primaryEl.locked&&<CompactTextEditor key={canvas.id+primaryEl.id} el={primaryEl} preview={wordPreview} setPreview={setWordPreview} onDone={closeWords}/>}
             {activeTray==='adjust'&&!openSheet&&!wordDraft?<MobileImageAdjustments key={canvas.id+primaryEl.id} el={primaryEl} onClose={()=>setTray(null)}/>:<>
             {activeTray && !openSheet && !wordDraft && (
-              <MobileToolTray offerFont={setFontOffer} key={primaryEl.id + activeTray + scopedText} el={primaryEl} tool={activeTray} allSlides={scopedText} onClose={() => setTray(null)} />
+              <MobileToolTray key={primaryEl.id + activeTray} el={primaryEl} tool={activeTray} onClose={() => setTray(null)} />
             )}
-            {fontOffer&&!activeTray&&!wordDraft&&primaryEl.fontFamily===fontOffer&&
-              <MatchingFontPrompt key={primaryEl.id+fontOffer} el={primaryEl} dismiss={()=>setFontOffer(null)}/>}
-            {textRole&&!wordDraft&&(['position','highlight'].includes(activeTray)?<div className="text-scope"><span>{activeTray==='highlight'?'Word highlights':'Position'} · selected item only</span></div>:<MobileTextScope el={primaryEl} canvas={canvas} project={proj} allSlides={scopedText} setScope={setTextStyleAllSlides}/>)}
+            {change&&<MatchingStylePrompt change={change} el={primaryEl} project={proj} canvas={canvas} dismiss={clearSelection}/>}
             <MobileRibbon key={primaryEl.id} label="Selected element tools"
               end={<div className="mobile-ribbon-fixed-actions" role="group" aria-label="Selected element actions">
 
 
-                <button className="mobile-ribbon-pin mobile-ribbon-done" aria-label="Done selecting" title="Done" onClick={clearSelection}><Icon name="check" size={22}/></button>
+                <button className="mobile-ribbon-pin mobile-ribbon-done" aria-label="Done selecting" title="Done" onClick={()=>{
+                  if(primaryEl.type!=='text'||finishing)return clearSelection();
+                  setTray(null);setWordDraft(null);setFinishing(true);
+                }}><Icon name="check" size={22}/></button>
               </div>}>
-              <MobileSelectionTools el={primaryEl} activeTool={activeTray} allSlides={scopedText} onLayers={()=>openTool('layers')}
+              <MobileSelectionTools el={primaryEl} activeTool={activeTray} onLayers={()=>openTool('layers')}
                 onTool={tool => tool === 'words' ? beginEdit(primaryEl.id) : pickTool(tool)} />
             </MobileRibbon>
             </>}
@@ -1106,7 +1114,7 @@ function MobileLibraryStrip({title,onExpand,onClose,children,extra}){
   return <section className="mobile-ribbon-panel mobile-library-strip" aria-label={title+' controls'}><div className="mobile-library-strip-row"><div className="mobile-library-scroll" aria-label={title+' choices'}>{children}</div>{onExpand&&<button className="mobile-ribbon-pin mobile-library-expand" aria-label={'Expand '+title+' library'} title="Full library" onClick={onExpand}><Icon name="chevron_u" size={20}/></button>}</div>{extra}</section>;
 }
 
-function MobileFontLibrary({el,onClose,onPick,offerFont,allSlides=false}){
+function MobileFontLibrary({el,onClose,onPick}){
   const {state,dispatch}=useStore(),[open,setOpen]=meS(false),[search,setSearch]=meS(''),[category,setCategory]=meS('all'),[error,setError]=meS(''),seq=meR(0),latest=meR(null);latest.current={state,el};
   meE(()=>()=>{seq.current++;latest.current=null;},[]);
   const choicesRef=meR(null);
@@ -1121,20 +1129,12 @@ function MobileFontLibrary({el,onClose,onPick,offerFont,allSlides=false}){
     setError('');
     try{
       if(onPick){await onPick(family);return;}
-      if(allSlides){
-        const project=activeProject(state),canvas=activeCanvas(state);
-        await loadMobileTextScopeFont(el,canvas,project,true,family);
-        if(request===seq.current&&latest.current){
-          dispatch({type:'apply-selected-text-style',projectId:project.id,canvasId:canvas.id,elementId:el.id,allSlides:true,patch:{fontFamily:family}});
-        }
-        return;
-      }
       const patch=await fontChangePatch(el,family),current=latest.current;
       if(request!==seq.current||!current)return;
       const live=activeCanvas(current.state)?.elements.find(e=>e.id===el.id);
       if(!live||live.locked)return;
       dispatch({type:'update-element',id:el.id,patch:{...patch,fontWeight:nearestWeight(family,live.fontWeight)}});
-      if(live.fontFamily!==family)offerFont?.(family);
+
     }catch(e){if(latest.current&&request===seq.current)setError('Could not load this font. Try again.');}
   };
   const choices=ALL_FONT_OPTIONS.filter(f=>(category==='all'||f.kind===category)&&(f.family+' '+f.label).toLowerCase().includes(search.toLowerCase()));
@@ -1963,27 +1963,42 @@ function SelectionBubble({canvas,pan,stage,handles}){
   </div>;
 }
 
-function MatchingFontPrompt({el,dismiss}){
-  const {state,dispatch}=useStore(),project=activeProject(state),canvas=activeCanvas(state);
-  const [busy,setBusy]=React.useState(false),[error,setError]=React.useState(false);
-  const alive=React.useRef(false);
-  React.useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
-  const role=slideFontRole(el,canvas),family=el.fontFamily;
-  if(!role||el.locked||project.canvases.length<2)return null;
-  const count=project.canvases.reduce((n,c)=>n+c.elements.filter(e=>!e.locked&&slideFontRole(e,c)===role&&e.fontFamily!==family).length,0);
-  if(!count)return null;
-  async function apply(){
-    setBusy(true);
-    try{
-      await loadMobileTextScopeFont(el,canvas,project,true,family);
-      if(!alive.current)return;
-      dispatch({type:'apply-selected-text-style',projectId:project.id,canvasId:canvas.id,elementId:el.id,allSlides:true,patch:{fontFamily:family}});
-      dismiss();
-    }catch{if(alive.current){setBusy(false);setError(true);}}
+const matchingStyleFields = {
+  fontFamily:'Font',fontWeight:'Weight',italic:'Italic',underline:'Underline',strike:'Strikethrough',
+  fontSize:'Size',color:'Colour',align:'Alignment',lineHeight:'Line spacing',letterSpacing:'Letter spacing',
+  textEffect:'Effect',textEffectColor:'Effect colour',textOutlineThickness:'Outline width',opacity:'Opacity'
+};
+function matchingStyleChange(before,el,canvas,project){
+  if(!before||!el||before.id!==el.id||el.type!=='text'||el.locked||project.canvases.length<2)return null;
+  const role=slideFontRole(el,canvas);
+  if(!role)return null;
+  const defaults={italic:false,underline:false,strike:false,fontWeight:400,align:'left',letterSpacing:0,lineHeight:1.2,textEffect:'none',opacity:1};
+  const patch={},labels=[];
+  for(const [key,label] of Object.entries(matchingStyleFields)){
+    const value=el[key]??defaults[key];
+    if(value===undefined||value===(before[key]??defaults[key]))continue;
+    patch[key]=value;
+    labels.push(key==='fontFamily'?value:key==='fontSize'?value+' px':key==='color'?value:
+      typeof value==='boolean'&&!value?label+' off':label);
   }
-  return <div data-font-offer="" role="group" aria-label="Matching fonts" style={{display:'flex',alignItems:'center',gap:6,padding:'5px 10px',background:'#fcf1f9',fontSize:13}}>
-    <span style={{flex:1}}>{error?'Font unavailable. Try again.': 'Use '+family+' for '+count+' more '+STUDIO_TEXT_ROLES[role]+' '+(count===1?'box':'boxes')+'?'}</span>
-    <button className="mobile-ribbon-tool" disabled={busy} onClick={apply}>{busy?'Applying…':'All slides'}</button>
-    <button className="mobile-ribbon-pin" aria-label="Dismiss font suggestion" onClick={dismiss}>×</button>
+  const entries=Object.entries(patch);
+  if(!entries.length)return null;
+  const other=project.canvases.some(page=>page.id!==canvas.id&&page.elements.some(item=>
+    !item.locked&&!item.hidden&&slideFontRole(item,page)===role&&entries.some(([key,value])=>(item[key]??defaults[key])!==value)));
+  return other?{role,patch,labels}:null;
+}
+
+function MatchingStylePrompt({change,el,project,canvas,dismiss}){
+  const {dispatch}=useStore();
+  const names={heading:'headings',subheading:'subheadings',body:'body text',eyebrow:'eyebrows',cta:'CTAs'};
+  const apply=()=>{
+    dispatch({type:'apply-selected-text-style',projectId:project.id,canvasId:canvas.id,elementId:el.id,allSlides:true,patch:change.patch});
+    dismiss();
+  };
+  return <div className="matching-style" role="group" aria-label="Apply formatting">
+    <strong>Apply changes to all {names[change.role]||'matching text'}?</strong>
+    <span>{change.labels.join(' · ')}</span>
+    <button onClick={apply}>Apply to all</button>
+    <button onClick={dismiss}>Just this one</button>
   </div>;
 }

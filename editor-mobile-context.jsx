@@ -38,7 +38,7 @@ function MobileImageAdjustments({el,onClose}){
 }
 Object.assign(window,{MobileImageAdjustments});
 
-function MobileToolTray({offerFont,el,tool,onClose,allSlides=false}){
+function MobileToolTray({el,tool,onClose,allSlides=false}){
   const {state,dispatch}=useStore(),canvas=activeCanvas(state),scoped=allSlides&&el.type==='text'&&tool!=='highlight',{live,done}=useLiveElementEdit(el.id,scoped),host=React.useRef(null);
   const update=patch=>dispatch(mobileStyleAction(state,el.id,patch,scoped));
   const [widthOpen,setWidthOpen]=React.useState(false);
@@ -46,7 +46,7 @@ function MobileToolTray({offerFont,el,tool,onClose,allSlides=false}){
   if(tool==='styles'||tool==='box')return <MobileSelectedTextStyle tool={tool} key={el.id+':'+allSlides} el={el} allSlides={allSlides} onClose={onClose}/>;
   const slider=(label,key,min,max,step=1,value=el[key],make=value=>({[key]:value}),unit='px')=><MobileControlSlider key={label} label={label} unit={unit} value={Number(value)||0} min={min} max={max} step={step} onLive={value=>live(make(value))} onDone={done} onSet={value=>update(make(value))}/>;
   if(['highlight','effects'].includes(tool))return <section className="mobile-ribbon-panel" aria-label={tool==='highlight'?'Highlight controls':'Effects controls'}><TextAppearanceControls key={el.id} el={el} mode={tool} allSlides={scoped} update={update}/></section>;
-  if(tool==='font')return <MobileFontLibrary offerFont={offerFont} key={String(allSlides)} el={el} allSlides={allSlides} onClose={onClose}/>;
+  if(tool==='font')return <MobileFontLibrary el={el} onClose={onClose}/>;
   if(tool==='adjust')return <MobileImageAdjustments key={el.id} el={el} onClose={onClose}/>;
   if(['colour','outline','accent'].includes(tool)){const field=tool==='outline'?'stroke':tool==='accent'?'iconAccent':colourKey(el),title=el.type==='text'?'Colour':field==='fill'?'Fill':field==='iconAccent'?'Soft fill':field==='stroke'?'Stroke':'Colour';return <MobileColourLibrary onPick={scoped?color=>update({[field]:color}):undefined} key={field} el={el} field={field} title={title} onClose={onClose}/>;}
   if(['position','flip','fit'].includes(tool))return <MobileLegacyToolTray el={el} tool={tool} onClose={onClose}/>;
@@ -66,50 +66,6 @@ function MobileToolTray({offerFont,el,tool,onClose,allSlides=false}){
   if(['replace-icon','replace-artwork'].includes(tool))content=<>{tool==='replace-artwork'&&<button className="mobile-insert-upload" aria-label="Upload replacement" onClick={()=>host.current?.querySelector('input[type=file]')?.click()}><Icon name="upload" size={20}/></button>}<div ref={host} className="mobile-insert-preview">{tool==='replace-icon'?<IconLibraryGrid selected={el.name} accent={el.iconAccent||'none'} onChoose={name=>update({name})}/>:isIllustration(el)||isBrandLogo(el)?<IconsPanel replacement={el} onReplaced={onClose}/>:<ImagesPanel replacement={el} onReplaced={onClose}/>}</div></>;
   return <MobileContextShelf el={el} tool={tool} title={title} onClose={onClose} expand={['styles','replace-icon','replace-artwork'].includes(tool)}>{content}</MobileContextShelf>;
 }
-
-async function loadMobileTextScopeFont(el,canvas,project,allSlides,family){
-  const role=slideFontRole(el,canvas);
-  const targets=(allSlides&&role?project.canvases:[canvas]).flatMap(slide=>slide.elements.filter(target=>
-    !target.locked&&!target.hidden&&target.type==='text'&&
-    ((slide.id===canvas.id&&target.id===el.id)||(allSlides&&role&&slideFontRole(target,slide)===role))));
-  const samples=new Map(targets.map(target=>[[nearestWeight(family,target.fontWeight),!!target.italic].join('|'),target]));
-  await Promise.all([...samples.values()].map(target=>fontChangePatch(target,family)));
-}
-
-function MobileApplyCurrentFont({el,canvas,project,allSlides,update}){
-  const [busy,setBusy]=React.useState(false),[message,setMessage]=React.useState(''),request=React.useRef(0);
-  React.useEffect(()=>{setBusy(false);setMessage('');return ()=>{request.current++;};},[el.id,el.fontFamily,canvas.id,allSlides]);
-  const apply=async()=>{
-    const token=++request.current,role=slideFontRole(el,canvas),family=el.fontFamily;
-    setBusy(true);setMessage('');
-    try{
-      await loadMobileTextScopeFont(el,canvas,project,allSlides,family);
-      if(token!==request.current)return;
-      update({fontFamily:family});
-      setMessage(allSlides&&role?'Font applied to matching '+role+' text on all slides.':'Font applied to selected text.');
-    }catch(error){if(token===request.current)setMessage('Could not apply this font. Please try again.');}
-    finally{if(token===request.current)setBusy(false);}
-  };
-  return <div className="mobile-current-font-action">
-    <button type="button" className="mobile-ribbon-tool" disabled={busy||el.locked} onClick={apply}>{busy?'Applying…':'Apply current font'}</button>
-
-    {message&&<p role="status">{message}</p>}
-  </div>;
-}
-
-function MobileTextScope({el,canvas,project,allSlides,setScope}){
-  const {dispatch}=useStore();
-  const role=slideFontRole(el,canvas);
-  if(project.canvases.length<2||!role||el.locked)return null;
-  return <div className="text-scope" role="group" aria-label="Apply formatting to">
-    <span>{STUDIO_TEXT_ROLES[role]||role}</span>
-    <button aria-pressed={!allSlides} onClick={()=>setScope(false)}>This slide</button>
-    <button aria-pressed={allSlides} onClick={()=>setScope(true)}>All slides</button>
-    {allSlides&&<MobileApplyCurrentFont el={el} canvas={canvas} project={project} allSlides
-      update={patch=>dispatch({type:'apply-selected-text-style',projectId:project.id,canvasId:canvas.id,elementId:el.id,allSlides:true,patch})}/>}
-  </div>;
-}
-window.MobileTextScope=MobileTextScope;
 
 function MobileSelectedTextStyle({el,tool,allSlides,onClose}){
   const {state,dispatch}=useStore();

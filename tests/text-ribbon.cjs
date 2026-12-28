@@ -37,3 +37,23 @@ drag=env.reducer(drag,{type:'commit-transient',snapshot:project});
 assert.equal(drag.past.length,1);
 assert.equal(env.reducer(drag,{type:'undo'}).projects[0],project);
 console.log('Text scopes, role isolation, layout and undo passed');
+
+const mobile=require('node:fs').readFileSync(require.resolve('../editor-mobile-editor.jsx'),'utf8');
+vm.runInNewContext(mobile.slice(mobile.indexOf('const matchingStyleFields'),mobile.indexOf('function MatchingStylePrompt')),env);
+const edited={...text,fontFamily:'Instrument Serif',italic:true,text:'Local',x:77,highlightWords:['Local']};
+const offer=env.matchingStyleChange(text,edited,page,project);
+assert.deepEqual({...offer.patch},{fontFamily:'Instrument Serif',italic:true});
+assert.equal(env.matchingStyleChange(text,{...edited,fontFamily:text.fontFamily,italic:false},page,project),null);
+for(const canvases of [[page],[page,{...other,elements:other.elements.slice(1)}],[page,{...other,elements:[edited]}],[page,{...other,elements:[page.elements[1]]}]]){
+  assert.equal(env.matchingStyleChange(text,edited,page,{...project,canvases}),null);
+}
+const local={...project,canvases:[{...page,elements:[edited,page.elements[1]]},other]};
+const bulk=env.reducer({...start,projects:[local]},{...action,patch:offer.patch});
+const target=bulk.projects[0].canvases[1].elements[0];
+assert.equal(target.fontFamily,'Instrument Serif');
+assert.equal(target.italic,true);
+assert.equal(target.highlightWords,undefined);
+assert.equal(target.text,'Different words');
+assert.equal(target.x,42);
+assert.equal(env.reducer(bulk,{type:'undo'}).projects[0],local);
+console.log('Combined formatting, prompt eligibility and local edit preservation passed');

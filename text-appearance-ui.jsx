@@ -11,12 +11,15 @@ function TextAppearanceControls({el,mode='effects',update,allSlides=false}){
   const choice=(id,label,active,patch)=><button type="button" key={id} disabled={disabled} className="text-appearance-choice" aria-pressed={active} onClick={()=>update(patch)}>{label}</button>;
   return <div className="text-appearance-controls" data-mode={mode} aria-label={mode==='highlight'?'Word highlight controls':mode==='looks'?'Quick text looks':'Text effect controls'}>
     {mode==='highlight'?<>
-      <div className="text-appearance-choices">{WORD_HIGHLIGHT_OPTIONS.map(([id,label])=>choice(id,label,(el.keywordHighlightStyle||'color')===id,{keywordHighlightStyle:id}))}</div>
-      <p>{words.length?'Tap a word, then choose its colour. Matching words share a highlight.':'Write or paste some words first.'}</p>
+      <div className="text-appearance-choices">{WORD_HIGHLIGHT_OPTIONS.filter(([id])=>id!=='none').map(([id,label])=>choice(id,label,(el.keywordHighlightStyle==='none'?'color':el.keywordHighlightStyle||'color')===id,{keywordHighlightStyle:id}))}</div>
+      {!words.length&&<p>Write or paste some words first.</p>}
       <div className="text-highlight-words">{words.map(word=>{
         const key=textWordKey(word), active=activeWords.has(key);
         return <button type="button" key={key} className="text-appearance-choice" disabled={disabled}
           aria-pressed={selectedWord===key&&active} onClick={()=>{
+            if(active&&selectedWord===key){
+              setSelectedWord('');update(toggleHighlightWord(el,word));return;
+            }
             setSelectedWord(key);
             if(!active)update(toggleHighlightWord(el,word));
             else if(el.keywordHighlightStyle==='none')update({keywordHighlightStyle:'color'});
@@ -30,15 +33,11 @@ function TextAppearanceControls({el,mode='effects',update,allSlides=false}){
         {swatches(wordColour,'Highlight colour',colour=>update({
           keywordHighlightColors:[...textHighlightColours(el).filter(([key])=>key!==selectedWord),[selectedWord,colour]],
         }))}
-        <button type="button" className="btn btn-tonal" disabled={disabled} onClick={()=>{
-          setSelectedWord('');
-          update(toggleHighlightWord(el,currentWord));
-        }}>Remove highlight from “{currentWord}”</button>
       </>}
-      <button type="button" className="btn btn-tonal" disabled={disabled||!activeWords.size} onClick={()=>{
+      {activeWords.size>1&&<button type="button" className="btn btn-tonal" disabled={disabled} onClick={()=>{
         setSelectedWord('');
         update({highlightWords:[],keywordHighlightColors:[],keywordHighlightStyle:'none'});
-      }}>Clear highlights</button>
+      }}>Clear all</button>}
     </>:mode==='looks'?<>
       <div className="text-appearance-choices">{QUICK_TEXT_LOOKS.map(look=><button key={look.id} type="button" className="text-appearance-look" disabled={disabled} onClick={()=>update(textLookPatch(look.id))}><span style={{background:look.patch.textEffect==='none'?'transparent':look.patch.textEffectColor,color:look.patch.color,borderRadius:look.patch.textEffect==='pill'?999:5}}><span className="text-appearance-preview" aria-hidden="true">Aa</span><span>{look.name}</span></span></button>)}</div>
       {['pill','box'].includes(el.textEffect)&&<><p>Backdrop colour</p>{swatches(textAppearancePlan(el).effectColor,'Backdrop colour',color=>update({textEffectColor:color}))}</>}
