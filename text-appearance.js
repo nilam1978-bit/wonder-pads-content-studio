@@ -30,7 +30,7 @@ function toggleHighlightWord(el,word){
   if(active&&el.keywordHighlightColors)patch.keywordHighlightColors=textHighlightColours(el).filter(([wordKey])=>wordKey!==key);
   return patch;
 }
-function hasTextAppearance(el){return el.type==='text'&&(TEXT_EFFECT_OPTIONS.some(([id])=>id===el.textEffect&&id!=='none')||Boolean(textSelectedWords(el).length&&el.keywordHighlightStyle!=='none'));}
+function hasTextAppearance(el){return el.type==='text'&&(el.strike||TEXT_EFFECT_OPTIONS.some(([id])=>id===el.textEffect&&id!=='none')||Boolean(textSelectedWords(el).length&&el.keywordHighlightStyle!=='none'));}
 function textLookPatch(id){return {...(QUICK_TEXT_LOOKS.find(look=>look.id===id)||QUICK_TEXT_LOOKS[0]).patch};}
 function textContrastColor(color){const hex=String(color||'').replace('#','');if(!/^[0-9a-f]{3}$|^[0-9a-f]{6}$/i.test(hex))return '#FFFFFF';const full=hex.length===3?[...hex].map(c=>c+c).join(''):hex;const [r,g,b]=[0,2,4].map(i=>parseInt(full.slice(i,i+2),16));return (.299*r+.587*g+.114*b)>158?'#361929':'#FFFFFF';}
 let appearanceMeasureContext;
@@ -60,6 +60,7 @@ function textAppearancePlan(el){
     else plates.push({x:x-fs*.35,y:lines[0].y-fs*.98,w:width+fs*.7,h:lines.at(-1).y-lines[0].y+fs*1.3,r:fs*.5,color:effectColor,alpha:1});
   }
   for(const line of lines){
+    if(el.strike&&line.width)marks.push({x:line.x,y:line.y-fs*.31,w:line.width,h:Math.max(1,fs*.055),r:0,color,alpha:1});
     if(el.underline&&line.width)marks.push({x:line.x,y:line.y+fs*.1,w:line.width,h:Math.max(1,fs*.05),r:0,color,alpha:1});
     for(const run of line.runs){
       const wordColour=run.highlighted?textHighlightColour(el,run.text):accent;

@@ -1529,13 +1529,18 @@ function ColorPicker({ label, value, onChange }) {
 // ---------- Live (drag) editing helpers ----------
 // While a slider is dragged the element updates instantly but history is only
 // written once, when the finger lifts - so Undo goes back to "before the drag".
-function useLiveElementEdit(elId) {
+function mobileStyleAction(state,elId,patch,allSlides) {
+  if(!allSlides || 'w' in patch)return {type:'update-element',id:elId,patch};
+  return {type:'apply-selected-text-style',projectId:activeProject(state).id,canvasId:activeCanvas(state).id,elementId:elId,allSlides:true,patch};
+}
+window.mobileStyleAction=mobileStyleAction;
+function useLiveElementEdit(elId,allSlides=false) {
   const { state, dispatch } = useStore();
   const snap = pR(null);
   const stateRef = pR(state); stateRef.current = state;
   const live = (patch) => {
     if (!snap.current) snap.current = activeProject(stateRef.current);
-    dispatch({ type: 'update-element', id: elId, transient: true, patch });
+    dispatch({...mobileStyleAction(stateRef.current,elId,patch,allSlides),transient:true});
   };
   const done = () => {
     if (snap.current) { dispatch({ type: 'commit-transient', snapshot: snap.current }); snap.current = null; }

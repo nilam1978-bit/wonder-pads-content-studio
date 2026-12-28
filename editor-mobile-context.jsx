@@ -39,16 +39,16 @@ function MobileImageAdjustments({el,onClose}){
 Object.assign(window,{MobileImageAdjustments});
 
 function MobileToolTray({offerFont,el,tool,onClose,allSlides=false}){
-  const {state,dispatch}=useStore(),canvas=activeCanvas(state),{live,done}=useLiveElementEdit(el.id),host=React.useRef(null);
-  const update=patch=>dispatch({type:'update-element',id:el.id,patch});
+  const {state,dispatch}=useStore(),canvas=activeCanvas(state),scoped=allSlides&&el.type==='text'&&tool!=='highlight',{live,done}=useLiveElementEdit(el.id,scoped),host=React.useRef(null);
+  const update=patch=>dispatch(mobileStyleAction(state,el.id,patch,scoped));
   const [widthOpen,setWidthOpen]=React.useState(false);
   if(tool==='fade')return <MobileColorFadePanel onClose={onClose}><ColorFadeControls key={el.id} el={el} compact/></MobileColorFadePanel>;
-  if(tool==='styles')return <MobileSelectedTextStyle key={el.id+':'+allSlides} el={el} allSlides={allSlides} onClose={onClose}/>;
+  if(tool==='styles'||tool==='box')return <MobileSelectedTextStyle tool={tool} key={el.id+':'+allSlides} el={el} allSlides={allSlides} onClose={onClose}/>;
   const slider=(label,key,min,max,step=1,value=el[key],make=value=>({[key]:value}),unit='px')=><MobileControlSlider key={label} label={label} unit={unit} value={Number(value)||0} min={min} max={max} step={step} onLive={value=>live(make(value))} onDone={done} onSet={value=>update(make(value))}/>;
-  if(['highlight','effects'].includes(tool))return <section className="mobile-ribbon-panel" aria-label={tool==='highlight'?'Highlight controls':'Effects controls'}><TextAppearanceControls key={el.id} el={el} mode={tool} update={update}/></section>;
+  if(['highlight','effects'].includes(tool))return <section className="mobile-ribbon-panel" aria-label={tool==='highlight'?'Highlight controls':'Effects controls'}><TextAppearanceControls key={el.id} el={el} mode={tool} allSlides={scoped} update={update}/></section>;
   if(tool==='font')return <MobileFontLibrary offerFont={offerFont} key={String(allSlides)} el={el} allSlides={allSlides} onClose={onClose}/>;
   if(tool==='adjust')return <MobileImageAdjustments key={el.id} el={el} onClose={onClose}/>;
-  if(['colour','outline','accent'].includes(tool)){const field=tool==='outline'?'stroke':tool==='accent'?'iconAccent':colourKey(el),title=el.type==='text'?'Colour':field==='fill'?'Fill':field==='iconAccent'?'Soft fill':field==='stroke'?'Stroke':'Colour';return <MobileColourLibrary key={field} el={el} field={field} title={title} onClose={onClose}/>;}
+  if(['colour','outline','accent'].includes(tool)){const field=tool==='outline'?'stroke':tool==='accent'?'iconAccent':colourKey(el),title=el.type==='text'?'Colour':field==='fill'?'Fill':field==='iconAccent'?'Soft fill':field==='stroke'?'Stroke':'Colour';return <MobileColourLibrary onPick={scoped?color=>update({[field]:color}):undefined} key={field} el={el} field={field} title={title} onClose={onClose}/>;}
   if(['position','flip','fit'].includes(tool))return <MobileLegacyToolTray el={el} tool={tool} onClose={onClose}/>;
   if(tool==='size'&&['image','frame'].includes(el.type))return <section className="mobile-ribbon-panel" aria-label="Size controls"><MobileImageSizeTool el={el}/></section>;
   const title=TRAY_LABELS[tool]||tool;
@@ -59,7 +59,7 @@ function MobileToolTray({offerFont,el,tool,onClose,allSlides=false}){
   if(tool==='corners')content=slider('Corner radius','radius',0,200,1,el.radius||0);
   if(tool==='sides')content=slider('Sides','sides',3,12,1,el.sides||6,undefined,'');
   if(tool==='size'){
-    if(el.type==='text')content=<>{widthOpen?slider('Box width','w',80,Math.max(el.w,canvas.w-el.x),4,el.w):slider('Text size','fontSize',6,600,1,el.fontSize)}<button className="mobile-ribbon-tool" aria-pressed={widthOpen} onClick={()=>setWidthOpen(!widthOpen)}>{widthOpen?'Text size':'Box width'}</button>{[['Small',32],['Body',44],['Heading',76],['Big',112]].map(([name,fontSize])=><button key={name} className="mobile-ribbon-tool" onClick={()=>update({fontSize})}>{name}</button>)}<button className="mobile-ribbon-tool" onClick={()=>update({fontSize:fitTextSize(el,el.h,400)})}>Fit to box</button><button className="mobile-ribbon-tool" onClick={()=>update({fontSize:fitTextSize(el,Math.max(40,canvas.h-el.y-150),el.fontSize||48)})}>Fit to slide</button></>;
+    if(el.type==='text')content=<>{widthOpen?slider(allSlides?'Box width · this item':'Box width','w',80,Math.max(el.w,canvas.w-el.x),4,el.w):slider('Text size','fontSize',6,600,1,el.fontSize)}<button className="mobile-ribbon-tool" aria-pressed={widthOpen} onClick={()=>setWidthOpen(!widthOpen)}>{widthOpen?'Text size':'Box width'}</button>{[['Small',32],['Body',44],['Heading',76],['Big',112]].map(([name,fontSize])=><button key={name} className="mobile-ribbon-tool" onClick={()=>update({fontSize})}>{name}</button>)}<button className="mobile-ribbon-tool" onClick={()=>update({fontSize:fitTextSize(el,el.h,400)})}>Fit to box</button><button className="mobile-ribbon-tool" onClick={()=>update({fontSize:fitTextSize(el,Math.max(40,canvas.h-el.y-150),el.fontSize||48)})}>Fit to slide</button></>;
     else {const ratio=el.h/Math.max(1,el.w),max=Math.max(canvas.w*1.2,el.w);const scale=w=>el.type==='icon'?illustrationSizePatch(el,w):{w,h:w*ratio,x:el.x+(el.w-w)/2,y:el.y+(el.h-w*ratio)/2};content=<>{slider('Size','w',10,max,2,el.type==='icon'?illustrationSize(el):el.w,scale)}{el.type!=='icon'&&<>{slider('Width','w',10,Math.max(canvas.w*2,el.w),2,el.w)}{slider('Height','h',10,Math.max(canvas.h*2,el.h),2,el.h)}</>}</>;}
   }
   if(tool==='frame')content=<div ref={host} className="mobile-context-frame"><FrameProps el={el} update={update}/></div>;
@@ -92,22 +92,33 @@ function MobileApplyCurrentFont({el,canvas,project,allSlides,update}){
   };
   return <div className="mobile-current-font-action">
     <button type="button" className="mobile-ribbon-tool" disabled={busy||el.locked} onClick={apply}>{busy?'Applying…':'Apply current font'}</button>
-    <span className="simple-muted">{el.fontFamily}</span>
+
     {message&&<p role="status">{message}</p>}
   </div>;
 }
 
-function MobileSelectedTextStyle({el,allSlides,onClose}){
-  const {state,dispatch}=useStore(),canvas=activeCanvas(state),project=activeProject(state);
+function MobileTextScope({el,canvas,project,allSlides,setScope}){
+  const {dispatch}=useStore();
   const role=slideFontRole(el,canvas);
-  const update=patch=>dispatch({type:'apply-selected-text-style',projectId:project.id,canvasId:canvas.id,elementId:el.id,allSlides,patch});
-  return <section className="mobile-ribbon-panel" aria-label="Text style controls">
-    <header><strong>Text style</strong><button type="button" className="mobile-ribbon-pin" onClick={onClose}>Done</button></header>
+  if(project.canvases.length<2||!role||el.locked)return null;
+  return <div className="text-scope" role="group" aria-label="Apply formatting to">
+    <span>{STUDIO_TEXT_ROLES[role]||role}</span>
+    <button aria-pressed={!allSlides} onClick={()=>setScope(false)}>This slide</button>
+    <button aria-pressed={allSlides} onClick={()=>setScope(true)}>All slides</button>
+    {allSlides&&<MobileApplyCurrentFont el={el} canvas={canvas} project={project} allSlides
+      update={patch=>dispatch({type:'apply-selected-text-style',projectId:project.id,canvasId:canvas.id,elementId:el.id,allSlides:true,patch})}/>}
+  </div>;
+}
+window.MobileTextScope=MobileTextScope;
+
+function MobileSelectedTextStyle({el,tool,allSlides,onClose}){
+  const {state,dispatch}=useStore();
+  const update=patch=>dispatch(mobileStyleAction(state,el.id,patch,allSlides));
+  const title=tool==='box'?'Text box':'Font looks';
+  return <section className="mobile-ribbon-panel" aria-label={title}>
+    <header><strong>{title}</strong><button type="button" className="mobile-ribbon-pin" onClick={onClose}>Done</button></header>
     <div className="mobile-ribbon-panel-body mobile-selected-text-style">
-      <p role="status">{allSlides&&role?'Matching '+role+' text on all slides':'Selected text on this slide'}</p>
-      <MobileApplyCurrentFont el={el} canvas={canvas} project={project} allSlides={allSlides} update={update}/>
-      <TextAppearanceControls el={el} mode="looks" update={update}/>
-      <h3>Font looks</h3><MobileStyleChoices el={el} update={update}/>
+      {tool==='box'?<TextAppearanceControls el={el} mode="looks" update={update}/>:<MobileStyleChoices el={el} update={update}/>}
     </div>
   </section>;
 }

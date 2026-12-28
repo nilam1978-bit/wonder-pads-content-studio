@@ -197,7 +197,7 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
       if(event.touches?.length>1)return;
       const target=event.target;
       // Only actual controls are inside. Blank dock padding must also dismiss.
-      if(target.closest?.('.mobile-ribbon,.mobile-ribbon-panel,[data-font-offer],.mobile-elements-library,.compact-word-editor,dialog,.sheet-back,.mobile-ribbon-backdrop'))return;
+      if(target.closest?.('.text-scope,.mobile-ribbon,.mobile-ribbon-panel,[data-font-offer],.mobile-elements-library,.compact-word-editor,dialog,.sheet-back,.mobile-ribbon-backdrop'))return;
       setTray(null);setWordDraft(null);
       if(['text','images','icons','elements','shapes','frames','ai','style','bg','add-fade'].includes(openSheet))setOpenSheet(null);
       if(!multiSelecting && (target.closest?.('.mobile-ribbon-dock') || (target.closest?.('[data-mobile-stage]')&&!target.closest?.('[data-el-id],[data-mobile-element-control]')))){
@@ -208,6 +208,9 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
     document.addEventListener('touchstart',outside,true);
     return()=>{document.removeEventListener('pointerdown',outside,true);document.removeEventListener('touchstart',outside,true);};
   },[openSheet,multiSelecting]);
+  const textRole=canvas&&primaryEl?.type==='text'&&slideFontRole(primaryEl,canvas);
+  const scopedText=!!(textStyleAllSlides&&textRole&&!primaryEl.locked&&proj?.canvases.length>1);
+  meE(()=>setTextStyleAllSlides(false),[textRole,primaryEl?.locked,proj?.id]);
   if (!proj || !canvas) return null;
 
   const openTool = (tool) => {
@@ -306,21 +309,22 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
         {openSheet==='bg' && <MobileSlideBackground key={canvas.id} canvas={canvas} project={proj} onClose={closeSheet} />}
         {(multiSelecting||state.selection.length>1)&&!openSheet&&<div className="mobile-ribbon-context"><MobileMultiTools onDone={clearSelection}/></div>}
         {primaryEl && !multiSelecting&&state.selection.length<2 && !openSheet && (
-          <div className="mobile-ribbon-context">
+          <div className={'mobile-ribbon-context'+(primaryEl.type==='text'?' text-tools':'')}>
             {wordDraft?.id===primaryEl.id&&primaryEl.type==='text'&&!primaryEl.locked&&<CompactTextEditor key={canvas.id+primaryEl.id} el={primaryEl} preview={wordPreview} setPreview={setWordPreview} onDone={closeWords}/>}
             {activeTray==='adjust'&&!openSheet&&!wordDraft?<MobileImageAdjustments key={canvas.id+primaryEl.id} el={primaryEl} onClose={()=>setTray(null)}/>:<>
             {activeTray && !openSheet && !wordDraft && (
-              <MobileToolTray offerFont={setFontOffer} key={primaryEl.id + activeTray} el={primaryEl} tool={activeTray} allSlides={textStyleAllSlides} onClose={() => setTray(null)} />
+              <MobileToolTray offerFont={setFontOffer} key={primaryEl.id + activeTray + scopedText} el={primaryEl} tool={activeTray} allSlides={scopedText} onClose={() => setTray(null)} />
             )}
             {fontOffer&&!activeTray&&!wordDraft&&primaryEl.fontFamily===fontOffer&&
               <MatchingFontPrompt key={primaryEl.id+fontOffer} el={primaryEl} dismiss={()=>setFontOffer(null)}/>}
-            <MobileRibbon key={primaryEl.type} label="Selected element tools"
+            {textRole&&!wordDraft&&(['position','highlight'].includes(activeTray)?<div className="text-scope"><span>{activeTray==='highlight'?'Word highlights':'Position'} · selected item only</span></div>:<MobileTextScope el={primaryEl} canvas={canvas} project={proj} allSlides={scopedText} setScope={setTextStyleAllSlides}/>)}
+            <MobileRibbon key={primaryEl.id} label="Selected element tools"
               end={<div className="mobile-ribbon-fixed-actions" role="group" aria-label="Selected element actions">
 
 
                 <button className="mobile-ribbon-pin mobile-ribbon-done" aria-label="Done selecting" title="Done" onClick={clearSelection}><Icon name="check" size={22}/></button>
               </div>}>
-              <MobileSelectionTools el={primaryEl} activeTool={activeTray} allSlides={textStyleAllSlides} onScope={()=>setTextStyleAllSlides(value=>!value)}
+              <MobileSelectionTools el={primaryEl} activeTool={activeTray} allSlides={scopedText} onLayers={()=>openTool('layers')}
                 onTool={tool => tool === 'words' ? beginEdit(primaryEl.id) : pickTool(tool)} />
             </MobileRibbon>
             </>}
@@ -1491,7 +1495,7 @@ const SHAPE_TYPES = ['rect', 'circle', 'triangle', 'star', 'heart', 'diamond', '
 // Which tray tools make sense for each kind of item.
 function trayToolsFor(el) {
   if(el.type==='color-fade')return ['fade','size','position'];
-  if (el.type === 'text') return ['font', 'size', 'colour', 'highlight', 'effects', 'styles', 'format', 'opacity', 'position'];
+  if (el.type === 'text') return ['font', 'size', 'colour', 'highlight', 'effects', 'box', 'styles', 'format', 'opacity', 'position'];
   if (el.type === 'image') return ['size','flip','fit','replace-artwork','adjust',...(!fitsWholeImage(el)?['corners']:[]),'opacity','position'];
   if (el.type === 'icon') return ['colour','shape',...(CARE_ICON_LIBRARY.some(i=>i.id===el.name)?['accent']:[]), 'size', 'flip', 'replace-icon', 'opacity', 'position'];
   if (el.type === 'frame') return ['size', ...(el.src?['adjust']:[]), 'frame', 'opacity', 'position'];
@@ -1528,10 +1532,11 @@ function MobileIconAction({ label, icon, onClick, disabled, pressed, iconStyle }
   </button>;
 }
 
-function MobileSelectionTools({ el, activeTool, onTool, allSlides=false, onScope }) {
+function MobileSelectionTools({ el, activeTool, onTool, allSlides=false, onLayers }) {
   const {state,dispatch}=useStore();
   const locked = !!el.locked;
-  const change=patch=>{if(!locked&&patch)dispatch({type:'update-element',id:el.id,patch});};
+  const change=patch=>{if(!locked&&patch)dispatch(mobileStyleAction(state,el.id,patch,allSlides));};
+  const divider=<span className="mobile-ribbon-divider" aria-hidden="true"/>;
   const chip = 'mobile-ribbon-tool';
   const toolIcons={words:'edit',size:'resize',flip:'flip_horizontal',adjust:'sliders',position:'move_element',opacity:'opacity',styles:'text',format:'sliders','replace-artwork':'images','replace-icon':'icons',frame:'frames',fit:'fit',sides:'hexagon',accent:'bg'};
   const tool=(label,key,content=label)=><button className={chip} aria-label={label} aria-expanded={key === 'words' ? undefined : activeTool===key} disabled={locked&&key!=='position'} onClick={()=>onTool(key)}>{toolIcons[key]&&<Icon name={toolIcons[key]} size={17}/>}{(key==='font'||key==='size'||!toolIcons[key])&&<span>{content}</span>}{key==='font'&&<Icon name="chevron_d" size={13}/>}</button>;
@@ -1539,25 +1544,30 @@ function MobileSelectionTools({ el, activeTool, onTool, allSlides=false, onScope
   return <>
     {el.type!=='text'&&<MobileIconAction label="Duplicate element" icon="duplicate" onClick={()=>dispatch({type:'duplicate-elements',ids:[el.id]})}/>}
     {el.type==='text'?<>
-      {tool('Edit words','words','Edit')}
-      {onScope&&<SlideScopeChip allSlides={allSlides} onToggle={onScope} disabled={!allSlides&&(locked||activeProject(state).canvases.length<2||!slideFontRole(el,activeCanvas(state)))}/>}
+      <MobileIconAction label="Edit words" icon="edit" disabled={locked} onClick={()=>onTool('words')}/>{divider}
       {tool('Font: '+el.fontFamily,'font',<span className="mobile-ribbon-font">{el.fontFamily}</span>)}
       <button className={chip+' mobile-ribbon-icon'} aria-label="Font size" title="Font size" aria-expanded={activeTool==='size'} disabled={locked} onClick={()=>onTool('size')}><MobileTextSizeGlyph/></button>
       <button className={chip+' mobile-ribbon-icon mobile-text-colour-tool'} aria-label="Text colour" aria-expanded={activeTool==='colour'} disabled={locked} onClick={()=>onTool('colour')}><MobileTextColourGlyph color={el.color}/></button>
-      <button type="button" className={chip} aria-label="Text style" aria-expanded={activeTool==='styles'} disabled={locked} onClick={()=>onTool('styles')}>Text style</button>
-
-      {!el.fromBrand&&!el.qaCoverBadge&&!el.brandSlot&&!el.endpointDecoration&&
-        <select aria-label="Text role" className="pk-select" style={{width:102,flexShrink:0}} disabled={locked}
-          value={el.fontRole||slideFontRole(el,activeCanvas(state))||'custom'} onChange={e=>change({fontRole:e.target.value})}>
-          {Object.entries(STUDIO_TEXT_ROLES).map(([key,label])=><option key={key} value={key}>{label}</option>)}
-        </select>}
+      {divider}
       <button className={chip+' mobile-ribbon-icon'} aria-label="Bold" aria-pressed={isBoldText(el)} disabled={locked||!boldWeightFor(el.fontFamily)} onClick={()=>change(toggleBoldPatch(el))}><b>B</b></button>
       <button className={chip+' mobile-ribbon-icon'} aria-label="Italic" aria-pressed={!!el.italic} disabled={locked} onClick={()=>change({italic:!el.italic})}><i>I</i></button>
       <button className={chip+' mobile-ribbon-icon'} aria-label="Underline" aria-pressed={!!el.underline} disabled={locked} onClick={()=>change({underline:!el.underline})}><u>U</u></button>
+      <button className={chip+' mobile-ribbon-icon'} aria-label="Strikethrough" aria-pressed={!!el.strike} disabled={locked} onClick={()=>change({strike:!el.strike})}><s>S</s></button>
+      {divider}
       <button className={chip+' mobile-ribbon-icon'} aria-label={'Alignment: '+el.align} disabled={locked} onClick={()=>change({align:el.align==='left'?'center':el.align==='center'?'right':'left'})}><Icon name={el.align==='center'?'align_c':el.align==='right'?'align_r':'align_l'} size={16}/></button>
+      <button className={chip} aria-expanded={activeTool==='format'} disabled={locked} onClick={()=>onTool('format')}>Spacing</button>
+      {divider}
       {tool('Highlight words','highlight','Highlight')}
+      {tool('Text box','box')}
       {tool('Text effects','effects','Effects')}
-      {tool('Weight and spacing','format','Spacing')}
+      {divider}
+      {!el.fromBrand&&!el.qaCoverBadge&&!el.brandSlot&&!el.endpointDecoration&&
+        <select aria-label="Text role" className="pk-select" style={{width:102,flexShrink:0}} disabled={locked}
+          value={el.fontRole||slideFontRole(el,activeCanvas(state))||'custom'} onChange={e=>update({fontRole:e.target.value})}>
+          {Object.entries(STUDIO_TEXT_ROLES).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+        </select>}
+      <button className={chip} aria-expanded={activeTool==='styles'} disabled={locked} onClick={()=>onTool('styles')}>Font looks</button>
+      {divider}
     </>:<>
       {el.type==='color-fade'&&tool('Color Fade','fade')}
       {['image','frame'].includes(el.type)&&<button type="button" className="mobile-ribbon-tool" aria-label="Crop photo" disabled={locked||!el.src} onClick={()=>dispatch({type:'open-photo-crop',id:el.id})}><Icon name="crop" size={18}/><span>Crop</span></button>}
@@ -1577,6 +1587,7 @@ function MobileSelectionTools({ el, activeTool, onTool, allSlides=false, onScope
     </>}
     {el.type==='text'&&<MobileIconAction label="Duplicate element" icon="duplicate" onClick={()=>dispatch({type:'duplicate-elements',ids:[el.id]})}/> }
     {tool('Position','position')}
+    {el.type==='text'&&onLayers&&<MobileIconAction label="Layers" icon="layer" onClick={onLayers}/>}
     {el.type!=='color-fade'&&tool('Opacity','opacity')}
     <MobileIconAction label={el.locked ? 'Unlock' : 'Lock'} icon={el.locked ? 'unlock' : 'lock'} onClick={() => update({ locked: !el.locked })} />
     <MobileIconAction label={el.hidden ? 'Show' : 'Hide'} icon={el.hidden ? 'eye' : 'eye_off'} onClick={() => update({ hidden: !el.hidden })} />

@@ -909,7 +909,7 @@ function reducer(state, action) {
         const source = sourceCanvas?.elements.find(el => el.id === action.elementId);
         if (!source || source.type !== 'text' || source.locked || source.hidden) return project;
         const role = slideFontRole(source, sourceCanvas);
-        const allowed = ['fontFamily','fontWeight','italic','underline','lineHeight','letterSpacing','color','textEffect','textEffectColor','textOutlineThickness'];
+        const allowed = ['fontSize','align','strike','opacity','fontFamily','fontWeight','italic','underline','lineHeight','letterSpacing','color','textEffect','textEffectColor','textOutlineThickness'];
         const patch = Object.fromEntries(Object.entries(action.patch || {}).filter(([key]) => allowed.includes(key)));
         if (!Object.keys(patch).length) return project;
         const canvases = project.canvases.map(canvas => {
@@ -921,13 +921,14 @@ function reducer(state, action) {
             if (Object.entries(patch).every(([key,value]) => el[key] === value)) return el;
             changed = true;
             const next = {...el,...patch};
+            if (patch.fontWeight && !patch.fontFamily) next.fontWeight=nearestWeight(next.fontFamily,patch.fontWeight);
             if (patch.fontFamily) { next.fontWeight = nearestWeight(next.fontFamily, next.fontWeight); delete next.brandFontBase; }
             return {...next,h:textLayout(next).height};
           });
           return changed ? {...canvas,elements} : canvas;
         });
         return canvases.some((canvas,index) => canvas !== project.canvases[index]) ? {...project,canvases} : project;
-      });
+      },{transient:action.transient});
 
     case 'set-slide-text-font':
       return mutateScopedSlides(canvas => applySlideFonts(canvas, action.fonts));
