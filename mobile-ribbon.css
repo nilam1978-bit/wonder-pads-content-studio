@@ -351,3 +351,60 @@
 }
 .studio-phone-editor .mobile-ribbon-context .mobile-library-strip {padding:6px}
 .studio-phone-editor .mobile-brand-typography {margin-top:8px}
+
+.matching-style{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:8px 10px 2px;color:#622049;font-size:13px}
+.matching-style strong,.matching-style span{grid-column:1/-1}
+.matching-style span{font-size:12px;overflow-wrap:anywhere;color:#725168}
+.matching-style button{border:0;background:#faeef6;color:#712756;border-radius:10px;min-height:36px;font-size:13px;font-weight:700}
+.matching-style button:first-of-type{background:#76265b;color:white}
+.text-tools [data-mode=highlight] .text-appearance-choices{grid-template-columns:repeat(4,minmax(0,1fr))}
+.text-tools .mobile-ribbon-items {gap:3px}
+.text-tools .mobile-ribbon-divider {background:#e3cedc;flex:0 0 1px;margin-inline:1px}
+.text-tools .mobile-ribbon-items button:has(.mobile-ribbon-font) {
+  width:clamp(61px,calc(100vw - 279px),126px);padding:0 5px;gap:1px;
+}
+.text-tools .mobile-ribbon-items button:has(.mobile-ribbon-font) > span {min-width:0}
+.text-tools .mobile-ribbon-items .mobile-ribbon-font {display:block;max-width:100%}
+.text-tools .mobile-ribbon-items .mobile-ribbon-icon {font-size:13px}
+.text-tools [data-mode=looks] .text-appearance-choices {display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+
+/* Keep one full-width track per row and a consistent column for precise input. */
+.mobile-ribbon-context .mobile-ribbon-panel {padding:7px 8px}
+.mobile-ribbon-context .compact-controls,
+.mobile-ribbon-context .mobile-multi-panel-body:has(.mobile-control-card) {
+  display:flex;flex-direction:column;align-items:stretch;gap:2px;min-width:0;margin:0;overflow-y:auto;
+}
+.mobile-ribbon-context .compact-controls > * {flex-shrink:0}
+.mobile-ribbon-context .mobile-horizontal-weights {overflow-x:auto}
+.mobile-ribbon-context .mobile-control-card {
+  display:grid;grid-template-columns:minmax(68px,26%) minmax(0,1fr);align-items:center;
+  gap:4px;width:100%;min-height:36px;box-sizing:border-box;
+}
+.mobile-ribbon-context .mobile-control-label {font-size:12px;font-weight:600}
+.mobile-ribbon-context .mobile-control-slider {gap:2px}
+.mobile-ribbon-context .mobile-control-slider > button {width:28px;height:32px}
+.mobile-ribbon-context .mobile-control-card input[type=range] {height:34px;min-width:0}
+.mobile-ribbon-context .mobile-control-card .mobile-control-value input {width:54px;height:32px}
+.mobile-ribbon-context .mobile-control-value {width:70px}
+.mobile-ribbon-context .mobile-ribbon-items {gap:3px}
+.mobile-ribbon-context .mobile-ribbon-tool {padding-inline:7px}
+.mobile-ribbon-context .mobile-ribbon-icon {padding:0}
+.mobile-ribbon-context [aria-label="Position actions"] {padding:0;height:40px}
+.mobile-ribbon-context [aria-label="Position actions"] :is(.mobile-ribbon-items,.mobile-ribbon-icon-group) {gap:1px}
+.mobile-ribbon-context [aria-label="Position actions"] .mobile-ribbon-tool {border:0;padding:0;height:38px}
+.mobile-ribbon-context [aria-label="Position actions"] svg {width:18px;height:18px}
+.mobile-ribbon-context .mobile-design-picker:has(.mobile-layout-rail) header {padding:0;min-height:34px;height:auto}
+.mobile-ribbon-context .mobile-layout-thumb {flex-basis:clamp(88px,27vw,132px)}
+.mobile-ribbon-context .mobile-layout-rail {gap:6px;padding:4px}
+.mobile-ribbon-context .mobile-layout-swatches {margin:0}
+.mobile-ribbon-context .mobile-layout-colours {padding:0}
+.mobile-ribbon-context [data-effect] {min-height:32px}
+.mobile-ribbon-context [data-effect=shadow] {text-shadow:2px 2px 2px #81226966}
+.mobile-ribbon-context [data-effect=echo] {text-shadow:2px 2px #c574a988,4px 4px #c574a944}
+.mobile-ribbon-context [data-effect=lift] {text-shadow:0 3px 4px #4a1e4899}
+.mobile-ribbon-context [data-effect=glow] {text-shadow:0 0 4px #d98bc6}
+.mobile-ribbon-context [data-effect=neon] {text-shadow:0 0 2px white,0 0 6px #ed2294}
+.mobile-ribbon-context [data-effect=outline] {-webkit-text-stroke:.5px currentColor}
+.mobile-ribbon-context [data-effect=hollow] {-webkit-text-stroke:.7px currentColor;-webkit-text-fill-color:transparent}
+.mobile-ribbon-context [data-effect=pill] {border-radius:24px}
+.mobile-ribbon-context [data-effect=box] {border-radius:0}

@@ -125,7 +125,7 @@ function StudioSuggestions({limit}){
       const excerpt=input.startsWith(p.title)?input.slice(p.title.length).trim():input;
       const write=()=>{
         if(readyPostHasPlaceholders(p)||p.confirmation&&!p.confirmed)return view();
-        const draft=p.layout==='source-draft'||p.format==='Reel'?contentDraftNew(input):contentDraftFromPost(p);
+        const draft=p.layout==='source-draft'||p.format==='Reel'?contentDraftNew(input,p):contentDraftFromPost(p);
         dispatch({type:'start-content-draft',draft:{...draft,name:p.title,contentEntryId:p.id,caption:p.caption||'',librarySnapshot:input,returnView:'home'}});
       };
       return <article key={p.id} style={{background:'white',borderRadius:13,marginBottom:8}}>

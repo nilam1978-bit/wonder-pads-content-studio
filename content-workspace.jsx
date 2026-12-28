@@ -57,14 +57,62 @@ function freshWritingDraft(){
   }catch{}
   return draft;
 }
-function contentDraftNew(source='') {
-  return {id:uid(),source,slides:[],settings:{size:'portrait',format:'carousel',split:'markers',count:4,cover:true,closing:true},index:0,caption:'',returnView:'home',updatedAt:now()};
+function contentDraftNew(source='',post=null) {
+  return {id:uid(),source,slides:[],settings:{size:'portrait',format:'carousel',split:'markers',count:4,cover:true,closing:true,...(post?libraryDefaults(post,post.title,source):{})},index:0,caption:'',returnView:'home',updatedAt:now()};
 }
 function contentSlidesSource(slides,settings) {
   return slides.filter(s=>!s.standardCta).map(s=>{
     const words=s.blocks.map(b=>(b.role==='sub'?'## ':'')+b.text).join('\n');
     return (settings.format==='post'?'':'# ')+words;
   }).join('\n\n');
+}
+// Library metadata takes precedence over wording. Only specific occasions get specialist artwork.
+function libraryLayoutHints(post){
+  const section=post.librarySection;
+  const title=String(post.title||'');
+  const occasion=({popup:'market-day',newhome:'parcel-out',order:'custom-thanks'})[post.kitId]||
+    (/\b(pop[- ]?up|bazaar|market day|come (?:visit|meet) me at)\b/i.test(title)?'market-day':
+     /\b(ready stock|rts drop)\b/i.test(title)?'rts-drop':
+     /\bnew (prints|fabrics)\b/i.test(title)?'new-fabrics':'');
+  const topicId=post.topicId||(
+    section==='events'||occasion==='market-day'?'news':
+    occasion?'product':
+    section==='questions'||post.qaCoverBadge||/\bq\s*&\s*a\b/i.test(title)?'qa':
+    /\bmyths?\b/i.test(title)?'myths':
+    /\b(testimonial|customer review|customer feedback)\b/i.test(title)?'reviews':
+    section==='care'?'care':
+    section==='start'||section==='fit'||post.middleStyle==='steps'?'education':
+    section==='orders'?'product':
+    section==='brand'?'behind':
+    section==='quotes'||/^(my |I |I'm |I’m )/i.test(title)?'personal':
+    /\?\s*$/.test(title)?'qa':'');
+  return {topicId,occasion,steps:post.middleStyle==='steps'};
+}
+
+function rankedLayouts(kind,heading,body,hints={}){
+  const {topicId,occasion,steps}=hints;
+  const long=heading.length>58||body.length>160;
+  const list=steps||/(^|\n)\s*(?:\d+[.)]|[-•])\s|\b(?:vs\.?|versus|steps?)\s/i.test(heading+'\n'+body);
+  if(kind==='cta'){
+    const pair={'market-day':'see-you-at-market','new-fabrics':'find-your-print','rts-drop':'find-your-print','custom-thanks':'made-for-you','parcel-out':'made-for-you'}[occasion];
+    return [pair,topicId==='product'?'made-for-you':topicId==='personal'?'engage':topicId==='qa'?'question':'save','helpful','engage','framed'].filter(Boolean);
+  }
+  if(kind==='content')return long||list?['editorial','statement','framed']:['statement','editorial','large-text'];
+  const top=long?'editorial':topicId==='myths'?'statement':
+    /\?\s*$/.test(heading)||topicId==='qa'?'large-text':
+    ['reviews','product','news'].includes(topicId)?'framed':
+    list||['personal','behind','education','care'].includes(topicId)?'editorial':
+    heading.length<35?'statement':'large-text';
+  return [...new Set([occasion,top,'editorial','statement',long?'framed':'large-text'].filter(Boolean))];
+}
+Object.assign(window,{libraryLayoutHints,rankedLayouts});
+
+function libraryDefaults(post,heading,body){
+  const hints=libraryLayoutHints(post);
+  // Only auto-apply a kit profile. Special templates can insert placeholders for dates or venues.
+  const coverStyle=rankedLayouts('hook',String(heading||''),String(body||''),hints)
+    .find(id=>KIT_COVERS.some(layout=>layout.id===id));
+  return {...hints,coverStyle};
 }
 function contentDraftFromPost(post) {
   let slides=readyPostSlides(post);
@@ -76,7 +124,7 @@ function contentDraftFromPost(post) {
   const draft=contentDraftNew();
   const qaCoverBadge=typeof websiteQaNumber==='function'&&websiteQaNumber(post)!==null;
   const prepared={...draft,name:post.title,contentEntryId:post.id,caption:post.caption||'',footerLine:post.footerLine||'',returnView:'ready-content',qaCoverBadge,
-    settings:{...draft.settings,size:post.defaultSize||'portrait',format:slides.length===1?'post':'carousel',...(post.exactSlides?{autoClosing:false}:{})},
+    settings:{...draft.settings,...libraryDefaults({...post,qaCoverBadge},slides[0].title||post.title,slides[0].body),size:post.defaultSize||'portrait',format:slides.length===1?'post':'carousel',...(post.exactSlides?{autoClosing:false}:{})},
     slides:slides.map((s,i)=>{const slide=contentSlideFromChunk(s.title+'\n'+(s.body||''),slides.length===1?'post':i===0?'hook':'content');if(i===0&&post.footerLine)slide.blocks.push(contentBlock('body',post.footerLine));return {...slide,look:i===0?contentLook(post.stylePair).id:'informative',sourceIndex:i,contentTone:Math.max(0,i-1)%3,photo:!!s.photo};}),
     source:slides.map(s=>'# '+s.title+'\n'+(s.body||'')).join('\n\n')};
   return {...prepared,appliedSource:prepared.source,slides:contentCarouselSlides(prepared.slides,prepared.settings)};
@@ -124,6 +172,14 @@ function renderContentSlide(slide,settings,brand,options={}) {
     return topic&&topic.id!==original.topicId?topicSlide(original,topic,slide.kind):original;
   }
   const cover=slide.kind==='hook'||slide.kind==='post';
+  if(settings.coverStyle&&!settings.blank)options={...options,fit:true};
+  // Use each detail slide's own words when preparing a new Library design.
+  if(slide.kind==='content'&&settings.steps!==undefined&&!options.layoutId&&!options.look&&!settings.blank&&slide.look==='informative'){
+    const [heading,...rest]=slide.blocks.filter(b=>!b.hidden).map(b=>b.text||'');
+    const [id]=rankedLayouts('content',heading||'',rest.join('\n'),settings);
+    const recommended=KIT_COVERS.find(item=>item.id===id);
+    if(recommended)options={...options,look:recommended.look};
+  }
   const layout=cover&&(!settings.blank||options.layoutId||settings.coverStyle)&&KIT_COVERS.find(t=>t.id===(options.layoutId??settings.coverStyle??brand.defaultCover));
   if(layout)options={...options,look:layout.look,headingScale:layout.headingScale};
   if(topic)options={...options,palette:{bg:topic.bg,ink:topic.body,accent:topic.accent}};

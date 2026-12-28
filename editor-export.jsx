@@ -200,7 +200,7 @@ function elementToSVG(el, embedImages) {
     const mid = 'aM-' + el.id;
     return `<g transform="${t}"${op}><defs><marker id="${mid}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${el.stroke}"/></marker></defs><line x1="4" y1="${el.h / 2}" x2="${el.w - 8}" y2="${el.h / 2}" stroke="${el.stroke}" stroke-width="${el.strokeWidth || 4}" stroke-linecap="round" marker-end="url(#${mid})"/></g>`;
   }
-  if (el.type === 'text'&&((el.textEffect&&el.textEffect!=='none')||el.highlightWords?.length)&&hasTextAppearance(el))return `<g transform="${t}"${op}>${textAppearanceSVG(el)}</g>`;
+  if (el.type === 'text'&&((el.textEffect&&el.textEffect!=='none')||el.highlightWords?.length||el.strike)&&hasTextAppearance(el))return `<g transform="${t}"${op}>${textAppearanceSVG(el)}</g>`;
   if (el.type === 'text') {
     const fs = el.fontSize || 24;
     const ff = escapeAttr(el.fontFamily || 'sans-serif');
@@ -383,7 +383,7 @@ async function rasterizeDesign(canvas,mime='image/png',scale=1,quality=.95){
     }
     if(el.type!=='text'){const embedded=el.src?{...el,src:await embed(el.src)}:el;await paintSVG(`<svg xmlns="http://www.w3.org/2000/svg" width="${canvas.w}" height="${canvas.h}">${elementToSVG(embedded,true)}</svg>`);continue;}
     ctx.save();ctx.translate(el.x+el.w/2,el.y+el.h/2);ctx.rotate((el.rot||0)*Math.PI/180);ctx.translate(-el.w/2,-el.h/2);
-    if(((el.textEffect&&el.textEffect!=='none')||el.highlightWords?.length)&&hasTextAppearance(el)){ctx.globalAlpha=el.opacity??1;drawTextAppearance(ctx,el);ctx.restore();continue;}
+    if(((el.textEffect&&el.textEffect!=='none')||el.highlightWords?.length||el.strike)&&hasTextAppearance(el)){ctx.globalAlpha=el.opacity??1;drawTextAppearance(ctx,el);ctx.restore();continue;}
     ctx.globalAlpha=el.opacity??1;ctx.fillStyle=el.color;ctx.font=`${el.italic?'italic':'normal'} ${el.fontWeight||400} ${el.fontSize}px "${el.fontFamily}"`;
     if('letterSpacing' in ctx)ctx.letterSpacing=`${el.letterSpacing||0}px`;
     ctx.textAlign=el.align==='center'?'center':el.align==='right'?'right':'left';ctx.textBaseline='alphabetic';
