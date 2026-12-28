@@ -237,8 +237,84 @@ function QuickBrandPlacement({ compact = false }) {
   </section>;
 }
 
+function MobileBrandPlacement(){
+  const {state,dispatch}=useStore();
+  const canvas=activeCanvas(state),project=activeProject(state);
+  const [offer,setOffer]=bS(null);
+  const apply=(placement,othersOnly=false)=>{
+    dispatch({type:'apply-quick-brand',canvasId:canvas.id,placement,allSlides:othersOnly,othersOnly});
+    setOffer(!othersOnly&&project.canvases.length>1?{placement}:null);
+  };
+  const canClear=canvas.elements.some(el=>el.quickBrandPlacement);
+  return <>
+    <div className="brand-placement-rail" role="group" aria-label="One-tap placements">
+      {PLACEMENTS.map(p=>{
+        const label=p.compactLabel||p.label;
+        const needsLogo=p.id.startsWith('corner-')||['centered','watermark'].includes(p.id);
+        return <button key={p.id} type="button" aria-label={label} disabled={needsLogo&&!state.brand.logo}
+          onClick={()=>apply(p.id)}>
+          <div className="quick-brand-preview" aria-hidden="true" style={{aspectRatio:canvas.w+'/'+canvas.h}}>
+            <PlacementPreview id={p.id}/>
+          </div>
+          <span>{label}</span>
+        </button>;
+      })}
+      <button type="button" disabled={!canClear} onClick={()=>apply(null)} aria-label="Clear placement"><Icon name="trash" size={17}/>Clear</button>
+    </div>
+    {offer&&<div className="brand-offer">
+      <span>{offer.placement?'Apply this placement':'Clear placement'} on all slides?</span>
+      <button onClick={()=>apply(offer.placement,true)}>{offer.placement?'Apply to all':'Clear on all'}</button>
+      <button onClick={()=>setOffer(null)}>Just this one</button>
+    </div>}
+  </>;
+}
+
+function MobileBrandTabs({onClose,onEditKit,addSingle,addHandle,applyColorToSelection}){
+  const {state,dispatch}=useStore(),canvas=activeCanvas(state),brand=state.brand;
+  const [tab,select]=bS('1-Tap'),[more,setMore]=bS('Colours');
+  const handles=(brand.handles||[]).filter(h=>h.value?.trim());
+  const website=handles.find(h=>h.platform==='website');
+  const choices=(options,value,choose,label)=><div className="brand-rail" role="group" aria-label={label}>
+    {options.map(option=><button key={option} type="button" aria-pressed={option===value}
+      onClick={e=>{choose(option);e.currentTarget.scrollIntoView({inline:'nearest',block:'nearest'});}}>{option}</button>)}
+  </div>;
+  return <div className="brand-picker">
+    <div className="brand-tab-row">
+      {choices(['1-Tap','Individual','Handles','More'],tab,select,'Brand tools')}
+      <button className="brand-finish" type="button" aria-label="Done adding branding" onClick={onClose}><Icon name="check" size={18}/></button>
+    </div>
+    {tab==='1-Tap'&&<MobileBrandPlacement/>}
+    {tab==='Individual'&&<div className="brand-rail brand-items">
+      {brand.logo&&<button onClick={()=>addSingle('logo')}><img src={brand.logo} alt="Logo"/></button>}
+      {['shopName','tagline'].map(k=>brand[k]&&<button key={k} onClick={()=>addSingle(k)}>
+        <small>{k==='shopName'?'Brand name':'Tagline'}</small>
+        <span style={{fontFamily:k==='shopName'?brand.fontHeading:brand.fontBody}}>{brand[k]}</span>
+      </button>)}
+      {website&&<button onClick={()=>addHandle(website)}><small>Website</small><span>{website.value}</span></button>}
+      {!brand.logo&&!brand.shopName&&!brand.tagline&&!website&&<button onClick={onEditKit}>Edit Brand Kit</button>}
+    </div>}
+    {tab==='Handles'&&<div className="brand-rail brand-items">
+      {handles.map(h=><button key={h.id} onClick={()=>addHandle(h)}>
+        <Icon name={platformById(h.platform).icon} size={16}/><span>{h.value}</span>
+      </button>)}
+      {!handles.length&&<button onClick={onEditKit}>Add handles in Brand Kit</button>}
+    </div>}
+    {tab==='More'&&<>
+      {choices(['Colours','Fonts','Arrangements','Edit Brand Kit'],more,v=>v==='Edit Brand Kit'?onEditKit():setMore(v),'More brand tools')}
+      {more==='Colours'&&<>
+        {!state.selection.length&&<small>Select an element to apply a colour.</small>}
+        <div className="brand-rail brand-swatches">{brand.colors.map((color,i)=>
+          <button key={i} aria-label={'Apply '+color} disabled={!state.selection.length}
+            style={{background:color}} onClick={()=>applyColorToSelection(color)}/>)}</div>
+      </>}
+      {more==='Fonts'&&<MobileSlideTextFonts/>}
+      {more==='Arrangements'&&<div className="brand-saved"><BrandArrangements canvas={canvas} brand={brand} dispatch={dispatch}/></div>}
+    </>}
+  </div>;
+}
+
 // -------------- EDITOR: BrandPanel --------------
-function BrandPanel({ showQuickPlacement = true, showHeading = true, compact = false } = {}) {
+function BrandPanel({ onClose,onEditKit,showQuickPlacement = true, showHeading = true, compact = false } = {}) {
   const { state, dispatch } = useStore();
   const canvas = activeCanvas(state);
   const brand = state.brand;
@@ -325,6 +401,9 @@ function BrandPanel({ showQuickPlacement = true, showHeading = true, compact = f
       else dispatch({ type: 'update-element', id, patch: { fill: color } });
     });
   };
+
+  if(compact)return <MobileBrandTabs onClose={onClose} onEditKit={onEditKit}
+    addSingle={addSingle} addHandle={addHandle} applyColorToSelection={applyColorToSelection}/>;
 
   return (
     <>

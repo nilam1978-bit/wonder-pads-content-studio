@@ -611,6 +611,7 @@ function ShapesPanel({onConfigureFade,gallery}={}) {
 // ------- Images panel -------
 function ImagesPanel({gallery,replacement,onReplaced} = {}) {
   const { state, dispatch } = useStore();
+  const [recentOnly,setRecentOnly]=pS(false);
   const uploads = state.uploads;
   const fileRef = pR(null);
 
@@ -641,7 +642,7 @@ function ImagesPanel({gallery,replacement,onReplaced} = {}) {
     img.onload = () => {
       const maxW = canvas.w * 0.6;
       const ratio = img.width / img.height;
-      const w = Math.min(maxW, img.width);
+      const w = Math.min(maxW, img.width, canvas.h * .9 * ratio);
       const h = w / ratio;
       dispatch({
         type: 'add-element',
@@ -658,9 +659,14 @@ function ImagesPanel({gallery,replacement,onReplaced} = {}) {
     'assets/wpr-logo.png',
   ];
 
+  const images=gallery&&recentOnly?uploads.slice(0,8):[...uploads,...stockImages];
   return (
     <>
-      {gallery?gallery({busy:reading,upload:()=>fileRef.current?.click()}):<>
+      {gallery?gallery({busy:reading,upload:()=>fileRef.current?.click(),
+        filters:<div className="image-tabs" role="group" aria-label="Image library">
+          <button aria-pressed={recentOnly} onClick={()=>setRecentOnly(true)}>Recent</button>
+          <button aria-pressed={!recentOnly} onClick={()=>setRecentOnly(false)}>All images</button>
+        </div>}):<>
       <PanelHeader title="Images" subtitle="Upload or pick from your library" />
       <button className="btn btn-primary" style={{ width: '100%', justifyContent: 'center', padding: '12px 16px' }}
         disabled={reading} onClick={() => fileRef.current?.click()}>
@@ -672,18 +678,19 @@ function ImagesPanel({gallery,replacement,onReplaced} = {}) {
 
       {readError&&<small role="alert">Some images could not be read. Please retry those files.</small>}
       {!gallery&&<SectionLabel>Your library</SectionLabel>}
-      <div className={gallery?"asset-grid":undefined} style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-        {[...uploads, ...stockImages].map((src, i) => (
+      {gallery&&!images.length&&<small>Upload a photo to see it here.</small>}
+      <div key={String(recentOnly)+uploads.length} className={gallery?"asset-grid":undefined} style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+        {images.map((src, i) => (
           <button key={i} aria-label={`Use image ${i+1}`} onClick={() => addImage(src)}
             style={{
               aspectRatio: '1', borderRadius: 10, overflow: 'hidden',
-              background: 'var(--pink-50)', padding: 0,
+              background: '#f7f6f5', padding: 0,
               transition: 'transform .12s',
             }}
-            onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.05)'}
+            onMouseEnter={e => e.currentTarget.style.transform = 'scale(.98)'}
             onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'}
           >
-            <img src={src} loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            <img src={src} loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'contain',display:'block' }} />
           </button>
         ))}
         {!gallery&&!uploads.length && (

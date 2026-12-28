@@ -57,3 +57,17 @@ assert.equal(target.text,'Different words');
 assert.equal(target.x,42);
 assert.equal(env.reducer(bulk,{type:'undo'}).projects[0],local);
 console.log('Combined formatting, prompt eligibility and local edit preservation passed');
+
+// Confirming a placement must preserve the IDs on the slide already edited.
+env.placementElements=(placement,canvas)=>[{type:'text',id:canvas.id+'-'+placement,fromBrand:true}];
+const placement={type:'apply-quick-brand',canvasId:'one',placement:'footer-bar'};
+const placed=env.reducer(start,placement);
+assert.equal(placed.projects[0].canvases[1],other);
+const spread=env.reducer(placed,{...placement,allSlides:true,othersOnly:true});
+assert.equal(spread.projects[0].canvases[0],placed.projects[0].canvases[0]);
+assert.equal(spread.projects[0].canvases[1].elements.at(-1).id,'two-footer-bar');
+assert.equal(env.reducer(spread,{type:'undo'}).projects[0],placed.projects[0]);
+const cleared=env.reducer(spread,{...placement,placement:null,allSlides:true});
+assert.deepEqual([...cleared.projects[0].canvases[1].elements],other.elements);
+assert.deepEqual([...cleared.projects[0].canvases[0].elements],page.elements);
+console.log('Brand placement scope, undo and independent elements passed');

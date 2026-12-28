@@ -339,12 +339,10 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
         <MobileRibbon label="Page tools"><MobilePageTools activeTool={openSheet} onOpen={openTool} /></MobileRibbon>
       </div>
 
-      <BottomSheet open={openSheet === 'brand'} onClose={closeSheet} title="Brand" scrollKey={proj.id} height="calc(var(--studio-viewport-height,100dvh) * .55)">
-        <div className="mobile-brand-content">
-          <BrandPanel key={canvas.id} showHeading={false} compact />
-          <section className="mobile-brand-typography" aria-label="Typography"><h3>Typography</h3><MobileSlideTextFonts/></section>
-        </div>
-      </BottomSheet>
+      {openSheet==='brand'&&<MobileLibraryDrawer title="Brand" compact onClose={closeSheet}>
+        <BrandPanel key={canvas.id} compact onClose={closeSheet} onEditKit={()=>setOpenSheet('edit-kit')}/>
+      </MobileLibraryDrawer>}
+      {openSheet==='edit-kit'&&<BrandKitModal onClose={()=>setOpenSheet('brand')}/>}
 
       <BottomSheet open={openSheet === 'more'} onClose={closeSheet} title="Design actions" height="auto">
         <SheetAction icon="sparkle" label="AI" onClick={() => openTool('ai')} />
@@ -1069,9 +1067,9 @@ function MobileAssetGallery({tool,onBack,onClose,onConfigureFade}){
     if(dy<0)setExpanded(true);
     else if(origin.top)setExpanded(false);
   };
-  const toolbar=({search,upload,busy,status}={})=><div className="asset-tools">
+  const toolbar=({search,filters,upload,busy,status}={})=><div className="asset-tools">
     {onBack&&<button type="button" aria-label="Back to Elements" onClick={onBack}><Icon name="arrow_left" size={17}/></button>}
-    {search||<strong>{title}</strong>}
+    {search||filters||<strong>{title}</strong>}
     {upload&&<button type="button" disabled={busy} className="asset-upload" onClick={upload}>{busy?'Loading…':'+ Upload'}</button>}
     {tool!=='frames'&&<button type="button" aria-label={expanded?'Collapse gallery':'Expand gallery'} aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}><Icon name={expanded?'chevron_dn':'chevron_u'} size={16}/></button>}
     <button type="button" aria-label={'Done adding '+title.toLowerCase()} onClick={onClose}><Icon name="check" size={18}/></button>

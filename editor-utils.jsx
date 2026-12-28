@@ -946,6 +946,7 @@ function reducer(state, action) {
 
     case 'apply-quick-brand': {
       const next = mutateScopedSlides(canvas => {
+        if(action.othersOnly && canvas.id===action.canvasId)return canvas;
         const placed = canvas.elements.filter(element => element.quickBrandPlacement);
         const unplaced = canvas.elements.filter(element => !element.quickBrandPlacement);
         if (!action.placement) return placed.length ? { ...canvas, elements: unplaced } : canvas;
