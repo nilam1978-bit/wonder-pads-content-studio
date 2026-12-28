@@ -1061,7 +1061,7 @@ function MobileAssetGallery({tool,onBack,onClose,onConfigureFade}){
   const finish=e=>{
     const origin=touch.current;
     touch.current=null;
-    if(!origin||tool==='frames')return;
+    if(!origin||tool==='frames'||tool==='icons')return;
     const finger=e.changedTouches[0],dy=finger.clientY-origin.y;
     if(Math.abs(dy)<44||Math.abs(dy)<Math.abs(finger.clientX-origin.x)*1.5)return;
     if(dy<0)setExpanded(true);
@@ -1071,17 +1071,17 @@ function MobileAssetGallery({tool,onBack,onClose,onConfigureFade}){
     {onBack&&<button type="button" aria-label="Back to Elements" onClick={onBack}><Icon name="arrow_left" size={17}/></button>}
     {search||filters||<strong>{title}</strong>}
     {upload&&<button type="button" disabled={busy} className="asset-upload" onClick={upload}>{busy?'Loading…':'+ Upload'}</button>}
-    {tool!=='frames'&&<button type="button" aria-label={expanded?'Collapse gallery':'Expand gallery'} aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}><Icon name={expanded?'chevron_dn':'chevron_u'} size={16}/></button>}
+    {tool!=='frames'&&tool!=='icons'&&<button type="button" aria-label={expanded?'Collapse gallery':'Expand gallery'} aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}><Icon name={expanded?'chevron_dn':'chevron_u'} size={16}/></button>}
     <button type="button" aria-label={'Done adding '+title.toLowerCase()} onClick={onClose}><Icon name="check" size={18}/></button>
     {status&&<small key={status} role="status">{status}</small>}
   </div>;
-  return <MobileLibraryDrawer title={title} compact onClose={onClose}>
-    <div className="asset-gallery" data-gallery={tool} data-expanded={expanded&&tool!=='frames'}
+  return <MobileLibraryDrawer title={title} compact verticalArt={tool==='icons'} onClose={onClose}>
+    <div className="asset-gallery" data-gallery={tool} data-expanded={tool==='icons'||(expanded&&tool!=='frames')}
       onTouchStart={start} onTouchEnd={finish} onTouchCancel={()=>{touch.current=null;cancel();}}
       onPointerDown={e=>{
         cancel();held.current=false;setName('');
         const button=e.target.closest('.illustration-choice');
-        if(!button)return;
+        if(!button||tool==='icons')return;
         hold.current=setTimeout(()=>{
           held.current=true;setName(button.title);clearTimeout(hide.current);
           hide.current=setTimeout(()=>setName(''),1800);
@@ -1119,7 +1119,7 @@ function MobileImageSizeTool({el}){
   return <div className="mobile-photo-size-controls"><MobileControlSlider label={el.type==='frame'?'Frame size':'Image size'} valueLabel={logo?'Logo size':el.type==='frame'?'Frame size value':'Image size value'} value={size} min={10} max={max} step={2} onLive={v=>live(patch(v))} onDone={done} onSet={set}/>{reset&&(Math.abs(reset.w-el.w)>.01||Math.abs(reset.h-el.h)>.01)&&<button className="mobile-ribbon-tool" onClick={()=>dispatch({type:'update-element',id:el.id,patch:reset})}>Reset proportions</button>}</div>;
 }
 
-function MobileLibraryDrawer({title,compact=false,onClose,onDismiss=onClose,onBack,closeLabel='Collapse '+title,closeIcon='chevron_dn',children}){
+function MobileLibraryDrawer({title,compact=false,verticalArt=false,onClose,onDismiss=onClose,onBack,closeLabel='Collapse '+title,closeIcon='chevron_dn',children}){
   const ref=meR(null),id=React.useId();
   const viewport=()=>{
     const vv=window.visualViewport,height=vv?.height||window.innerHeight,top=vv?.offsetTop||0,width=vv?.width||window.innerWidth,left=vv?.offsetLeft||0;
@@ -1127,7 +1127,7 @@ function MobileLibraryDrawer({title,compact=false,onClose,onDismiss=onClose,onBa
     const typing=!!field?.matches('textarea,input:not([type]),input[type="text"],input[type="search"],input[type="number"],[contenteditable="true"]');
     // Safari can resize both viewports or pan before the keyboard finishes opening.
     // Keep asset search independent of the ribbon throughout that transition.
-    const searching=compact&&field?.type==='search'&&!!ref.current?.contains(field);
+    const searching=compact&&!verticalArt&&field?.type==='search'&&!!ref.current?.contains(field);
     const keyboard=searching||(typing&&!!ref.current?.contains(field)&&window.innerHeight-height>100);
     const ribbon=(document.querySelector('.mobile-ribbon-context')||document.querySelector('.mobile-ribbon-dock'))?.getBoundingClientRect().top??top+height;
     // Typing gets the space above the keyboard, independent of the moving canvas/ribbon.
@@ -1152,7 +1152,7 @@ function MobileLibraryDrawer({title,compact=false,onClose,onDismiss=onClose,onBa
   const space=view.searching
     ? `max(0px, calc(${view.height}px - ${searchInset} - 60px))`
     : view.maxHeight+'px';
-  return <dialog ref={ref} aria-labelledby={compact?undefined:id} aria-label={compact?title:undefined} className={compact?"mobile-library-drawer asset-dialog":"mobile-library-drawer"} data-keyboard-open={view.keyboard} onPointerDown={e=>{if(e.target!==e.currentTarget)return;const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onDismiss();}} style={{'--asset-space':space,top:view.searching?`calc(${view.top}px + ${searchInset})`:view.anchor,transform:view.searching?'none':'translateY(-100%)',bottom:'auto',left:view.panelLeft,right:'auto',width:view.panelWidth,height:view.keyboard&&!compact?view.maxHeight:'auto',maxHeight:space}} onCancel={e=>{e.preventDefault();onClose();}}>
+  return <dialog ref={ref} aria-labelledby={compact?undefined:id} aria-label={compact?title:undefined} className={compact?"mobile-library-drawer asset-dialog":"mobile-library-drawer"} data-keyboard-open={view.keyboard} onPointerDown={e=>{if(e.target!==e.currentTarget)return;const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onDismiss();}} style={{'--asset-space':space,top:view.searching?`calc(${view.top}px + ${searchInset})`:view.anchor,transform:view.searching?'none':'translateY(-100%)',bottom:'auto',left:view.panelLeft,right:'auto',width:view.panelWidth,height:verticalArt||view.keyboard&&!compact?view.maxHeight:'auto',maxHeight:space}} onCancel={e=>{e.preventDefault();onClose();}}>
     {!compact&&<header>
       {onBack&&<button type="button" className="mobile-ribbon-pin" aria-label="Back to Elements" onClick={onBack}><Icon name="arrow_left" size={18}/></button>}
       <h2 id={id}>{title}</h2>
