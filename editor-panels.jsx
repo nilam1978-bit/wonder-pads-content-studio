@@ -550,7 +550,7 @@ const CALM_HANDMADE_PRESETS = [
 ];
 
 // ------- Shapes panel -------
-function ShapesPanel({onConfigureFade}) {
+function ShapesPanel({onConfigureFade,gallery}={}) {
   const { state, dispatch } = useStore();
   const canvas = activeCanvas(state);
   const addShape = (type, extra = {}) => {
@@ -583,8 +583,8 @@ function ShapesPanel({onConfigureFade}) {
 
   return (
     <>
-      <PanelHeader title="Shapes" subtitle="Click to place" /><AddColorFadeButton onConfigure={onConfigureFade}/>
-      <div className="shape-preset-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+      {gallery?gallery():<><PanelHeader title="Shapes" subtitle="Click to place" /><AddColorFadeButton onConfigure={onConfigureFade}/></>}
+      <div className={gallery?"asset-grid":"shape-preset-grid"} style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
         {shapes.map(s => (
           <button key={s.label} aria-label={s.label} title={s.label} onClick={() => addShape(s.type, s.extra)}
             style={{
@@ -609,7 +609,7 @@ function ShapesPanel({onConfigureFade}) {
 }
 
 // ------- Images panel -------
-function ImagesPanel({replacement,onReplaced} = {}) {
+function ImagesPanel({gallery,replacement,onReplaced} = {}) {
   const { state, dispatch } = useStore();
   const uploads = state.uploads;
   const fileRef = pR(null);
@@ -660,17 +660,19 @@ function ImagesPanel({replacement,onReplaced} = {}) {
 
   return (
     <>
+      {gallery?gallery({busy:reading,upload:()=>fileRef.current?.click()}):<>
       <PanelHeader title="Images" subtitle="Upload or pick from your library" />
       <button className="btn btn-primary" style={{ width: '100%', justifyContent: 'center', padding: '12px 16px' }}
         disabled={reading} onClick={() => fileRef.current?.click()}>
         <Icon name="upload" size={16} /> {reading?'Loading images…':'Upload image'}
       </button>
+      </>}
       <input type="file" ref={fileRef} accept="image/*" multiple style={{ display: 'none' }}
         onChange={(e) => handleFiles(e.target.files)} />
 
       {readError&&<small role="alert">Some images could not be read. Please retry those files.</small>}
-      <SectionLabel>Your library</SectionLabel>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+      {!gallery&&<SectionLabel>Your library</SectionLabel>}
+      <div className={gallery?"asset-grid":undefined} style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
         {[...uploads, ...stockImages].map((src, i) => (
           <button key={i} aria-label={`Use image ${i+1}`} onClick={() => addImage(src)}
             style={{
@@ -684,7 +686,7 @@ function ImagesPanel({replacement,onReplaced} = {}) {
             <img src={src} loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
           </button>
         ))}
-        {!uploads.length && (
+        {!gallery&&!uploads.length && (
           <div style={{ gridColumn: 'span 3', padding: 20, textAlign: 'center', color: 'var(--ink-3)', fontSize: 12 }}>
             No uploads yet, drop images to begin
           </div>
@@ -708,11 +710,14 @@ function IconLibraryGrid({onChoose,accent='none',selected}){
     {category==='care'&&<p style={{fontSize:11,color:'var(--ink-3)',lineHeight:1.5}}>Reuse and recycling have separate symbols. Flow icons are relative labels, not measured capacities.</p>}
   </>;
 }
-function IconsPanel({ replacement = null, onReplaced, showAddedCount = false } = {}) {
+function IconsPanel({ gallery, replacement = null, onReplaced, showAddedCount = false } = {}) {
   const { state, dispatch } = useStore();
   const canvas = activeCanvas(state);
   const scrollRef=React.useRef(null),topicsRef=React.useRef(null);
+  const uploadRef=React.useRef(null);
+  const suggested=React.useMemo(()=>gallery?slideArtwork(canvas?.elements||[]):[],[!!gallery,canvas?.elements]);
   const [topic,setTopic]=React.useState(()=>{
+    if(gallery)return suggested.length?'suggested':'';
     try{return sessionStorage.getItem('art-topic')||'';}catch{return '';}
   });
   const favourites=state.brand.artFavourites||[],recent=state.brand.artRecent||[];
@@ -728,7 +733,9 @@ function IconsPanel({ replacement = null, onReplaced, showAddedCount = false } =
   latest.current = { canvas, replacement };
   React.useEffect(() => () => { latest.current = null; }, []);
   const matches=React.useMemo(()=>{
-    const category=['stars','recent'].includes(topic)?'':topic;
+    const searching=!!gallery&&!!query.trim();
+    if(!searching&&topic==='suggested')return suggested;
+    const category=searching||['stars','recent'].includes(topic)?'':topic;
     const found=new Map();
     const words=query.trim().toLowerCase();
     const synonyms=[['wash','laundry','washing','rinse'],['calendar','schedule','reminder'],['pouch','wet bag','storage bag'],['night','sleep','overnight'],['school','backpack'],['sew','sewing','handmade'],['snap','button'],['change','clock','time']];
@@ -738,12 +745,20 @@ function IconsPanel({ replacement = null, onReplaced, showAddedCount = false } =
       if(term)for(const other of group)searches.add(words.replace(term,other));
     }
     for(const text of searches)for(const item of searchIllustrations(text,category))found.set(item.id,item);
-    const order=topic==='recent'?recent:topic==='stars'?favourites:null;
+    if(searching&&words.length<3)for(const term of artworkCompletions(words))
+      for(const item of searchIllustrations(term))found.set(item.id,item);
+    const order=searching?null:topic==='recent'?recent:topic==='stars'?favourites:null;
     return order?order.map(id=>found.get(id)).filter(Boolean):[...found.values()];
-  },[query,topic,state.brand.artFavourites,state.brand.artRecent]);
+  },[query,topic,state.brand.artFavourites,state.brand.artRecent,suggested]);
   React.useLayoutEffect(()=>{
     const grid=scrollRef.current,row=topicsRef.current;
     if(!grid||!row)return;
+    if(gallery){
+      grid.scrollLeft=0;grid.scrollTop=0;
+      if(query.trim()||!row.querySelector('[aria-pressed=true]'))row.scrollLeft=0;
+      else row.querySelector('[aria-pressed=true]').scrollIntoView({block:'nearest',inline:'nearest'});
+      return;
+    }
     const key='art-scroll-'+topic;
     try{
       sessionStorage.setItem('art-topic',topic);
@@ -868,24 +883,37 @@ function IconsPanel({ replacement = null, onReplaced, showAddedCount = false } =
       .art-cell .art-star{position:absolute;top:2px;right:2px;width:32px;height:32px;border-radius:50%;padding:0;background:#fffdfbec;color:#78265f;font-size:20px}
       .art-cell .art-star[aria-pressed=true]{background:#f8e0ef}
     `}</style>
-    <PanelHeader title={replacement ? 'Replace artwork' : 'Wonder Pads illustrations'} />
-    <div className="mobile-artwork-search">
+    {!gallery&&<PanelHeader title={replacement ? 'Replace artwork' : 'Wonder Pads illustrations'} />}
+    <div className={gallery?'asset-search':'mobile-artwork-search'}>
+    {gallery?<>
+      {gallery({busy,upload:()=>uploadRef.current?.click(),status:added?added+' added':null,
+        search:<input type="search" aria-label="Search illustrations" placeholder="Search art" value={query} onChange={e=>setQuery(e.target.value)}/>})}
+      <input hidden type="file" ref={uploadRef} multiple={!replacement} accept="image/png,image/jpeg,image/webp,image/svg+xml" disabled={busy} onChange={upload}/>
+    </>:
     <input type="search" className="text-input" aria-label="Search illustrations" placeholder="Search pad, wash, flower"
       value={query} onChange={e=>setQuery(e.target.value)} style={{marginBottom:12,minHeight:44}}/>
+    }
     <div ref={topicsRef} className="illustration-collections" role="group" aria-label="Illustration topics">
-      <button type="button" aria-pressed={!topic} onClick={()=>setTopic('')}>All</button>
+      {gallery&&query.trim()?<>
+        {artworkCompletions(query).map(term=><button type="button" key={term} onClick={()=>setQuery(term)}>{term}</button>)}
+        <button type="button" onClick={()=>setQuery('')}>Clear</button>
+      </>:<>
+      {suggested.length>0&&<button type="button" aria-pressed={topic==='suggested'} onClick={()=>setTopic('suggested')}>Suggested</button>}
+      {!gallery&&<button type="button" aria-pressed={!topic} onClick={()=>setTopic('')}>All</button>}
       <button type="button" aria-pressed={topic==='stars'} onClick={()=>setTopic('stars')}>★ Favourites</button>
       <button type="button" aria-pressed={topic==='recent'} onClick={()=>setTopic('recent')}>Recent</button>
+      {gallery&&<button type="button" aria-pressed={!topic} onClick={()=>setTopic('')}>All</button>}
       {ILLUSTRATION_TOPICS.map(({id,label})=><button key={id} type="button" aria-pressed={topic===id} onClick={()=>setTopic(id)}>{label}</button>)}
+      </>}
     </div>
 
-    <label className="mobile-artwork-upload" style={{display:'grid',gap:5,marginBottom:12}}>Upload your artwork
+    {!gallery&&<label className="mobile-artwork-upload" style={{display:'grid',gap:5,marginBottom:12}}>Upload your artwork
       <input type="file" multiple={!replacement} accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={upload} disabled={busy}/>
-    </label>
+    </label>}
     {error && <p role="alert">{error}</p>}
-    {showAddedCount&&added>0&&<small role="status">{added} added to this slide</small>}
+    {!gallery&&showAddedCount&&added>0&&<small role="status">{added} added to this slide</small>}
     </div>
-    <div ref={scrollRef} className="mobile-search-results illustration-grid art-tiles">
+    <div ref={scrollRef} className={gallery?"asset-grid art-tiles":"mobile-search-results illustration-grid art-tiles"}>
       {matches.map(item=><div className="art-cell" key={item.id}><button type="button" aria-label={(replacement ? 'Replace with ' : 'Add ') + item.label}
         title={item.label} disabled={busy} onClick={()=>add(item)} className="illustration-choice">
         {item.crop
@@ -901,7 +929,7 @@ function IconsPanel({ replacement = null, onReplaced, showAddedCount = false } =
 }
 
 // ------- Frames panel -------
-function FramesPanel() {
+function FramesPanel({gallery}={}) {
   const { state, dispatch } = useStore();
   const canvas = activeCanvas(state);
   const addFrame = (shape) => {
@@ -919,8 +947,8 @@ function FramesPanel() {
   ];
   return (
     <>
-      <PanelHeader title="Frames" subtitle="Choose a shape, then add your photo" />
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
+      {gallery?gallery():<PanelHeader title="Frames" subtitle="Choose a shape, then add your photo" />}
+      <div className={gallery?"asset-grid":undefined} style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
         {frames.map(f => (
           <button key={f.shape} onClick={() => addFrame(f.shape)}
             style={{
