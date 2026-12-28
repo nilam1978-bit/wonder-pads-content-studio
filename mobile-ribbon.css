@@ -494,3 +494,14 @@
   --tile:clamp(42px,calc((var(--asset-space) - 106px) / 2),78px);
 }
 .asset-dialog[data-keyboard-open=true] .mobile-library-drawer-body {overflow-y:auto}
+
+/* Original vertical illustration library with the compact search/upload row. */
+.asset-dialog .asset-gallery[data-gallery=icons] {flex:1 1 auto;gap:3px}
+.asset-gallery[data-gallery=icons] .asset-grid.art-tiles {
+  flex:1 1 auto;max-height:none;grid-auto-flow:row;
+  grid-template-columns:repeat(auto-fill,minmax(94px,1fr))!important;
+  grid-template-rows:none!important;grid-auto-rows:auto;align-content:start;gap:3px!important;
+  overflow:hidden auto;touch-action:pan-y;scroll-snap-type:none;
+}
+.asset-gallery[data-gallery=icons] .art-cell {aspect-ratio:1;height:auto}
+.asset-gallery[data-gallery=icons] .art-cell .illustration-choice {padding:0}
