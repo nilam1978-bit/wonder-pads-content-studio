@@ -339,12 +339,10 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
         <MobileRibbon label="Page tools"><MobilePageTools activeTool={openSheet} onOpen={openTool} /></MobileRibbon>
       </div>
 
-      <BottomSheet open={openSheet === 'brand'} onClose={closeSheet} title="Brand" scrollKey={proj.id} height="calc(var(--studio-viewport-height,100dvh) * .55)">
-        <div className="mobile-brand-content">
-          <BrandPanel key={canvas.id} showHeading={false} compact />
-          <section className="mobile-brand-typography" aria-label="Typography"><h3>Typography</h3><MobileSlideTextFonts/></section>
-        </div>
-      </BottomSheet>
+      {openSheet==='brand'&&<MobileLibraryDrawer title="Brand" compact onClose={closeSheet}>
+        <BrandPanel key={canvas.id} compact onClose={closeSheet} onEditKit={()=>setOpenSheet('edit-kit')}/>
+      </MobileLibraryDrawer>}
+      {openSheet==='edit-kit'&&<BrandKitModal onClose={()=>setOpenSheet('brand')}/>}
 
       <BottomSheet open={openSheet === 'more'} onClose={closeSheet} title="Design actions" height="auto">
         <SheetAction icon="sparkle" label="AI" onClick={() => openTool('ai')} />
@@ -1045,25 +1043,71 @@ function MobileElementsLibrary({tool,onChoose,onClose,onConfigureFade}){
     {[['frames','frames','Frames'],['shapes','shapes','Shapes'],['icons','flower','Illustrations']].map(([id,icon,label])=>
       <button type="button" key={id} className="mobile-ribbon-tool" onClick={()=>onChoose(id)}><Icon name={icon} size={20}/><span>{label}</span></button>)}
   </MobileRibbon>;
-  if(tool==='icons')return <MobileLibraryDrawer title="Illustrations library" onClose={onClose}
-    closeLabel="Done adding illustrations" closeIcon="check" onBack={()=>onChoose('elements')}>
-    <div className="mobile-insert-full" data-tool="icons"><IconsPanel showAddedCount/></div>
-  </MobileLibraryDrawer>;
-  return <div className="mobile-elements-library"><button className="mobile-elements-back" aria-label="Back to Elements" onClick={()=>onChoose('elements')}><Icon name="arrow_left" size={18}/></button><MobileInsertLibrary key={tool} tool={tool} onClose={onClose} onConfigureFade={onConfigureFade}/></div>;
+  return <MobileAssetGallery key={tool} tool={tool} onBack={()=>onChoose('elements')} onClose={onClose} onConfigureFade={onConfigureFade}/>;
 }
 
-function MobileInsertLibrary({tool,onClose,onConfigureFade}){
+function MobileAssetGallery({tool,onBack,onClose,onConfigureFade}){
+  const [expanded,setExpanded]=meS(false),[name,setName]=meS('');
+  const touch=meR(null),hold=meR(null),hide=meR(null),held=meR(false);
+  const title={icons:'Illustrations',images:'Images',shapes:'Shapes',frames:'Frames'}[tool];
+  const cancel=()=>clearTimeout(hold.current);
+  meE(()=>()=>{cancel();clearTimeout(hide.current);},[]);
+  const start=e=>{
+    if(e.touches.length!==1){touch.current=null;cancel();return;}
+    const grid=e.target.closest('.asset-grid');
+    const {clientX:x,clientY:y}=e.touches[0];
+    touch.current={x,y,grid,top:!grid?.scrollTop};
+  };
+  const finish=e=>{
+    const origin=touch.current;
+    touch.current=null;
+    if(!origin||tool==='frames')return;
+    const finger=e.changedTouches[0],dy=finger.clientY-origin.y;
+    if(Math.abs(dy)<44||Math.abs(dy)<Math.abs(finger.clientX-origin.x)*1.5)return;
+    if(dy<0)setExpanded(true);
+    else if(origin.top)setExpanded(false);
+  };
+  const toolbar=({search,filters,upload,busy,status}={})=><div className="asset-tools">
+    {onBack&&<button type="button" aria-label="Back to Elements" onClick={onBack}><Icon name="arrow_left" size={17}/></button>}
+    {search||filters||<strong>{title}</strong>}
+    {upload&&<button type="button" disabled={busy} className="asset-upload" onClick={upload}>{busy?'Loading…':'+ Upload'}</button>}
+    {tool!=='frames'&&<button type="button" aria-label={expanded?'Collapse gallery':'Expand gallery'} aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}><Icon name={expanded?'chevron_dn':'chevron_u'} size={16}/></button>}
+    <button type="button" aria-label={'Done adding '+title.toLowerCase()} onClick={onClose}><Icon name="check" size={18}/></button>
+    {status&&<small key={status} role="status">{status}</small>}
+  </div>;
+  return <MobileLibraryDrawer title={title} compact onClose={onClose}>
+    <div className="asset-gallery" data-gallery={tool} data-expanded={expanded&&tool!=='frames'}
+      onTouchStart={start} onTouchEnd={finish} onTouchCancel={()=>{touch.current=null;cancel();}}
+      onPointerDown={e=>{
+        cancel();held.current=false;setName('');
+        const button=e.target.closest('.illustration-choice');
+        if(!button)return;
+        hold.current=setTimeout(()=>{
+          held.current=true;setName(button.title);clearTimeout(hide.current);
+          hide.current=setTimeout(()=>setName(''),1800);
+        },450);
+      }}
+      onPointerMove={e=>{const t=touch.current;if(t&&Math.hypot(e.clientX-t.x,e.clientY-t.y)>8)cancel();}}
+      onPointerUp={cancel} onPointerCancel={cancel}
+      onContextMenu={e=>{if(e.target.closest('.illustration-choice'))e.preventDefault();}}
+      onClickCapture={e=>{if(held.current&&e.target.closest('.illustration-choice')){e.preventDefault();e.stopPropagation();held.current=false;}}}>
+      {tool==='icons'?<IconsPanel gallery={toolbar} showAddedCount/>:
+       tool==='images'?<ImagesPanel gallery={toolbar}/>:
+       tool==='shapes'?<ShapesPanel gallery={toolbar} onConfigureFade={onConfigureFade}/>:<FramesPanel gallery={toolbar}/>}
+      {name&&<output className="asset-name">{name}</output>}
+    </div>
+  </MobileLibraryDrawer>;
+}
+
+function MobileInsertLibrary({tool,onClose}){
   const {state}=useStore();
-  const [open,setOpen]=meS(false),[ctaOpen,setCtaOpen]=meS(false),host=meR(null);
+  const [ctaOpen,setCtaOpen]=meS(false);
   const canvas=activeCanvas(state),project=activeProject(state);
   if(tool==='text'&&ctaOpen)return <MobileDesignPicker title="CTA presets" onClose={()=>setCtaOpen(false)}>
     <MobileCtaWording canvas={canvas}/>
   </MobileDesignPicker>;
   if(tool==='text')return <MobileTextPresets onCta={isMobileClosingSlide(canvas,project)?()=>setCtaOpen(true):undefined}/>;
-  const title={images:'Images',shapes:'Shapes',frames:'Frames'}[tool];
-  const content=tool==='images'?<ImagesPanel/>:tool==='shapes'?<ShapesPanel onConfigureFade={onConfigureFade}/>:<FramesPanel/>;
-  const items=<div ref={host} className={open?'mobile-insert-full':'mobile-insert-preview'} data-tool={tool}>{content}</div>;
-  return open?<MobileLibraryDrawer title={title+' library'} onDismiss={onClose} onClose={()=>setOpen(false)}>{items}</MobileLibraryDrawer>:<MobileLibraryStrip title={title} onExpand={['images','shapes'].includes(tool)?()=>setOpen(true):undefined} onClose={onClose}>{tool==='images'&&<button className="mobile-insert-upload" onClick={()=>host.current?.querySelector('input[type=file]')?.click()} aria-label="Upload images"><Icon name="upload" size={22}/><span>Upload</span></button>}{items}</MobileLibraryStrip>;
+  return <MobileAssetGallery tool="images" onClose={onClose}/>;
 }
 
 function MobileImageSizeTool({el}){
@@ -1075,7 +1119,7 @@ function MobileImageSizeTool({el}){
   return <div className="mobile-photo-size-controls"><MobileControlSlider label={el.type==='frame'?'Frame size':'Image size'} valueLabel={logo?'Logo size':el.type==='frame'?'Frame size value':'Image size value'} value={size} min={10} max={max} step={2} onLive={v=>live(patch(v))} onDone={done} onSet={set}/>{reset&&(Math.abs(reset.w-el.w)>.01||Math.abs(reset.h-el.h)>.01)&&<button className="mobile-ribbon-tool" onClick={()=>dispatch({type:'update-element',id:el.id,patch:reset})}>Reset proportions</button>}</div>;
 }
 
-function MobileLibraryDrawer({title,onClose,onDismiss=onClose,onBack,closeLabel='Collapse '+title,closeIcon='chevron_dn',children}){
+function MobileLibraryDrawer({title,compact=false,onClose,onDismiss=onClose,onBack,closeLabel='Collapse '+title,closeIcon='chevron_dn',children}){
   const ref=meR(null),id=React.useId();
   const viewport=()=>{
     const vv=window.visualViewport,height=vv?.height||window.innerHeight,top=vv?.offsetTop||0,width=vv?.width||window.innerWidth,left=vv?.offsetLeft||0;
@@ -1098,12 +1142,12 @@ function MobileLibraryDrawer({title,onClose,onDismiss=onClose,onBack,closeLabel=
     for(const node of [document.getElementById('root'),document.querySelector('.mobile-ribbon-context')])if(node)observer?.observe(node);
     return()=>{cancelAnimationFrame(frame);observer?.disconnect();window.visualViewport?.removeEventListener('resize',resize);window.visualViewport?.removeEventListener('scroll',resize);window.removeEventListener('resize',resize);document.removeEventListener('focusin',resize);document.removeEventListener('focusout',resize);dialog.close();};
   },[]);
-  return <dialog ref={ref} aria-labelledby={id} className="mobile-library-drawer" data-keyboard-open={view.keyboard} onPointerDown={e=>{if(e.target!==e.currentTarget)return;const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onDismiss();}} style={{top:view.anchor,transform:'translateY(-100%)',bottom:'auto',left:view.panelLeft,right:'auto',width:view.panelWidth,height:view.keyboard?view.maxHeight:'auto',maxHeight:view.maxHeight}} onCancel={e=>{e.preventDefault();onClose();}}>
-    <header>
+  return <dialog ref={ref} aria-labelledby={compact?undefined:id} aria-label={compact?title:undefined} className={compact?"mobile-library-drawer asset-dialog":"mobile-library-drawer"} data-keyboard-open={view.keyboard} onPointerDown={e=>{if(e.target!==e.currentTarget)return;const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onDismiss();}} style={{top:view.anchor,transform:'translateY(-100%)',bottom:'auto',left:view.panelLeft,right:'auto',width:view.panelWidth,height:view.keyboard&&!compact?view.maxHeight:'auto',maxHeight:view.maxHeight}} onCancel={e=>{e.preventDefault();onClose();}}>
+    {!compact&&<header>
       {onBack&&<button type="button" className="mobile-ribbon-pin" aria-label="Back to Elements" onClick={onBack}><Icon name="arrow_left" size={18}/></button>}
       <h2 id={id}>{title}</h2>
       <button type="button" className="mobile-ribbon-pin" aria-label={closeLabel} title={closeLabel} onClick={onClose}><Icon name={closeIcon} size={20}/></button>
-    </header>
+    </header>}
     <div className="mobile-library-drawer-body">{children}</div>
   </dialog>;
 }

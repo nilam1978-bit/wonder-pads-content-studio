@@ -98,3 +98,33 @@ function searchIllustrations(query, topic='') {
   }
   return results.sort((a,b)=>a.rank-b.rank).map(result=>result.item);
 }
+
+// Compact search suggests terms that exist in the visible artwork index.
+const artTerms = [...new Set(ILLUSTRATION_INDEX.flatMap(({words,label})=>[
+  ...words,...(label.split(' ').length<=3?[label]:[])
+]))].filter(term=>term.length>2&&!/^\d/.test(term));
+function artworkCompletions(query){
+  const q=normalizeIllustrationSearch(query);
+  if(!q)return [];
+  const terms=['wash','washing machine','water','washing','washer','laundry','drying','wet bag',...artTerms];
+  return [...new Set(terms.filter(t=>t.startsWith(q)&&t!==q))]
+    .filter(t=>artTerms.includes(t)||t.includes(' ')&&searchIllustrations(t).length).slice(0,8);
+}
+
+function slideArtwork(elements){
+  const text=normalizeIllustrationSearch(elements.filter(e=>e.type==='text'&&!e.hidden&&!e.fromBrand&&!e.brandSlot&&!e.endpointDecoration&&!e.engagementAction)
+    .map(e=>e.text).join(' '));
+  if(!text)return [];
+  const words=new Set(text.split(' '));
+  const topics=ILLUSTRATION_TOPICS.filter(t=>t.match?.test(text)||t.tags.split(' ').some(tag=>tag.length>4&&words.has(tag)));
+  if(/\b(wash|washing|laundry|washed)\b/.test(text))topics.push({id:'drying'});
+  if(/\b(which side|against your skin|wearing)\b/.test(text))topics.push({id:'wearing'});
+  const ids=new Set(topics.map(t=>t.id));
+  const keywords=[...words].filter(w=>w.length>=4&&!/^(this|that|what|when|your|with|from|they|have|into|which|should|does|cloth|pads|more|about|after|before|there|some|them|will|like|than|only|just|first|make|every|other|these|very|want|need|used|using)$/.test(w));
+  return ILLUSTRATION_INDEX.map(({item,topics,labelWords})=>{
+    let score=0;
+    for(const id of topics)if(ids.has(id))score+=4;
+    for(const word of keywords)if(labelWords.has(word))score+=2;
+    return {item,score};
+  }).filter(x=>x.score).sort((a,b)=>b.score-a.score).slice(0,32).map(x=>x.item);
+}
