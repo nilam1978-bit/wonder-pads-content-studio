@@ -41,7 +41,7 @@ const CAROUSEL_STYLE_PAIRS = [
   {id:'popup',name:'Pop-up & events',description:'Oversized cream lettering on deep leafy green, with a pink invitation strip.',bg:'#4F6B53',ink:'#FFF9FC',accent:'#F0CEE7',accentInk:'#2A1F2A',floral:true,look:'question',kit:{label:'POP-UP',cover:{title:'Come say hello',body:'Wonder Pads is popping up near you.'},cta:'visit'}},
 ];
 const CAROUSEL_CTA_CHOICES = {
-  generic:{title:'A little more comfort, your way.',body:'Follow @ecoclothpad for more cloth pad tips.\nShare this with a friend who might find it helpful.\n\nExplore ready-to-ship pads and fabrics:\nwonder-pads.com\n\nNeed help choosing? Message me, I’m happy to help.',icon:'chat',label:'Stay connected'},
+  generic:{title:'New to cloth pads?', body: 'Follow @ecoclothpad for practical tips.',icon:'chat',label:'Stay connected'},
   save:{title:'Save this for later',body:'Keep these tips handy for when you need them.',icon:'bookmark',label:'Save'},
   share:{title:'Share this with a friend',body:'Pass this on to someone who would find it helpful.',icon:'share',label:'Share'},
   follow:{title:'Follow for cloth pad tips',body:'Practical tips and handmade updates for your flow.',icon:'user_plus',label:'Follow'},
@@ -385,4 +385,3 @@ function SimpleCarouselStyles() { return <style>{`
   @media(max-width:640px){.sc-header{height:auto;padding:10px 12px;gap:8px}.sc-header strong{font-size:17px}.sc-header small,.sc-header>.simple-action{display:none}.sc-back{font-size:12px;padding:5px}.sc-main{padding:12px}.sc-panel{padding:15px;border-radius:14px}.sc-stage h1,.sc-stage h2{font-size:20px}.sc-source-tabs{display:grid;grid-template-columns:1fr 1fr}.sc-source-tabs button{padding:9px 6px;font-size:12px}.sc-aspects{grid-template-columns:1fr 1fr}.sc-section-head{display:block}.sc-slide{padding:14px}.sc-slide input{font-size:16px}.sc-slide textarea{min-height:92px}.sc-footer{padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px))}.sc-footer span{display:none}.sc-footer .simple-action{width:100%}}
 `}</style>; }
 Object.assign(window,{FinalCarouselFlow,createSimpleCanvases,distributeCarouselText,makeCarouselProject,openCarouselDraft,getExampleText,SimpleCarouselStyles});
-

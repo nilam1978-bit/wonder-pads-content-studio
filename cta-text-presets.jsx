@@ -1,7 +1,6 @@
 // Wording presets are separate from closing layouts: they only edit text on this slide.
 const CTA_TEXT_PRESETS = [
-  { id: 'generic', label: 'Stay connected', eyebrow: 'STAY CONNECTED', title: 'A little more comfort, your way.',
-    body: 'Follow @ecoclothpad for more cloth pad tips.\nShare this with a friend who might find it helpful.\n\nExplore ready-to-ship pads at Wonder Pads Reusables — Custom Handmade Cloth Pads Singapore (wonder-pads.com)' },
+  { id: 'generic', label: 'Stay connected', eyebrow: 'STAY CONNECTED', title: 'New to cloth pads?', body: 'Follow @ecoclothpad for practical tips.' },
   { id: 'save', label: 'Save', eyebrow: 'SAVE FOR LATER', title: 'Save this for later',
     body: 'Keep these cloth pad care & sizing tips handy for your next cycle.' },
   { id: 'share', label: 'Share', eyebrow: 'PASS IT ON', title: 'Share this with a friend',

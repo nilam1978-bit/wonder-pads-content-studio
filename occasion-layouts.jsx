@@ -8,12 +8,13 @@ const OCCASION_COVERS = [
 ];
 
 const OCCASION_CLOSINGS = [
-  { id: 'made-for-you', name: 'A Little Thank You', heading: 'Made for you,\nwith love', body: 'Thank you for supporting my little sewing shop.', bg: '#F8E4EF', sticker: 'watercolor-thank-you', kind: 'signature' },
-  { id: 'find-your-print', name: 'Find Your Print', heading: 'Which print\nwould you pick?', body: 'Tell me below or browse the prints online.', bg: '#E6EAF2', sticker: 'floral-cotton-print-fabric-swatch-fan', kind: 'signature', website: true },
-  { id: 'see-you-at-market', name: 'See You There', heading: 'See you there!', body: 'Save the details or send them to a friend.', bg: '#E6EBDD', sticker: 'watercolor-pop-up-booth', kind: 'signature' },
+  {"id": "made-for-you", "name": "Thank you", "kind": "signature", "heading": "Thank you", "body": "Your order keeps my sewing machine busy.", "tag": "HANDMADE IN SINGAPORE", "bg": "#f8e6ef", "ink": "#78265f", "size": 101, "y": 236, "bodyY": 1005, "art": [["thanks.jpg", 239, 374, 602]]},
+  {"id": "find-your-print", "name": "Choose a print", "kind": "signature", "heading": "Which print\nwould you pick?", "body": "Tell me your favourite below.", "tag": "CUSTOM ORDERS", "bg": "#dde5d5", "ink": "#31513c", "size": 101, "y": 236, "bodyY": 965, "art": [["bundle.png", 191, 326, 698]]},
+  {"id": "see-you-at-market", "name": "See you there", "kind": "signature", "heading": "See you there!", "body": "Come say hello at my booth.", "tag": "POP-UP MARKET", "bg": "#fff9fc", "ink": "#78265f", "size": 101, "y": 236, "bodyY": 1027, "art": [["market.jpg", 240, 375, 600]]},
 ];
 
 function occasionLayoutCanvas(canvas, brand, layout, {keepWords=false} = {}) {
+  if (layout.kind === "signature") return closingLayoutCanvas(canvas, brand, layout, {keepWords});
   const W = 1080, H = 1350;
   const ink = '#303247', paper = '#FFFDF9', ring = '#C995B6', sage = '#DCE6D8';
   const isPhoto = layout.kind === 'photo';
@@ -174,4 +175,3 @@ function occasionLayoutCanvas(canvas, brand, layout, {keepWords=false} = {}) {
   return { ...canvas, occasionLayoutId: layout.id, closingLayoutId: null,
     bg: { type: 'color', value: layout.bg }, elements: [...fitted.elements, ...existing] };
 }
-
