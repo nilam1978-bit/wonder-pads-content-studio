@@ -1132,7 +1132,7 @@ function MobileLibraryDrawer({title,compact=false,onClose,onDismiss=onClose,onBa
     const ribbon=(document.querySelector('.mobile-ribbon-context')||document.querySelector('.mobile-ribbon-dock'))?.getBoundingClientRect().top??top+height;
     // Typing gets the space above the keyboard, independent of the moving canvas/ribbon.
     const anchor=keyboard?top+height-8:Math.min(top+height-8,Math.max(top+Math.min(100,height-16),ribbon-6));
-    return {height,top,left,anchor,keyboard,searching,searchBottom:window.innerHeight-anchor,panelWidth:Math.min(576,width-(width<640?16:0)),panelLeft:left+(width-Math.min(576,width-(width<640?16:0)))/2,maxHeight:keyboard?Math.max(0,height-16):Math.max(0,Math.min(height*.56,anchor-top-8))};
+    return {height,top,left,anchor,keyboard,searching,panelWidth:Math.min(576,width-(width<640?16:0)),panelLeft:left+(width-Math.min(576,width-(width<640?16:0)))/2,maxHeight:keyboard?Math.max(0,height-16):Math.max(0,Math.min(height*.56,anchor-top-8))};
   };
   const [view,setView]=meS(viewport);
   meE(()=>{
@@ -1140,12 +1140,19 @@ function MobileLibraryDrawer({title,compact=false,onClose,onDismiss=onClose,onBa
     const resize=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>setView(previous=>{const next=viewport();return Object.keys(next).every(key=>next[key]===previous[key])?previous:next;}));};
     const dialog=ref.current;dialog.showModal();resize();
     window.visualViewport?.addEventListener('resize',resize);window.visualViewport?.addEventListener('scroll',resize);window.addEventListener('resize',resize);
+    window.addEventListener('scroll',resize);
     document.addEventListener('focusin',resize);document.addEventListener('focusout',resize);
     const observer=typeof ResizeObserver==='function'?new ResizeObserver(resize):null;
     for(const node of [document.getElementById('root'),document.querySelector('.mobile-ribbon-context')])if(node)observer?.observe(node);
-    return()=>{cancelAnimationFrame(frame);observer?.disconnect();window.visualViewport?.removeEventListener('resize',resize);window.visualViewport?.removeEventListener('scroll',resize);window.removeEventListener('resize',resize);document.removeEventListener('focusin',resize);document.removeEventListener('focusout',resize);dialog.close();};
+    return()=>{cancelAnimationFrame(frame);observer?.disconnect();window.visualViewport?.removeEventListener('resize',resize);window.visualViewport?.removeEventListener('scroll',resize);window.removeEventListener('resize',resize);window.removeEventListener('scroll',resize);document.removeEventListener('focusin',resize);document.removeEventListener('focusout',resize);dialog.close();};
   },[]);
-  return <dialog ref={ref} aria-labelledby={compact?undefined:id} aria-label={compact?title:undefined} className={compact?"mobile-library-drawer asset-dialog":"mobile-library-drawer"} data-keyboard-open={view.keyboard} onPointerDown={e=>{if(e.target!==e.currentTarget)return;const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onDismiss();}} style={{'--asset-space':view.maxHeight+'px',top:view.searching?'auto':view.anchor,transform:view.searching?'none':'translateY(-100%)',bottom:view.searching?view.searchBottom:'auto',left:view.panelLeft,right:'auto',width:view.panelWidth,height:view.keyboard&&!compact?view.maxHeight:'auto',maxHeight:view.maxHeight}} onCancel={e=>{e.preventDefault();onClose();}}>
+  // Pin search to the visible top. iOS can pan the viewport without changing
+  // innerHeight, leaving a bottom-positioned dialog behind the keyboard.
+  const searchInset='max(8px, env(safe-area-inset-top, 0px))';
+  const space=view.searching
+    ? `max(0px, calc(${view.height}px - ${searchInset} - 60px))`
+    : view.maxHeight+'px';
+  return <dialog ref={ref} aria-labelledby={compact?undefined:id} aria-label={compact?title:undefined} className={compact?"mobile-library-drawer asset-dialog":"mobile-library-drawer"} data-keyboard-open={view.keyboard} onPointerDown={e=>{if(e.target!==e.currentTarget)return;const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onDismiss();}} style={{'--asset-space':space,top:view.searching?`calc(${view.top}px + ${searchInset})`:view.anchor,transform:view.searching?'none':'translateY(-100%)',bottom:'auto',left:view.panelLeft,right:'auto',width:view.panelWidth,height:view.keyboard&&!compact?view.maxHeight:'auto',maxHeight:space}} onCancel={e=>{e.preventDefault();onClose();}}>
     {!compact&&<header>
       {onBack&&<button type="button" className="mobile-ribbon-pin" aria-label="Back to Elements" onClick={onBack}><Icon name="arrow_left" size={18}/></button>}
       <h2 id={id}>{title}</h2>
