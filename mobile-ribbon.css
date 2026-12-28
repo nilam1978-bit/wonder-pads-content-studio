@@ -487,3 +487,10 @@
   .asset-tools .image-tabs button,.brand-tab-row .brand-rail button {padding-inline:6px;font-size:11px}
   .brand-placement-rail {grid-auto-columns:calc((100% - 8px)/3)}
 }
+
+/* Keep complete horizontal rows visible above the software keyboard. */
+.asset-dialog[data-keyboard-open=true] .asset-gallery[data-expanded=false] .asset-grid {
+  flex:none;
+  --tile:clamp(42px,calc((var(--asset-space) - 106px) / 2),78px);
+}
+.asset-dialog[data-keyboard-open=true] .mobile-library-drawer-body {overflow-y:auto}
