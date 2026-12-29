@@ -130,6 +130,7 @@ function SheetAction({ icon, label, onClick, danger }) {
 }
 
 function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulkCreate }) {
+  const phoneClipboard=React.useContext(CanvasPasteContext);
   const { state, dispatch } = useStore();
   const proj = activeProject(state);
   const canvas = activeCanvas(state);
@@ -293,7 +294,7 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
       />
 
       {/* Canvas area */}
-      <div ref={canvasHost} className="studio-canvas-host" style={{ flex: 1, minHeight: 0, position: 'relative' }}>
+      <div ref={canvasHost} style={{ flex: 1, minHeight: 0, position: 'relative' }}>
         {openSheet==='pages'?<MobilePagesOverview inline onClose={closeSheet}/>:<MobileCanvasArea wordPreview={wordDraft?.id===wordPreview?.id?wordPreview:null} showActions={!wordDraft&&!openSheet&&!activeTray} fadePreview={draft?.colourChosen ? draft.element : null} fitRequest={fitRequest} onSwipe={openSheet ? undefined : swipeSlide} editingId={editingId} setEditingId={setEditingId}
           showTransformHandles={!activeTray && !openSheet&&!multiSelecting&&state.selection.length<2} multiSelecting={multiSelecting} onToggleSelection={toggleSelected}
           onOverview={!openSheet && !multiSelecting ? () => openTool('pages') : undefined}
@@ -346,6 +347,7 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
 
       <BottomSheet open={openSheet === 'more'} onClose={closeSheet} title="Design actions" height="auto">
         <SheetAction icon="sparkle" label="AI" onClick={() => openTool('ai')} />
+        <SheetAction icon="paste" label="Paste from clipboard" onClick={()=>{closeSheet();phoneClipboard.paste();}} />
         {onSource && <SheetAction icon="text" label="Source text" onClick={() => { closeSheet(); onSource(); }} />}
         <SheetAction icon="text" label="Rename design" onClick={() => setOpenSheet('rename')} />
         <SheetAction icon="duplicate" label="Copy style" onClick={()=>{
@@ -469,6 +471,20 @@ function MobilePagesStrip({ proj, onOpen }) {
 function MobileCanvasArea({ wordPreview, showActions, fadePreview, fitRequest, onSwipe, onEditWords, editingId: editingIdProp, setEditingId: setEditingIdProp, showTransformHandles = true, onOverview, onBackground, multiSelecting=false, onToggleSelection }) {
   const { state, dispatch } = useStore();
   const canvas = activeCanvas(state);
+  const [slideMenu,setSlideMenu]=meS(null);
+  const slideTap=meR(null);
+  meE(()=>{
+    setSlideMenu(null);
+    slideTap.current=null;
+  },[canvas?.id,showActions,multiSelecting,state.zoom]);
+  meE(()=>{
+    if(!slideMenu)return;
+    const outside=e=>{if(!e.target.closest?.('[data-slide-actions]'))setSlideMenu(null);};
+    const escape=e=>{if(e.key==='Escape')setSlideMenu(null);};
+    document.addEventListener('pointerdown',outside,true);
+    document.addEventListener('keydown',escape);
+    return()=>{document.removeEventListener('pointerdown',outside,true);document.removeEventListener('keydown',escape);};
+  },[slideMenu]);
   const swipeStart = meR(null);
   const stageRef = meR(null);
   const multiTap = meR(null);
@@ -479,7 +495,7 @@ function MobileCanvasArea({ wordPreview, showActions, fadePreview, fitRequest, o
     const stage = stageRef.current;
     if (!stage) return;
     const measure = () => {
-      const { clientWidth: width, clientHeight: height } = stage;
+      const { width, height } = stage.getBoundingClientRect();
       setStageSize({ width, height });
     };
     measure();
@@ -811,6 +827,7 @@ function MobileCanvasArea({ wordPreview, showActions, fadePreview, fitRequest, o
     <div ref={stageRef} data-mobile-stage
       onTouchStartCapture={e => {
         if (e.touches.length === 2) {
+          slideTap.current=null;
           multiTap.current=null;
           swipeStart.current=null;
           onStageTouchStart(e);
@@ -839,8 +856,26 @@ function MobileCanvasArea({ wordPreview, showActions, fadePreview, fitRequest, o
         width: canvas.w * state.zoom, height: canvas.h * state.zoom,
         boxShadow: 'var(--shadow-lg)',
       }}>
-        <div data-slide-page data-canvas-bg
-          onPointerDown={(e) => { if (e.target.hasAttribute?.('data-canvas-bg')) onBackground?.(); }}
+        <div data-canvas-bg
+          onPointerDown={e=>{
+            if(e.target!==e.currentTarget||!e.isPrimary||e.button!==0)return;
+            if(showActions&&!slideMenu&&!multiSelecting&&!editingId)
+              slideTap.current={id:e.pointerId,x:e.clientX,y:e.clientY};
+            onBackground?.();
+          }}
+          onPointerCancel={()=>{slideTap.current=null;}}
+          onPointerMove={e=>{
+            const tap=slideTap.current;
+            if(tap&&Math.hypot(tap.x-e.clientX,tap.y-e.clientY)>10)slideTap.current=null;
+          }}
+          onPointerUp={e=>{
+            const tap=slideTap.current;
+            slideTap.current=null;
+            if(!tap||tap.id!==e.pointerId||e.target!==e.currentTarget||
+              Math.hypot(tap.x-e.clientX,tap.y-e.clientY)>10)return;
+            const rect=stageRef.current.getBoundingClientRect();
+            setSlideMenu({x:e.clientX-rect.left,y:e.clientY-rect.top});
+          }}
           style={{
             position: 'absolute',
             width: canvas.w, height: canvas.h,
@@ -908,6 +943,8 @@ function MobileCanvasArea({ wordPreview, showActions, fadePreview, fitRequest, o
         )}
       </div>
 
+      {showActions&&!primary&&stageSize&&slideMenu&&!editingId&&!multiSelecting&&
+        <SlideActions canvas={canvas} stage={stageSize} point={slideMenu} dismiss={()=>setSlideMenu(null)}/>}
       {showActions&&primary&&stageSize&&!editingId&&<SelectionBubble canvas={canvas} pan={pan} stage={stageSize} handles={handlePosition}/>}
       {handlePosition && <div data-mobile-element-control={primary.id} className="mobile-transform-handles" role="group" aria-label="Canvas transform handles" style={handlePosition}>
         <MobileTransformHandle icon="rotate_element" label="Drag to rotate" onDrag={e => startRotate(e, primary.id)} />
@@ -1040,10 +1077,10 @@ function MobileRibbon({ label, children, end }) {
 function MobileElementsLibrary({tool,onChoose,onClose,onConfigureFade}){
   if(tool==='elements')return <MobileRibbon label="Elements choices" end={<MobileRibbonClose onClose={onClose} label="Close Elements"/>}>
     <AddColorFadeButton onConfigure={onConfigureFade}/>
-    {[['frames','frames','Frames'],['shapes','shapes','Shapes'],['icons','flower','Illustrations']].map(([id,icon,label])=>
+    {[['frames','frames','Frames'],['shapes','shapes','Shapes']].map(([id,icon,label])=>
       <button type="button" key={id} className="mobile-ribbon-tool" onClick={()=>onChoose(id)}><Icon name={icon} size={20}/><span>{label}</span></button>)}
   </MobileRibbon>;
-  return <MobileAssetGallery key={tool} tool={tool} onBack={()=>onChoose('elements')} onClose={onClose} onConfigureFade={onConfigureFade}/>;
+  return <MobileAssetGallery key={tool} tool={tool} onBack={tool==='icons'?undefined:()=>onChoose('elements')} onClose={onClose} onConfigureFade={onConfigureFade}/>;
 }
 
 function MobileAssetGallery({tool,onBack,onClose,onConfigureFade}){
@@ -1069,15 +1106,14 @@ function MobileAssetGallery({tool,onBack,onClose,onConfigureFade}){
   };
   const toolbar=({search,filters,upload,busy,status}={})=><div className="asset-tools">
     {onBack&&<button type="button" aria-label="Back to Elements" onClick={onBack}><Icon name="arrow_left" size={17}/></button>}
-    {search||filters||<strong>{title}</strong>}
+    {tool==='icons'&&!expanded?null:search||filters||<strong>{title}</strong>}
     {upload&&<button type="button" disabled={busy} className="asset-upload" onClick={upload}>{busy?'Loading…':'+ Upload'}</button>}
     {tool!=='frames'&&<button type="button" aria-label={expanded?'Collapse gallery':'Expand gallery'} aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}><Icon name={expanded?'chevron_dn':'chevron_u'} size={16}/></button>}
     <button type="button" aria-label={'Done adding '+title.toLowerCase()} onClick={onClose}><Icon name="check" size={18}/></button>
     {status&&<small key={status} role="status">{status}</small>}
   </div>;
-  return <MobileLibraryDrawer title={title} compact docked={tool==='icons'} verticalArt={tool==='icons'&&expanded} onClose={onClose}>
+  return <MobileLibraryDrawer title={title} compact verticalArt={tool==='icons'&&expanded} onClose={onClose}>
     <div className="asset-gallery" data-gallery={tool} data-expanded={expanded&&tool!=='frames'}
-      onFocus={e=>{if(tool==='icons'&&e.target.type==='search')setExpanded(false);}}
       onTouchStart={start} onTouchEnd={finish} onTouchCancel={()=>{touch.current=null;cancel();}}
       onPointerDown={e=>{
         cancel();held.current=false;setName('');
@@ -1092,7 +1128,7 @@ function MobileAssetGallery({tool,onBack,onClose,onConfigureFade}){
       onPointerUp={cancel} onPointerCancel={cancel}
       onContextMenu={e=>{if(e.target.closest('.illustration-choice'))e.preventDefault();}}
       onClickCapture={e=>{if(held.current&&e.target.closest('.illustration-choice')){e.preventDefault();e.stopPropagation();held.current=false;}}}>
-      {tool==='icons'?<IconsPanel gallery={toolbar} showAddedCount/>:
+      {tool==='icons'?<IconsPanel gallery={toolbar} compactArt={!expanded} showAddedCount/>:
        tool==='images'?<ImagesPanel gallery={toolbar}/>:
        tool==='shapes'?<ShapesPanel gallery={toolbar} onConfigureFade={onConfigureFade}/>:<FramesPanel gallery={toolbar}/>}
       {name&&<output className="asset-name">{name}</output>}
@@ -1120,7 +1156,7 @@ function MobileImageSizeTool({el}){
   return <div className="mobile-photo-size-controls"><MobileControlSlider label={el.type==='frame'?'Frame size':'Image size'} valueLabel={logo?'Logo size':el.type==='frame'?'Frame size value':'Image size value'} value={size} min={10} max={max} step={2} onLive={v=>live(patch(v))} onDone={done} onSet={set}/>{reset&&(Math.abs(reset.w-el.w)>.01||Math.abs(reset.h-el.h)>.01)&&<button className="mobile-ribbon-tool" onClick={()=>dispatch({type:'update-element',id:el.id,patch:reset})}>Reset proportions</button>}</div>;
 }
 
-function MobileLibraryDrawer({title,compact=false,docked=false,verticalArt=false,onClose,onDismiss=onClose,onBack,closeLabel='Collapse '+title,closeIcon='chevron_dn',children}){
+function MobileLibraryDrawer({title,compact=false,verticalArt=false,onClose,onDismiss=onClose,onBack,closeLabel='Collapse '+title,closeIcon='chevron_dn',children}){
   const ref=meR(null),id=React.useId();
   const viewport=()=>{
     const vv=window.visualViewport,height=vv?.height||window.innerHeight,top=vv?.offsetTop||0,width=vv?.width||window.innerWidth,left=vv?.offsetLeft||0;
@@ -1128,7 +1164,7 @@ function MobileLibraryDrawer({title,compact=false,docked=false,verticalArt=false
     const typing=!!field?.matches('textarea,input:not([type]),input[type="text"],input[type="search"],input[type="number"],[contenteditable="true"]');
     // Safari can resize both viewports or pan before the keyboard finishes opening.
     // Keep asset search independent of the ribbon throughout that transition.
-    const searching=compact&&!docked&&!verticalArt&&field?.type==='search'&&!!ref.current?.contains(field);
+    const searching=compact&&field?.type==='search'&&!!ref.current?.contains(field);
     const keyboard=searching||(typing&&!!ref.current?.contains(field)&&window.innerHeight-height>100);
     const ribbon=(document.querySelector('.mobile-ribbon-context')||document.querySelector('.mobile-ribbon-dock'))?.getBoundingClientRect().top??top+height;
     // Typing gets the space above the keyboard, independent of the moving canvas/ribbon.
@@ -1147,46 +1183,13 @@ function MobileLibraryDrawer({title,compact=false,docked=false,verticalArt=false
     for(const node of [document.getElementById('root'),document.querySelector('.mobile-ribbon-context')])if(node)observer?.observe(node);
     return()=>{cancelAnimationFrame(frame);observer?.disconnect();window.visualViewport?.removeEventListener('resize',resize);window.visualViewport?.removeEventListener('scroll',resize);window.removeEventListener('resize',resize);window.removeEventListener('scroll',resize);document.removeEventListener('focusin',resize);document.removeEventListener('focusout',resize);dialog.close();};
   },[]);
-  // Illustrations only: shrink the slide into the space above the drawer so it
-  // stays in view. This is display only and never changes your zoom or layout.
-  meE(()=>{
-    if(!docked)return;
-    const host=document.querySelector('.studio-canvas-host');
-    if(!host)return;
-    const clipped=new Map();
-    const fit=()=>{
-      host.style.transform='none';
-      const page=host.querySelector('[data-slide-page]'),dialog=ref.current;
-      if(!page||!dialog)return;
-      // The keyboard makes the slide area shorter, so stop it cutting the slide off.
-      for(let node=page.parentElement;node&&node!==host;node=node.parentElement){
-        if(!clipped.has(node))clipped.set(node,node.style.overflow);
-        node.style.overflow='visible';
-      }
-      const h=host.getBoundingClientRect(),p=page.getBoundingClientRect();
-      const space=dialog.getBoundingClientRect().top-h.top-16;
-      if(space<60||!p.height)return;
-      const k=Math.min(1,space/p.height,(h.width-16)/p.width);
-      const x=(h.width-p.width*k)/2-k*(p.left-h.left);
-      const y=8+(space-p.height*k)/2-k*(p.top-h.top);
-      host.style.transformOrigin='0 0';
-      host.style.transform=`translate(${x}px,${y}px) scale(${k})`;
-    };
-    // Wait two frames so the drawer and the screen have finished moving.
-    let frame;
-    const later=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(fit);});};
-    const observer=typeof ResizeObserver==='function'?new ResizeObserver(later):null;
-    observer?.observe(ref.current);observer?.observe(host);
-    later();
-    return()=>{cancelAnimationFrame(frame);observer?.disconnect();host.style.transform='';host.style.transformOrigin='';clipped.forEach((value,node)=>{node.style.overflow=value;});};
-  },[docked,verticalArt,view]);
   // Pin search to the visible top. iOS can pan the viewport without changing
   // innerHeight, leaving a bottom-positioned dialog behind the keyboard.
   const searchInset='max(8px, env(safe-area-inset-top, 0px))';
   const space=view.searching
     ? `max(0px, calc(${view.height}px - ${searchInset} - 60px))`
     : view.maxHeight+'px';
-  return <dialog ref={ref} aria-labelledby={compact?undefined:id} aria-label={compact?title:undefined} className={compact?"mobile-library-drawer asset-dialog":"mobile-library-drawer"} data-keyboard-open={view.keyboard} onPointerDown={e=>{if(e.target!==e.currentTarget)return;const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onDismiss();}} style={{'--asset-space':space,top:view.searching?`calc(${view.top}px + ${searchInset})`:view.anchor,transform:view.searching?'none':'translateY(-100%)',bottom:'auto',left:view.panelLeft,right:'auto',width:view.panelWidth,height:verticalArt||view.keyboard&&!compact?view.maxHeight:'auto',maxHeight:space}} onCancel={e=>{e.preventDefault();onClose();}}>
+  return <dialog ref={ref} aria-labelledby={compact?undefined:id} aria-label={compact?title:undefined} className={compact?"mobile-library-drawer asset-dialog":"mobile-library-drawer"} data-keyboard-open={view.keyboard} onPointerDown={e=>{if(e.target!==e.currentTarget)return;const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onDismiss();}} style={{'--asset-space':space,top:view.searching?`calc(${view.top}px + ${searchInset})`:view.anchor,transform:view.searching?'none':'translateY(-100%)',bottom:'auto',left:view.panelLeft,right:'auto',width:view.panelWidth,height:verticalArt||view.keyboard&&!compact?space:'auto',maxHeight:space}} onCancel={e=>{e.preventDefault();onClose();}}>
     {!compact&&<header>
       {onBack&&<button type="button" className="mobile-ribbon-pin" aria-label="Back to Elements" onClick={onBack}><Icon name="arrow_left" size={18}/></button>}
       <h2 id={id}>{title}</h2>
@@ -1562,19 +1565,19 @@ function MobileAiTools({canvas,onClose}){
 
 function MobilePageTools({ activeTool, onOpen }) {
   const tools = [
-    ['text','text','Text'],['images','images','Images'],
+    ['text','text','Text'],['images','images','Images'],['icons','flower','Art'],
     ['elements','shapes','Elements'],['style','sliders','Layout'],['bg','bg','BG'],['brand','brand_kit','Brand'],
   ];
   return (
     <>
       {tools.map(([id, icon, label]) => (
         <button key={id} className="mobile-ribbon-tool mobile-ribbon-page-tool"
-          aria-label={label} title={label} aria-expanded={activeTool === id||(id==='elements'&&['shapes','frames','icons'].includes(activeTool))} onClick={() => onOpen(id)}>
+          aria-label={label} title={label} aria-expanded={activeTool === id||(id==='elements'&&['shapes','frames'].includes(activeTool))} onClick={() => onOpen(id)}>
           <Icon name={icon} size={21} stroke={1.7} />
           <span>{label}</span>
         </button>
       ))}
-      <CanvasPasteButton mobile/>
+
     </>
   );
 }
@@ -2023,6 +2026,25 @@ function selectionActionTop(above,below,left,height,handles){
   return edges.find(fits)??edges[0];
 }
 
+function SlideActions({canvas,stage,point,dismiss}){
+  const clipboard=React.useContext(CanvasPasteContext),{dispatch}=useStore();
+  const actions=[];
+  if(clipboard.saved?.length)actions.push(['Paste','paste',()=>clipboard.pasteSaved()]);
+  actions.push(['Duplicate slide','duplicate',()=>dispatch({type:'duplicate-canvas',id:canvas.id})]);
+  const half=actions.length*22+6;
+  const left=clamp(point.x,half,Math.max(half,stage.width-half));
+  const top=clamp(point.y<74?point.y+46:point.y-46,27,Math.max(27,stage.height-27));
+  const stop=e=>e.stopPropagation();
+  return <div data-slide-actions role="group" aria-label="Slide actions"
+    onPointerDown={stop} onTouchStart={stop} onTouchEnd={stop} onClick={stop}
+    style={{position:'absolute',zIndex:50,left,top,transform:'translate(-50%,-50%)',background:'white',display:'flex',borderRadius:24,padding:2,boxShadow:'0 2px 12px #42243c33'}}>
+    {actions.map(([label,icon,run])=><button key={label} type="button" title={label} aria-label={label}
+      onClick={()=>{dismiss();run();}} style={{width:44,height:44,padding:0,display:'grid',placeItems:'center',border:0,background:'transparent',color:'#572c50'}}>
+      <Icon name={icon} size={19}/>
+    </button>)}
+  </div>;
+}
+
 function SelectionBubble({canvas,pan,stage,handles}){
   const {state,dispatch}=useStore(),clipboard=React.useContext(CanvasPasteContext);
   const items=canvas.elements.filter(e=>state.selection.includes(e.id)&&!e.hidden);
@@ -2043,8 +2065,8 @@ function SelectionBubble({canvas,pan,stage,handles}){
     onPointerDown={stop} onTouchStart={stop} onTouchEnd={stop} onClick={stop}
     style={{position:'absolute',zIndex:50,left,top,transform:'translate(-50%,-50%)',background:'white',display:'flex',borderRadius:24,padding:2,boxShadow:'0 2px 12px #42243c33'}}>
     {[
-      ['Duplicate','duplicate',()=>dispatch({type:'duplicate-elements',ids})],
       ['Copy to another slide','copy',()=>clipboard.saveSelection(items)],
+      ['Duplicate','duplicate',()=>dispatch({type:'duplicate-elements',ids})],
       ['Delete','trash',()=>dispatch({type:'delete-elements',ids})]
     ].map(([label,icon,run])=><button key={label} type="button" aria-label={label} title={label} onClick={run}
       style={{padding:0,width:43,height:42,display:'grid',placeItems:'center',background:'none',border:0,color:icon==='trash'?'#a12e42':'#572c50'}}>

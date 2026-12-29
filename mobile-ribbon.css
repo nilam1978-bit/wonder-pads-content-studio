@@ -525,3 +525,14 @@
 .asset-gallery[data-gallery=icons] .art-cell .illustration-choice :is(img,svg) {
   aspect-ratio:auto;width:100%;height:100%;object-fit:contain;
 }
+
+/* One strip until Art is explicitly expanded. Search only mounts in the grid. */
+.asset-gallery[data-gallery=icons][data-expanded=false] {
+  flex-direction:row;align-items:center;min-height:64px;
+}
+.asset-gallery[data-gallery=icons][data-expanded=false] .asset-tools {display:contents}
+.asset-gallery[data-gallery=icons][data-expanded=false] .asset-grid.art-tiles {
+  order:-1;flex:1 1 0;min-width:0;
+}
+.asset-gallery[data-gallery=icons][data-expanded=false] p {order:-1;flex:1;min-width:0}
+.asset-gallery[data-gallery=icons][data-expanded=false] .asset-upload {padding-inline:4px}

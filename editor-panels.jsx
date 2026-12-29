@@ -717,7 +717,7 @@ function IconLibraryGrid({onChoose,accent='none',selected}){
     {category==='care'&&<p style={{fontSize:11,color:'var(--ink-3)',lineHeight:1.5}}>Reuse and recycling have separate symbols. Flow icons are relative labels, not measured capacities.</p>}
   </>;
 }
-function IconsPanel({ gallery, replacement = null, onReplaced, showAddedCount = false } = {}) {
+function IconsPanel({compactArt=false, gallery, replacement = null, onReplaced, showAddedCount = false } = {}) {
   const { state, dispatch } = useStore();
   const canvas = activeCanvas(state);
   const scrollRef=React.useRef(null),topicsRef=React.useRef(null);
@@ -901,7 +901,7 @@ function IconsPanel({ gallery, replacement = null, onReplaced, showAddedCount = 
     <input type="search" className="text-input" aria-label="Search illustrations" placeholder="Search pad, wash, flower"
       value={query} onChange={e=>setQuery(e.target.value)} style={{marginBottom:12,minHeight:44}}/>
     }
-    <div ref={topicsRef} className="illustration-collections" role="group" aria-label="Illustration topics">
+    {!compactArt&&<div ref={topicsRef} className="illustration-collections" role="group" aria-label="Illustration topics">
       {gallery&&query.trim()?<>
         {artworkCompletions(query).map(term=><button type="button" key={term} onClick={()=>setQuery(term)}>{term}</button>)}
         <button type="button" onClick={()=>setQuery('')}>Clear</button>
@@ -913,7 +913,7 @@ function IconsPanel({ gallery, replacement = null, onReplaced, showAddedCount = 
       {gallery&&<button type="button" aria-pressed={!topic} onClick={()=>setTopic('')}>All</button>}
       {ILLUSTRATION_TOPICS.map(({id,label})=><button key={id} type="button" aria-pressed={topic===id} onClick={()=>setTopic(id)}>{label}</button>)}
       </>}
-    </div>
+    </div>}
 
     {!gallery&&<label className="mobile-artwork-upload" style={{display:'grid',gap:5,marginBottom:12}}>Upload your artwork
       <input type="file" multiple={!replacement} accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={upload} disabled={busy}/>
