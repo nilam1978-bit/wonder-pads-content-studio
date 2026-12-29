@@ -1335,7 +1335,7 @@ function MobileSlideLayout({canvas,project,onClose}){
         </div>
         <div style={{display:'grid',gap:8}}>
           <button type="button" className="btn btn-primary" onClick={()=>apply(pending)}>Use original</button>
-          <button type="button" className="btn btn-tonal" onClick={()=>apply(pending,true)}>Use my text</button>
+          {!originalCta(pending.id)&&<button type="button" className="btn btn-tonal" onClick={()=>apply(pending,true)}>{kind==='hook'&&pending.studioMaster?'Use my hook':'Use my text'}</button>}
         </div>
       </div>
       {error&&<p role="alert">Could not apply this layout.</p>}

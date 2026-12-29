@@ -228,7 +228,11 @@ function starterSlideLayoutCanvas(canvas, brand, layout, {keepWords=false} = {})
 }
 
 // Start from the template itself. Copy only authored words when explicitly requested.
+// Register only verified full-resolution exports, keyed by template ID.
+const originalCtaImages = {};
+function originalCta(id){return Object.hasOwn(originalCtaImages,id)?originalCtaImages[id]:null;}
 function templatePreview(canvas,brand,layout,useText=false){
+  if(originalCta(layout.id))useText=false;
   const elements=useText?canvas.elements.filter(el=>el.type==='text'&&!el.hidden&&!el.locked&&
     !el.fromBrand&&!el.brandSlot&&!el.qaCoverBadge&&!el.contentDecoration&&!el.ctaGroup&&
     !el.endpointDecoration&&!el.engagementAction&&(!el.closingPart||el.closingPart==='words')&&
@@ -302,7 +306,7 @@ function SlideLayoutsPanel({ canvas, mode, onApplied, allowPairs = false }) {
   function applyPair() {
     if (!preview || !matchingCta || !last) return;
     const destination = appendCta ? defaultCanvas('CTA',canvas) : last;
-    const cta = templatePreview(destination,state.brand,matchingCta,useText);
+    const cta = templatePreview(destination,state.brand,matchingCta,false);
     if (!cta) { setPairError(true); return; }
     dispatch({type:'apply-cover-cta-pair',projectId:project.id, cover:preview, cta, appendCta});
     setSelected(null);
@@ -342,10 +346,10 @@ function SlideLayoutsPanel({ canvas, mode, onApplied, allowPairs = false }) {
         <p role="status">This layout could not be previewed. Choose another layout.</p>}
       {preview?.elements.some(element => element.type === 'frame' && element.closingPart === 'photo' && !element.src) &&
         <small>After applying, select the frame to add your photo.</small>}
-      <div className="closing-layout-actions">
+      {!originalCta(selected.id)&&<div className="closing-layout-actions">
         <button type="button" className="btn btn-tonal" aria-pressed={!useText} onClick={()=>setUseText(false)}>Use original</button>
-        <button type="button" className="btn btn-tonal" aria-pressed={useText} onClick={()=>setUseText(true)}>Use my text</button>
-      </div>
+        <button type="button" className="btn btn-tonal" aria-pressed={useText} onClick={()=>setUseText(true)}>{isCover&&selected.studioMaster?'Use my hook':'Use my text'}</button>
+      </div>}
       <div className="closing-layout-actions">
         <button type="button" className="btn btn-primary" disabled={!preview} onClick={apply}>
           {reel ? 'Create Reel cover' : matchingCta ? 'Apply cover' : 'Apply to this slide'}
@@ -390,6 +394,16 @@ function studioMasterChoices(kind, existing) {
 }
 
 function studioMasterCanvas(canvas,brand,master,{keepWords=false,generated=false}={}) {
+  const src=master.kind==='cta'&&originalCta(master.id);
+  if(src){
+    const scale=Math.min(canvas.w/1080,canvas.h/1350);
+    const w=1080*scale,h=1350*scale;
+    return {...canvas,bg:{type:'color',value:master.bg},mobileLayoutId:master.id,
+      closingLayoutId:master.id,occasionLayoutId:null,elements:[newElement('image',{
+        src,x:(canvas.w-w)/2,y:(canvas.h-h)/2,w,h,studioMaster:true,closingPart:'decoration'
+      })]};
+  }
+  const hookOnly=master.kind==='hook'&&keepWords&&!generated;
   const elements=[], retained=[], words=[];
   const add=(type,patch)=>elements.push(newElement(type,{closingPart:'decoration',studioMaster:true,...patch}));
   for(const el of canvas.elements){
@@ -418,16 +432,16 @@ function studioMasterCanvas(canvas,brand,master,{keepWords=false,generated=false
     add('image',illustrationPatch(item,x+(w-width)/2,y+(h-width*item.height/item.width)/2,width));
   }
   const slots=new Set(master.words.map(row=>row[0]));
-  if(eyebrow&&!slots.has('eyebrow'))retained.push(eyebrow);
-  const rows=master.id==='market-invite'&&body.length
+  if(!hookOnly&&eyebrow&&!slots.has('eyebrow'))retained.push(eyebrow);
+  const rows=!hookOnly&&master.id==='market-invite'&&body.length
     ? [...master.words,['body','',114,557,466,123,36,'Montserrat','#31513c','left',false,false]]
     : master.words;
   for(const [role,sample,x,y,w,h,size,fontFamily,color,align,italic,bold] of rows){
     const editable=['heading','body','eyebrow'].includes(role);
     const contact=['website','instagram'].includes(role);
-    const sources=role==='heading'?[heading].filter(Boolean):role==='body'?body:role==='eyebrow'?[eyebrow].filter(Boolean):[];
+    const sources=role==='heading'?[heading].filter(Boolean):hookOnly?[]:role==='body'?body:role==='eyebrow'?[eyebrow].filter(Boolean):[];
     if(role==='eyebrow'&&badge&&!eyebrow)continue;
-    if(editable&&!sources.length&&(heading||generated))continue;
+    if(!hookOnly&&editable&&!sources.length&&(heading||generated))continue;
     const list=sources.length?sources:[null];
     const extra=role==='body'&&sources.length&&master.pics.length===1&&master.pics[0][0]==='logo'?Math.max(0,1170-y-h):0;
     const available=(h+extra)/list.length;
