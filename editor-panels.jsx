@@ -717,7 +717,7 @@ function IconLibraryGrid({onChoose,accent='none',selected}){
     {category==='care'&&<p style={{fontSize:11,color:'var(--ink-3)',lineHeight:1.5}}>Reuse and recycling have separate symbols. Flow icons are relative labels, not measured capacities.</p>}
   </>;
 }
-function IconsPanel({ gallery, replacement = null, onReplaced, showAddedCount = false } = {}) {
+function IconsPanel({compactArt=false, gallery, replacement = null, onReplaced, showAddedCount = false } = {}) {
   const { state, dispatch } = useStore();
   const canvas = activeCanvas(state);
   const scrollRef=React.useRef(null),topicsRef=React.useRef(null);
@@ -728,6 +728,18 @@ function IconsPanel({ gallery, replacement = null, onReplaced, showAddedCount = 
     try{return sessionStorage.getItem('art-topic')||'';}catch{return '';}
   });
   const favourites=state.brand.artFavourites||[],recent=state.brand.artRecent||[];
+  // Keep shortcuts stable while adding art. Refresh on the next opening.
+  const [quickTopics]=React.useState(()=>{
+    if(!gallery)return [];
+    let uses={};
+    try{uses=JSON.parse(localStorage.getItem('studio-art-uses')||'{}')||{};}catch{}
+    const scores=new Map(['flowers','washing','engagement'].map((id,i)=>[id,(3-i)/100]));
+    for(const {item,topics} of ILLUSTRATION_INDEX){
+      const weight=Number(uses[item.id])||Number(recent.includes(item.id));
+      if(weight)for(const id of topics)scores.set(id,(scores.get(id)||0)+weight);
+    }
+    return ILLUSTRATION_TOPICS.filter(t=>scores.has(t.id)).sort((a,b)=>scores.get(b.id)-scores.get(a.id)).slice(0,3);
+  });
   function toggleStar(id){
     const next=favourites.includes(id)?favourites.filter(value=>value!==id):[id,...favourites];
     dispatch({type:'update-brand',patch:{artFavourites:next}});
@@ -779,7 +791,7 @@ function IconsPanel({ gallery, replacement = null, onReplaced, showAddedCount = 
     const save=()=>{try{if(!query)sessionStorage.setItem(key,String(grid.scrollTop));}catch{}};
     grid.addEventListener('scroll',save,{passive:true});
     return ()=>grid.removeEventListener('scroll',save);
-  },[topic,query]);
+  },[topic,query,compactArt]);
 
   async function loadArtwork(load) {
     if (!canvas || busy) return;
@@ -804,6 +816,13 @@ function IconsPanel({ gallery, replacement = null, onReplaced, showAddedCount = 
         onReplaced?.();
       } else {
         dispatch({ type: 'add-element', element: newElement('image', patch) });
+        if(gallery&&item.id!=='uploaded-artwork'){
+          try{
+            const uses=JSON.parse(localStorage.getItem('studio-art-uses')||'{}')||{};
+            uses[item.id]=(Number(uses[item.id])||0)+1;
+            localStorage.setItem('studio-art-uses',JSON.stringify(uses));
+          }catch{}
+        }
         if(showAddedCount)setAdded(count=>count+1);
       }
     } catch {
@@ -893,14 +912,19 @@ function IconsPanel({ gallery, replacement = null, onReplaced, showAddedCount = 
     {!gallery&&<PanelHeader title={replacement ? 'Replace artwork' : 'Wonder Pads illustrations'} />}
     <div className={gallery?'asset-search':'mobile-artwork-search'}>
     {gallery?<>
-      {gallery({busy,upload:()=>uploadRef.current?.click(),status:added?added+' added':null,
-        search:<input type="search" aria-label="Search illustrations" placeholder="Search art" value={query} onChange={e=>setQuery(e.target.value)}/>})}
+      {gallery({busy,upload:()=>uploadRef.current?.click(),quick:compactArt&&<div className="art-shortcuts" ref={topicsRef} role="group" aria-label="Quick categories">
+          {[{id:'stars',label:'★'},...quickTopics].map(({id,label})=>
+            <button key={id} type="button" aria-label={id==='stars'?'Favourites':label} aria-pressed={!query.trim()&&topic===id}
+              onClick={()=>{setQuery('');setTopic(topic===id&&!query.trim()?'':id);}}>{label}</button>)}
+        </div>,
+        search:<input type="search" enterKeyHint="search" aria-label="Search illustrations" placeholder="Search" value={query} onChange={e=>setQuery(e.target.value)}
+          onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/>})}
       <input hidden type="file" ref={uploadRef} multiple={!replacement} accept="image/png,image/jpeg,image/webp,image/svg+xml" disabled={busy} onChange={upload}/>
     </>:
     <input type="search" className="text-input" aria-label="Search illustrations" placeholder="Search pad, wash, flower"
       value={query} onChange={e=>setQuery(e.target.value)} style={{marginBottom:12,minHeight:44}}/>
     }
-    <div ref={topicsRef} className="illustration-collections" role="group" aria-label="Illustration topics">
+    {!compactArt&&<div ref={topicsRef} className="illustration-collections" role="group" aria-label="Illustration topics">
       {gallery&&query.trim()?<>
         {artworkCompletions(query).map(term=><button type="button" key={term} onClick={()=>setQuery(term)}>{term}</button>)}
         <button type="button" onClick={()=>setQuery('')}>Clear</button>
@@ -912,7 +936,7 @@ function IconsPanel({ gallery, replacement = null, onReplaced, showAddedCount = 
       {gallery&&<button type="button" aria-pressed={!topic} onClick={()=>setTopic('')}>All</button>}
       {ILLUSTRATION_TOPICS.map(({id,label})=><button key={id} type="button" aria-pressed={topic===id} onClick={()=>setTopic(id)}>{label}</button>)}
       </>}
-    </div>
+    </div>}
 
     {!gallery&&<label className="mobile-artwork-upload" style={{display:'grid',gap:5,marginBottom:12}}>Upload your artwork
       <input type="file" multiple={!replacement} accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={upload} disabled={busy}/>
@@ -922,7 +946,7 @@ function IconsPanel({ gallery, replacement = null, onReplaced, showAddedCount = 
     </div>
     <div ref={scrollRef} className={gallery?"asset-grid art-tiles":"mobile-search-results illustration-grid art-tiles"}>
       {matches.map(item=><div className="art-cell" key={item.id}><button type="button" aria-label={(replacement ? 'Replace with ' : 'Add ') + item.label}
-        title={item.label} disabled={busy} onClick={()=>add(item)} className="illustration-choice">
+        title={item.label} disabled={busy} onClick={()=>{if(gallery)document.activeElement?.blur?.();add(item);}} className="illustration-choice">
         {item.crop
           ? <svg aria-hidden="true" viewBox={item.crop.x+' '+item.crop.y+' '+item.crop.w+' '+item.crop.h}><image href={item.src} width={item.sheetWidth} height={item.sheetHeight}/></svg>
           : <img src={item.src} alt="" loading="lazy" decoding="async"/>}
