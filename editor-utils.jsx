@@ -93,6 +93,24 @@ function brandLogoSizePatch(el, size = brandLogoSize(el)) {
   return { w: size, h: size, x: el.x + (el.w - size) / 2, y: el.y + (el.h - size) / 2 };
 }
 
+// Project canvas movement onto the visible diagonal. The element rotates
+// about its centre, so move that centre by half the diagonal change.
+function rotatedCornerResize(el, handle, dx, dy, min) {
+  const angle = el.rot * Math.PI / 180;
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const x = handle.includes('w') ? -el.w : el.w;
+  const y = handle.includes('n') ? -el.h : el.h;
+  const vx = x * cos - y * sin, vy = x * sin + y * cos;
+  const scale = Math.max(min / el.w, min / el.h,
+    1 + (dx * vx + dy * vy) / (vx * vx + vy * vy));
+  const w = el.w * scale, h = el.h * scale;
+  return {
+    w, h,
+    x: el.x + (el.w - w + vx * (scale - 1)) / 2,
+    y: el.y + (el.h - h + vy * (scale - 1)) / 2,
+  };
+}
+
 function proportionalElementResize(el, handle, width, height, min) {
   if (isBrandLogo(el)||isSquareFrame(el)) {
     const dx = width - el.w;

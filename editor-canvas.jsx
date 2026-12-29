@@ -509,7 +509,9 @@ function CanvasArea() {
 
       if (keepsAspectOnResize(orig) && handle.length === 2) {
         dispatch({ type: 'update-element', id: orig.id, transient: true,
-          patch: proportionalElementResize(orig, handle, nw, nh, 10) });
+          patch: orig.rot % 360
+            ? rotatedCornerResize(orig, handle, dx, dy, 10)
+            : proportionalElementResize(orig, handle, nw, nh, 10) });
         return;
       }
       // Shift = maintain ratio (corners only)
