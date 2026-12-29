@@ -227,6 +227,17 @@ function starterSlideLayoutCanvas(canvas, brand, layout, {keepWords=false} = {})
     elements: cleanSlideSwipe([...artwork.filter(el => el.type === 'rect'), ...elements, ...artwork.filter(el => el.type !== 'rect')], canvas) };
 }
 
+// Start from the template itself. Copy only authored words when explicitly requested.
+function templatePreview(canvas,brand,layout,useText=false){
+  const elements=useText?canvas.elements.filter(el=>el.type==='text'&&!el.hidden&&!el.locked&&
+    !el.fromBrand&&!el.brandSlot&&!el.qaCoverBadge&&!el.contentDecoration&&!el.ctaGroup&&
+    !el.endpointDecoration&&!el.engagementAction&&(!el.closingPart||el.closingPart==='words')&&
+    !['swipe','number','counter','engagementLabel','handles','handle','website','instagram'].includes(el.__role)&&
+    el.text?.trim()).map(el=>({...el,closingSample:undefined})):[];
+  return renderLayoutPreview({...canvas,elements,bg:{type:'color',value:layout.bg||'#ffffff'},
+    colourLookId:null,topicId:null},brand,layout,{keepWords:useText});
+}
+
 function renderLayoutPreview(canvas, brand, layout, options) {
   try {
     const master=STUDIO_MASTERS.find(m=>m.id===layout.id);
@@ -268,6 +279,7 @@ function SlideLayoutThumbnail({ canvas, brand, layout, useSlideWords=false }) {
 function SlideLayoutsPanel({ canvas, mode, onApplied, allowPairs = false }) {
   const { state, dispatch } = useStore();
   const [selected, setSelected] = React.useState(null);
+  const [useText,setUseText]=React.useState(false);
   const [closingTab, setClosingTab] = React.useState('layouts');
   const [reel, setReel] = React.useState(false);
   const [grid, setGrid] = React.useState(false);
@@ -284,13 +296,13 @@ function SlideLayoutsPanel({ canvas, mode, onApplied, allowPairs = false }) {
   const reelSize = SIZE_PRESETS.find(size => size.id === 'ig-reel-cover');
   const matchesReel = canvas.w * 16 === canvas.h * 9;
   const preview = React.useMemo(() => selected &&
-    renderLayoutPreview(reel ? resizeSlideToFit(canvas, reelSize) : canvas, state.brand, selected),
-  [canvas, reel, reelSize, selected, state.brand]);
+    templatePreview(reel ? resizeSlideToFit(canvas, reelSize) : canvas, state.brand, selected, useText),
+  [canvas, reel, reelSize, selected, state.brand, useText]);
 
   function applyPair() {
     if (!preview || !matchingCta || !last) return;
     const destination = appendCta ? defaultCanvas('CTA',canvas) : last;
-    const cta = renderLayoutPreview(destination,state.brand,matchingCta);
+    const cta = templatePreview(destination,state.brand,matchingCta,useText);
     if (!cta) { setPairError(true); return; }
     dispatch({type:'apply-cover-cta-pair',projectId:project.id, cover:preview, cta, appendCta});
     setSelected(null);
@@ -307,7 +319,7 @@ function SlideLayoutsPanel({ canvas, mode, onApplied, allowPairs = false }) {
       dispatch({ type: 'create-project', project });
     } else {
       dispatch({ type: 'update-canvas', id: canvas.id, patch: {
-        closingLayoutId: preview.closingLayoutId, occasionLayoutId: preview.occasionLayoutId,
+        mobileLayoutId:selected.id, closingLayoutId: preview.closingLayoutId, occasionLayoutId: preview.occasionLayoutId,
         bg: preview.bg, elements: preview.elements, colourLookId: null,
       } });
       dispatch({ type: 'set-selection', ids: [] });
@@ -331,6 +343,10 @@ function SlideLayoutsPanel({ canvas, mode, onApplied, allowPairs = false }) {
       {preview?.elements.some(element => element.type === 'frame' && element.closingPart === 'photo' && !element.src) &&
         <small>After applying, select the frame to add your photo.</small>}
       <div className="closing-layout-actions">
+        <button type="button" className="btn btn-tonal" aria-pressed={!useText} onClick={()=>setUseText(false)}>Use original</button>
+        <button type="button" className="btn btn-tonal" aria-pressed={useText} onClick={()=>setUseText(true)}>Use my text</button>
+      </div>
+      <div className="closing-layout-actions">
         <button type="button" className="btn btn-primary" disabled={!preview} onClick={apply}>
           {reel ? 'Create Reel cover' : matchingCta ? 'Apply cover' : 'Apply to this slide'}
         </button>
@@ -344,7 +360,7 @@ function SlideLayoutsPanel({ canvas, mode, onApplied, allowPairs = false }) {
       {layouts.map(layout => {
         return <button type="button" key={layout.id} className="closing-layout-choice" aria-label={(layout.shortName || layout.name) + (allowPairs && layout.matchingCtaId ? ', matching CTA available' : '')}
           aria-current={(canvas.occasionLayoutId || canvas.closingLayoutId) === layout.id ? 'true' : undefined}
-          onClick={() => setSelected(layout)}>
+          onClick={() => {setUseText(false);setSelected(layout);}}>
           <SlideLayoutThumbnail canvas={canvas} brand={state.brand} layout={layout}/>
           <span>{layout.shortName || layout.name}{(canvas.occasionLayoutId || canvas.closingLayoutId) === layout.id &&
             <span className="studio-layout-check" aria-label="Current layout"> · Applied</span>}</span>
