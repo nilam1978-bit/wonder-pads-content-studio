@@ -293,7 +293,7 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
       />
 
       {/* Canvas area */}
-      <div ref={canvasHost} style={{ flex: 1, minHeight: 0, position: 'relative' }}>
+      <div ref={canvasHost} className="studio-canvas-host" style={{ flex: 1, minHeight: 0, position: 'relative' }}>
         {openSheet==='pages'?<MobilePagesOverview inline onClose={closeSheet}/>:<MobileCanvasArea wordPreview={wordDraft?.id===wordPreview?.id?wordPreview:null} showActions={!wordDraft&&!openSheet&&!activeTray} fadePreview={draft?.colourChosen ? draft.element : null} fitRequest={fitRequest} onSwipe={openSheet ? undefined : swipeSlide} editingId={editingId} setEditingId={setEditingId}
           showTransformHandles={!activeTray && !openSheet&&!multiSelecting&&state.selection.length<2} multiSelecting={multiSelecting} onToggleSelection={toggleSelected}
           onOverview={!openSheet && !multiSelecting ? () => openTool('pages') : undefined}
@@ -479,7 +479,7 @@ function MobileCanvasArea({ wordPreview, showActions, fadePreview, fitRequest, o
     const stage = stageRef.current;
     if (!stage) return;
     const measure = () => {
-      const { width, height } = stage.getBoundingClientRect();
+      const { clientWidth: width, clientHeight: height } = stage;
       setStageSize({ width, height });
     };
     measure();
@@ -839,7 +839,7 @@ function MobileCanvasArea({ wordPreview, showActions, fadePreview, fitRequest, o
         width: canvas.w * state.zoom, height: canvas.h * state.zoom,
         boxShadow: 'var(--shadow-lg)',
       }}>
-        <div data-canvas-bg
+        <div data-slide-page data-canvas-bg
           onPointerDown={(e) => { if (e.target.hasAttribute?.('data-canvas-bg')) onBackground?.(); }}
           style={{
             position: 'absolute',
@@ -1061,7 +1061,7 @@ function MobileAssetGallery({tool,onBack,onClose,onConfigureFade}){
   const finish=e=>{
     const origin=touch.current;
     touch.current=null;
-    if(!origin||tool==='frames'||tool==='icons')return;
+    if(!origin||tool==='frames')return;
     const finger=e.changedTouches[0],dy=finger.clientY-origin.y;
     if(Math.abs(dy)<44||Math.abs(dy)<Math.abs(finger.clientX-origin.x)*1.5)return;
     if(dy<0)setExpanded(true);
@@ -1071,12 +1071,13 @@ function MobileAssetGallery({tool,onBack,onClose,onConfigureFade}){
     {onBack&&<button type="button" aria-label="Back to Elements" onClick={onBack}><Icon name="arrow_left" size={17}/></button>}
     {search||filters||<strong>{title}</strong>}
     {upload&&<button type="button" disabled={busy} className="asset-upload" onClick={upload}>{busy?'Loading…':'+ Upload'}</button>}
-    {tool!=='frames'&&tool!=='icons'&&<button type="button" aria-label={expanded?'Collapse gallery':'Expand gallery'} aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}><Icon name={expanded?'chevron_dn':'chevron_u'} size={16}/></button>}
+    {tool!=='frames'&&<button type="button" aria-label={expanded?'Collapse gallery':'Expand gallery'} aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}><Icon name={expanded?'chevron_dn':'chevron_u'} size={16}/></button>}
     <button type="button" aria-label={'Done adding '+title.toLowerCase()} onClick={onClose}><Icon name="check" size={18}/></button>
     {status&&<small key={status} role="status">{status}</small>}
   </div>;
-  return <MobileLibraryDrawer title={title} compact verticalArt={tool==='icons'} onClose={onClose}>
-    <div className="asset-gallery" data-gallery={tool} data-expanded={tool==='icons'||(expanded&&tool!=='frames')}
+  return <MobileLibraryDrawer title={title} compact docked={tool==='icons'} verticalArt={tool==='icons'&&expanded} onClose={onClose}>
+    <div className="asset-gallery" data-gallery={tool} data-expanded={expanded&&tool!=='frames'}
+      onFocus={e=>{if(tool==='icons'&&e.target.type==='search')setExpanded(false);}}
       onTouchStart={start} onTouchEnd={finish} onTouchCancel={()=>{touch.current=null;cancel();}}
       onPointerDown={e=>{
         cancel();held.current=false;setName('');
@@ -1119,7 +1120,7 @@ function MobileImageSizeTool({el}){
   return <div className="mobile-photo-size-controls"><MobileControlSlider label={el.type==='frame'?'Frame size':'Image size'} valueLabel={logo?'Logo size':el.type==='frame'?'Frame size value':'Image size value'} value={size} min={10} max={max} step={2} onLive={v=>live(patch(v))} onDone={done} onSet={set}/>{reset&&(Math.abs(reset.w-el.w)>.01||Math.abs(reset.h-el.h)>.01)&&<button className="mobile-ribbon-tool" onClick={()=>dispatch({type:'update-element',id:el.id,patch:reset})}>Reset proportions</button>}</div>;
 }
 
-function MobileLibraryDrawer({title,compact=false,verticalArt=false,onClose,onDismiss=onClose,onBack,closeLabel='Collapse '+title,closeIcon='chevron_dn',children}){
+function MobileLibraryDrawer({title,compact=false,docked=false,verticalArt=false,onClose,onDismiss=onClose,onBack,closeLabel='Collapse '+title,closeIcon='chevron_dn',children}){
   const ref=meR(null),id=React.useId();
   const viewport=()=>{
     const vv=window.visualViewport,height=vv?.height||window.innerHeight,top=vv?.offsetTop||0,width=vv?.width||window.innerWidth,left=vv?.offsetLeft||0;
@@ -1127,7 +1128,7 @@ function MobileLibraryDrawer({title,compact=false,verticalArt=false,onClose,onDi
     const typing=!!field?.matches('textarea,input:not([type]),input[type="text"],input[type="search"],input[type="number"],[contenteditable="true"]');
     // Safari can resize both viewports or pan before the keyboard finishes opening.
     // Keep asset search independent of the ribbon throughout that transition.
-    const searching=compact&&!verticalArt&&field?.type==='search'&&!!ref.current?.contains(field);
+    const searching=compact&&!docked&&!verticalArt&&field?.type==='search'&&!!ref.current?.contains(field);
     const keyboard=searching||(typing&&!!ref.current?.contains(field)&&window.innerHeight-height>100);
     const ribbon=(document.querySelector('.mobile-ribbon-context')||document.querySelector('.mobile-ribbon-dock'))?.getBoundingClientRect().top??top+height;
     // Typing gets the space above the keyboard, independent of the moving canvas/ribbon.
@@ -1146,6 +1147,39 @@ function MobileLibraryDrawer({title,compact=false,verticalArt=false,onClose,onDi
     for(const node of [document.getElementById('root'),document.querySelector('.mobile-ribbon-context')])if(node)observer?.observe(node);
     return()=>{cancelAnimationFrame(frame);observer?.disconnect();window.visualViewport?.removeEventListener('resize',resize);window.visualViewport?.removeEventListener('scroll',resize);window.removeEventListener('resize',resize);window.removeEventListener('scroll',resize);document.removeEventListener('focusin',resize);document.removeEventListener('focusout',resize);dialog.close();};
   },[]);
+  // Illustrations only: shrink the slide into the space above the drawer so it
+  // stays in view. This is display only and never changes your zoom or layout.
+  meE(()=>{
+    if(!docked)return;
+    const host=document.querySelector('.studio-canvas-host');
+    if(!host)return;
+    const clipped=new Map();
+    const fit=()=>{
+      host.style.transform='none';
+      const page=host.querySelector('[data-slide-page]'),dialog=ref.current;
+      if(!page||!dialog)return;
+      // The keyboard makes the slide area shorter, so stop it cutting the slide off.
+      for(let node=page.parentElement;node&&node!==host;node=node.parentElement){
+        if(!clipped.has(node))clipped.set(node,node.style.overflow);
+        node.style.overflow='visible';
+      }
+      const h=host.getBoundingClientRect(),p=page.getBoundingClientRect();
+      const space=dialog.getBoundingClientRect().top-h.top-16;
+      if(space<60||!p.height)return;
+      const k=Math.min(1,space/p.height,(h.width-16)/p.width);
+      const x=(h.width-p.width*k)/2-k*(p.left-h.left);
+      const y=8+(space-p.height*k)/2-k*(p.top-h.top);
+      host.style.transformOrigin='0 0';
+      host.style.transform=`translate(${x}px,${y}px) scale(${k})`;
+    };
+    // Wait two frames so the drawer and the screen have finished moving.
+    let frame;
+    const later=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(fit);});};
+    const observer=typeof ResizeObserver==='function'?new ResizeObserver(later):null;
+    observer?.observe(ref.current);observer?.observe(host);
+    later();
+    return()=>{cancelAnimationFrame(frame);observer?.disconnect();host.style.transform='';host.style.transformOrigin='';clipped.forEach((value,node)=>{node.style.overflow=value;});};
+  },[docked,verticalArt,view]);
   // Pin search to the visible top. iOS can pan the viewport without changing
   // innerHeight, leaving a bottom-positioned dialog behind the keyboard.
   const searchInset='max(8px, env(safe-area-inset-top, 0px))';

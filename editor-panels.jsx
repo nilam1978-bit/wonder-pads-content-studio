@@ -894,7 +894,8 @@ function IconsPanel({ gallery, replacement = null, onReplaced, showAddedCount = 
     <div className={gallery?'asset-search':'mobile-artwork-search'}>
     {gallery?<>
       {gallery({busy,upload:()=>uploadRef.current?.click(),status:added?added+' added':null,
-        search:<input type="search" aria-label="Search illustrations" placeholder="Search art" value={query} onChange={e=>setQuery(e.target.value)}/>})}
+        search:<input type="search" enterKeyHint="search" aria-label="Search illustrations" placeholder="Search art" value={query} onChange={e=>setQuery(e.target.value)}
+          onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/>})}
       <input hidden type="file" ref={uploadRef} multiple={!replacement} accept="image/png,image/jpeg,image/webp,image/svg+xml" disabled={busy} onChange={upload}/>
     </>:
     <input type="search" className="text-input" aria-label="Search illustrations" placeholder="Search pad, wash, flower"
@@ -922,7 +923,7 @@ function IconsPanel({ gallery, replacement = null, onReplaced, showAddedCount = 
     </div>
     <div ref={scrollRef} className={gallery?"asset-grid art-tiles":"mobile-search-results illustration-grid art-tiles"}>
       {matches.map(item=><div className="art-cell" key={item.id}><button type="button" aria-label={(replacement ? 'Replace with ' : 'Add ') + item.label}
-        title={item.label} disabled={busy} onClick={()=>add(item)} className="illustration-choice">
+        title={item.label} disabled={busy} onClick={()=>{if(gallery)document.activeElement?.blur?.();add(item);}} className="illustration-choice">
         {item.crop
           ? <svg aria-hidden="true" viewBox={item.crop.x+' '+item.crop.y+' '+item.crop.w+' '+item.crop.h}><image href={item.src} width={item.sheetWidth} height={item.sheetHeight}/></svg>
           : <img src={item.src} alt="" loading="lazy" decoding="async"/>}
