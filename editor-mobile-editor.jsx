@@ -668,7 +668,9 @@ function MobileCanvasArea({ wordPreview, showActions, fadePreview, fitRequest, o
       const isCorner = h === 'nw' || h === 'ne' || h === 'sw' || h === 'se';
       const patch = { x: nx, y: ny, w: nw, h: nh };
       if (keepsAspectOnResize(startData.orig) && isCorner) {
-        Object.assign(patch, proportionalElementResize(startData.orig, h, nw, nh, 20));
+        Object.assign(patch, startData.orig.rot % 360
+          ? rotatedCornerResize(startData.orig, h, dx, dy, 20)
+          : proportionalElementResize(startData.orig, h, nw, nh, 20));
       }
       if (startData.orig.type === 'text' && isCorner) {
         const sx = nw / startData.orig.w;
