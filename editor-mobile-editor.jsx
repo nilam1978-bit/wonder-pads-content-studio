@@ -2039,6 +2039,8 @@ function selectionActionTop(above,below,left,height,handles){
 function SlideActions({canvas,stage,point,dismiss}){
   const clipboard=React.useContext(CanvasPasteContext),{dispatch}=useStore();
   const actions=[];
+  const fade=[...canvas.elements].reverse().find(el=>el.type==='color-fade'&&!el.hidden&&!el.locked);
+  if(fade)actions.push(['Select colour fade','opacity',()=>dispatch({type:'set-selection',ids:[fade.id]})]);
   if(clipboard.saved?.length)actions.push(['Paste','paste',()=>clipboard.pasteSaved()]);
   actions.push(['Duplicate slide','duplicate',()=>dispatch({type:'duplicate-canvas',id:canvas.id})]);
   const half=actions.length*22+6;

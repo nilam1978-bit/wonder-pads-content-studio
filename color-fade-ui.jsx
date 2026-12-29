@@ -9,7 +9,7 @@ function ColorFadeControls({el,compact=false}){
 }
 
 function ColorFadeOptions({el,compact,onChange,onLive=onChange,onDone}){
-  const [section,setSection]=React.useState(null);
+  const [section,setSection]=React.useState("colour");
   const plan=colorFadePlan(el);
   const slider=(label,key,value)=>compact?<MobileControlSlider label={label} min={0} max={100} unit="%" value={Math.round(value)}
     onLive={v=>onLive(key==='opacity'?{opacity:v/100}:{[key]:v})} onDone={onDone}
@@ -18,7 +18,7 @@ function ColorFadeOptions({el,compact,onChange,onLive=onChange,onDone}){
       onLive={v=>onLive(key==='opacity'?{opacity:v/100}:{[key]:v})} onDone={onDone}/>
     <output>{Math.round(value)}%</output>
   </label>;
-  const picker=<ColorPicker value={plan.color} onChange={fadeColor=>onChange({fadeColor:colorFadeColor(fadeColor)})}/>;
+  const picker=<ColorPicker strip value={plan.color} onChange={fadeColor=>onChange({fadeColor:colorFadeColor(fadeColor)})}/>;
   return <fieldset className="color-fade-controls" disabled={!!el.locked} aria-label="Color Fade settings" onBlur={onDone}>
     {compact?<div role="group" aria-label="Color Fade choices" className="color-fade-choices">
       <button type="button" aria-expanded={section==='colour'} onClick={()=>setSection(section==='colour'?null:'colour')}>
@@ -33,7 +33,7 @@ function ColorFadeOptions({el,compact,onChange,onLive=onChange,onDone}){
       {slider('Coverage','fadeCoverage',plan.coverage*100)}
     </>}
     <style>{`
-      .color-fade-controls{border:0;margin:0;padding:4px;display:grid;gap:6px;min-width:0}
+      .color-fade-controls{border:0;margin:0;padding:4px;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0}
       .color-fade-controls input[type=color]{height:36px;width:44px;flex-shrink:0}
       .color-fade-controls .text-input{min-width:0;width:100%;box-sizing:border-box}
       .color-fade-controls summary{min-height:32px;cursor:pointer}
