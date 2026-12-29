@@ -497,9 +497,9 @@
 
 /* Illustrations: one swipeable row by default, so the slide stays in view. */
 .asset-gallery[data-gallery=icons][data-expanded=false] .asset-grid.art-tiles {
-  --tile:64px;grid-template-rows:var(--tile);grid-auto-columns:var(--tile);
+  --tile:52px;grid-template-rows:var(--tile);grid-auto-columns:var(--tile);
 }
-.asset-dialog[data-keyboard-open=true] .asset-gallery[data-gallery=icons][data-expanded=false] .asset-grid.art-tiles {--tile:54px}
+.asset-dialog[data-keyboard-open=true] .asset-gallery[data-gallery=icons][data-expanded=false] .asset-grid.art-tiles {--tile:52px}
 
 .asset-gallery[data-gallery=icons] .art-cell button.art-star {width:22px;height:22px;font-size:13px}
 
@@ -508,9 +508,9 @@
 .asset-gallery[data-gallery=icons][data-expanded=true] .asset-grid.art-tiles {
   flex:1 1 auto;max-height:none;grid-auto-flow:row;
   /* Give lazy images a definite row before they load, independent of result count. */
-  grid-template-columns:repeat(4,minmax(0,1fr))!important;
+  grid-template-columns:repeat(5,minmax(0,1fr))!important;
   grid-template-rows:none!important;
-  grid-auto-rows:clamp(64px,calc((100vw - 42px) / 4),84px);
+  grid-auto-rows:clamp(48px,calc((100vw - 46px) / 5),84px);
   align-content:start;gap:3px!important;
   overflow:hidden auto;touch-action:pan-y;scroll-snap-type:none;
 }
@@ -526,13 +526,20 @@
   aspect-ratio:auto;width:100%;height:100%;object-fit:contain;
 }
 
-/* One strip until Art is explicitly expanded. Search only mounts in the grid. */
-.asset-gallery[data-gallery=icons][data-expanded=false] {
-  flex-direction:row;align-items:center;min-height:64px;
+.asset-dialog[data-art-modal=true]::backdrop {background:rgba(51,25,47,.38)}
+.asset-dialog[data-art-modal=true] .mobile-library-drawer-body {display:flex;flex-direction:column;flex:1;overflow:hidden}
+.asset-gallery[data-gallery=icons] .asset-tools {touch-action:auto}
+.asset-gallery[data-gallery=icons] input[type=search] {font-size:16px}
+.asset-gallery[data-gallery=icons][data-expanded=false] input[type=search] {
+  flex:0 0 28%;transition:flex-basis .16s ease;
 }
-.asset-gallery[data-gallery=icons][data-expanded=false] .asset-tools {display:contents}
-.asset-gallery[data-gallery=icons][data-expanded=false] .asset-grid.art-tiles {
-  order:-1;flex:1 1 0;min-width:0;
-}
-.asset-gallery[data-gallery=icons][data-expanded=false] p {order:-1;flex:1;min-width:0}
+.asset-gallery[data-gallery=icons][data-expanded=false] input[type=search]:focus {flex-basis:42%}
 .asset-gallery[data-gallery=icons][data-expanded=false] .asset-upload {padding-inline:4px}
+.art-shortcuts {display:flex;flex:1;min-width:0;gap:4px;overflow-x:auto;touch-action:pan-x;scrollbar-width:none}
+.art-shortcuts::-webkit-scrollbar {display:none}
+.art-shortcuts button {white-space:nowrap}
+.asset-tools .art-shortcuts button[aria-pressed=true] {background:#78265f;color:white}
+.asset-gallery[data-gallery=icons][data-expanded=false] .art-star {display:none}
+@media(prefers-reduced-motion:reduce){
+  .asset-gallery[data-gallery=icons][data-expanded=false] input[type=search] {transition:none}
+}

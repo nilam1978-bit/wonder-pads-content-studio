@@ -728,6 +728,18 @@ function IconsPanel({compactArt=false, gallery, replacement = null, onReplaced, 
     try{return sessionStorage.getItem('art-topic')||'';}catch{return '';}
   });
   const favourites=state.brand.artFavourites||[],recent=state.brand.artRecent||[];
+  // Keep shortcuts stable while adding art. Refresh on the next opening.
+  const [quickTopics]=React.useState(()=>{
+    if(!gallery)return [];
+    let uses={};
+    try{uses=JSON.parse(localStorage.getItem('studio-art-uses')||'{}')||{};}catch{}
+    const scores=new Map(['flowers','washing','engagement'].map((id,i)=>[id,(3-i)/100]));
+    for(const {item,topics} of ILLUSTRATION_INDEX){
+      const weight=Number(uses[item.id])||Number(recent.includes(item.id));
+      if(weight)for(const id of topics)scores.set(id,(scores.get(id)||0)+weight);
+    }
+    return ILLUSTRATION_TOPICS.filter(t=>scores.has(t.id)).sort((a,b)=>scores.get(b.id)-scores.get(a.id)).slice(0,3);
+  });
   function toggleStar(id){
     const next=favourites.includes(id)?favourites.filter(value=>value!==id):[id,...favourites];
     dispatch({type:'update-brand',patch:{artFavourites:next}});
@@ -779,7 +791,7 @@ function IconsPanel({compactArt=false, gallery, replacement = null, onReplaced, 
     const save=()=>{try{if(!query)sessionStorage.setItem(key,String(grid.scrollTop));}catch{}};
     grid.addEventListener('scroll',save,{passive:true});
     return ()=>grid.removeEventListener('scroll',save);
-  },[topic,query]);
+  },[topic,query,compactArt]);
 
   async function loadArtwork(load) {
     if (!canvas || busy) return;
@@ -804,6 +816,13 @@ function IconsPanel({compactArt=false, gallery, replacement = null, onReplaced, 
         onReplaced?.();
       } else {
         dispatch({ type: 'add-element', element: newElement('image', patch) });
+        if(gallery&&item.id!=='uploaded-artwork'){
+          try{
+            const uses=JSON.parse(localStorage.getItem('studio-art-uses')||'{}')||{};
+            uses[item.id]=(Number(uses[item.id])||0)+1;
+            localStorage.setItem('studio-art-uses',JSON.stringify(uses));
+          }catch{}
+        }
         if(showAddedCount)setAdded(count=>count+1);
       }
     } catch {
@@ -893,8 +912,12 @@ function IconsPanel({compactArt=false, gallery, replacement = null, onReplaced, 
     {!gallery&&<PanelHeader title={replacement ? 'Replace artwork' : 'Wonder Pads illustrations'} />}
     <div className={gallery?'asset-search':'mobile-artwork-search'}>
     {gallery?<>
-      {gallery({busy,upload:()=>uploadRef.current?.click(),status:added?added+' added':null,
-        search:<input type="search" enterKeyHint="search" aria-label="Search illustrations" placeholder="Search art" value={query} onChange={e=>setQuery(e.target.value)}
+      {gallery({busy,upload:()=>uploadRef.current?.click(),quick:compactArt&&<div className="art-shortcuts" ref={topicsRef} role="group" aria-label="Quick categories">
+          {[{id:'stars',label:'★'},...quickTopics].map(({id,label})=>
+            <button key={id} type="button" aria-label={id==='stars'?'Favourites':label} aria-pressed={!query.trim()&&topic===id}
+              onClick={()=>{setQuery('');setTopic(topic===id&&!query.trim()?'':id);}}>{label}</button>)}
+        </div>,
+        search:<input type="search" enterKeyHint="search" aria-label="Search illustrations" placeholder="Search" value={query} onChange={e=>setQuery(e.target.value)}
           onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/>})}
       <input hidden type="file" ref={uploadRef} multiple={!replacement} accept="image/png,image/jpeg,image/webp,image/svg+xml" disabled={busy} onChange={upload}/>
     </>:

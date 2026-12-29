@@ -1104,10 +1104,11 @@ function MobileAssetGallery({tool,onBack,onClose,onConfigureFade}){
     if(dy<0)setExpanded(true);
     else if(origin.top)setExpanded(false);
   };
-  const toolbar=({search,filters,upload,busy,status}={})=><div className="asset-tools">
+  const toolbar=({search,quick,filters,upload,busy,status}={})=><div className="asset-tools">
     {onBack&&<button type="button" aria-label="Back to Elements" onClick={onBack}><Icon name="arrow_left" size={17}/></button>}
-    {tool==='icons'&&!expanded?null:search||filters||<strong>{title}</strong>}
+    {search||filters||<strong>{title}</strong>}
     {upload&&<button type="button" disabled={busy} className="asset-upload" onClick={upload}>{busy?'Loading…':'+ Upload'}</button>}
+    {quick}
     {tool!=='frames'&&<button type="button" aria-label={expanded?'Collapse gallery':'Expand gallery'} aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}><Icon name={expanded?'chevron_dn':'chevron_u'} size={16}/></button>}
     <button type="button" aria-label={'Done adding '+title.toLowerCase()} onClick={onClose}><Icon name="check" size={18}/></button>
     {status&&<small key={status} role="status">{status}</small>}
@@ -1128,7 +1129,7 @@ function MobileAssetGallery({tool,onBack,onClose,onConfigureFade}){
       onPointerUp={cancel} onPointerCancel={cancel}
       onContextMenu={e=>{if(e.target.closest('.illustration-choice'))e.preventDefault();}}
       onClickCapture={e=>{if(held.current&&e.target.closest('.illustration-choice')){e.preventDefault();e.stopPropagation();held.current=false;}}}>
-      {tool==='icons'?<IconsPanel gallery={toolbar} compactArt={!expanded} showAddedCount/>:
+      {tool==='icons'?<IconsPanel gallery={toolbar} compactArt={!expanded}/>:
        tool==='images'?<ImagesPanel gallery={toolbar}/>:
        tool==='shapes'?<ShapesPanel gallery={toolbar} onConfigureFade={onConfigureFade}/>:<FramesPanel gallery={toolbar}/>}
       {name&&<output className="asset-name">{name}</output>}
@@ -1175,7 +1176,10 @@ function MobileLibraryDrawer({title,compact=false,verticalArt=false,onClose,onDi
   meE(()=>{
     let frame;
     const resize=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>setView(previous=>{const next=viewport();return Object.keys(next).every(key=>next[key]===previous[key])?previous:next;}));};
-    const dialog=ref.current;dialog.showModal();resize();
+    const dialog=ref.current;
+    // Opening Art is for browsing. Only an explicit search tap should type.
+    if(title==='Illustrations')dialog.setAttribute('autofocus','');
+    dialog.showModal();resize();
     window.visualViewport?.addEventListener('resize',resize);window.visualViewport?.addEventListener('scroll',resize);window.addEventListener('resize',resize);
     window.addEventListener('scroll',resize);
     document.addEventListener('focusin',resize);document.addEventListener('focusout',resize);
@@ -1186,10 +1190,16 @@ function MobileLibraryDrawer({title,compact=false,verticalArt=false,onClose,onDi
   // Pin search to the visible top. iOS can pan the viewport without changing
   // innerHeight, leaving a bottom-positioned dialog behind the keyboard.
   const searchInset='max(8px, env(safe-area-inset-top, 0px))';
-  const space=view.searching
+  const art=compact&&title==='Illustrations';
+  const pinned=verticalArt||(!art&&view.searching);
+  const inset=verticalArt?'max(12px, env(safe-area-inset-top, 0px), 10svh)':searchInset;
+  const anchor=art?Math.min(view.anchor,view.top+view.height-(window.innerHeight-view.height>100?56:8)):view.anchor;
+  const space=verticalArt
+    ? `min(78svh, max(0px, calc(${view.height}px - ${inset} - ${view.searching?56:12}px)))`
+    : view.searching
     ? `max(0px, calc(${view.height}px - ${searchInset} - 60px))`
     : view.maxHeight+'px';
-  return <dialog ref={ref} aria-labelledby={compact?undefined:id} aria-label={compact?title:undefined} className={compact?"mobile-library-drawer asset-dialog":"mobile-library-drawer"} data-keyboard-open={view.keyboard} onPointerDown={e=>{if(e.target!==e.currentTarget)return;const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onDismiss();}} style={{'--asset-space':space,top:view.searching?`calc(${view.top}px + ${searchInset})`:view.anchor,transform:view.searching?'none':'translateY(-100%)',bottom:'auto',left:view.panelLeft,right:'auto',width:view.panelWidth,height:verticalArt||view.keyboard&&!compact?space:'auto',maxHeight:space}} onCancel={e=>{e.preventDefault();onClose();}}>
+  return <dialog ref={ref} data-art={art} data-art-modal={verticalArt} aria-labelledby={compact?undefined:id} aria-label={compact?title:undefined} className={compact?"mobile-library-drawer asset-dialog":"mobile-library-drawer"} data-keyboard-open={view.keyboard} onPointerDown={e=>{if(e.target!==e.currentTarget)return;const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onDismiss();}} style={{'--asset-space':space,top:pinned?`calc(${view.top}px + ${inset})`:anchor,transform:pinned?'none':'translateY(-100%)',bottom:'auto',left:view.panelLeft,right:'auto',width:view.panelWidth,height:verticalArt||view.keyboard&&!compact?space:'auto',maxHeight:space}} onCancel={e=>{e.preventDefault();onClose();}}>
     {!compact&&<header>
       {onBack&&<button type="button" className="mobile-ribbon-pin" aria-label="Back to Elements" onClick={onBack}><Icon name="arrow_left" size={18}/></button>}
       <h2 id={id}>{title}</h2>
