@@ -1549,7 +1549,7 @@ function LabeledInput({ label, value, onChange, suffix, disabled }) {
   );
 }
 
-function ColorPicker({ label, value, onChange }) {
+function ColorPicker({ label, value, onChange, strip=false }) {
   const { state } = useStore();
   const brand = (state.brand?.colors || []).filter(Boolean);
   const rows = [
@@ -1558,6 +1558,15 @@ function ColorPicker({ label, value, onChange }) {
     ['Neutral', NEUTRAL_PALETTE],
     ['Soft accents', COMPLEMENT_PALETTE],
   ];
+  if(strip){
+    const colours=[...new Set(rows.flatMap(([,list])=>list).map(c=>c.toLowerCase()))];
+    return <div role="group" aria-label="Fade colours" style={{display:'flex',gap:6,overflowX:'auto',minWidth:0,touchAction:'pan-x',paddingBlock:2}}>
+      <input type="color" aria-label="Custom fade colour" value={value} onChange={e=>onChange(e.target.value)}/>
+      {colours.map(c=><button key={c} type="button" aria-label={'Colour '+c} aria-pressed={value.toLowerCase()===c}
+        onClick={()=>onChange(c)} style={{flex:'0 0 34px',height:36,padding:0,background:c,borderRadius:9,
+          border:'1px solid var(--line-2)',boxShadow:value.toLowerCase()===c?'inset 0 0 0 2px white, inset 0 0 0 4px #78265f':'none'}}/>)}
+    </div>;
+  }
   return (
     <div>
       {label && <div style={{ fontSize: 10, color: 'var(--ink-3)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '.08em' }}>{label}</div>}

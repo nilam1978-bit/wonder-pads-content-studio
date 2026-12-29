@@ -1,15 +1,19 @@
+const FADE_TOOLS = [['colour','Colour'],['opacity','Opacity'],['position','Position'],['coverage','Coverage']];
+const FADE_ARROWS = {left:'←',right:'→',top:'↑',bottom:'↓','top-left':'↖','top-right':'↗','bottom-left':'↙','bottom-right':'↘'};
+
 function AddColorFadeButton({onConfigure}={}){
   const {state,dispatch}=useStore();
-  return <button type="button" className="mobile-ribbon-tool" aria-label="Color Fade" onClick={onConfigure || (()=>dispatch({type:'add-color-fade',element:newColorFade(activeCanvas(state),state.brand)}))}><Icon name="opacity" size={20}/><span>Color Fade</span></button>;
+  return <button type="button" className="mobile-ribbon-tool" aria-label="Color Fade" onClick={onConfigure || (()=>dispatch({type:'add-color-fade',element:newColorFade(activeCanvas(state),state.brand)}))}><Icon name="opacity" size={20}/><span>Fade</span></button>;
 }
-function ColorFadeControls({el,compact=false}){
+function ColorFadeControls({el,section,compact=false}){
   const {dispatch}=useStore(),{live,done}=useLiveElementEdit(el.id);
   const update=patch=>{done();if(!el.locked)dispatch({type:'update-element',id:el.id,patch});};
-  return <ColorFadeOptions el={el} compact={compact} onChange={update} onLive={live} onDone={done}/>;
+  return <ColorFadeOptions el={el} compact={compact} section={section} onChange={update} onLive={live} onDone={done}/>;
 }
 
-function ColorFadeOptions({el,compact,onChange,onLive=onChange,onDone}){
-  const [section,setSection]=React.useState(null);
+function ColorFadeOptions({el,compact,section:activeSection,onChange,onLive=onChange,onDone}){
+  const [choice,setChoice]=React.useState('colour');
+  const section=activeSection||choice;
   const plan=colorFadePlan(el);
   const slider=(label,key,value)=>compact?<MobileControlSlider label={label} min={0} max={100} unit="%" value={Math.round(value)}
     onLive={v=>onLive(key==='opacity'?{opacity:v/100}:{[key]:v})} onDone={onDone}
@@ -18,32 +22,31 @@ function ColorFadeOptions({el,compact,onChange,onLive=onChange,onDone}){
       onLive={v=>onLive(key==='opacity'?{opacity:v/100}:{[key]:v})} onDone={onDone}/>
     <output>{Math.round(value)}%</output>
   </label>;
-  const picker=<ColorPicker value={plan.color} onChange={fadeColor=>onChange({fadeColor:colorFadeColor(fadeColor)})}/>;
-  return <fieldset className="color-fade-controls" disabled={!!el.locked} aria-label="Color Fade settings" onBlur={onDone}>
-    {compact?<div role="group" aria-label="Color Fade choices" className="color-fade-choices">
-      <button type="button" aria-expanded={section==='colour'} onClick={()=>setSection(section==='colour'?null:'colour')}>
-        <span className="color-fade-swatch" style={{background:plan.color}}/>Colour
-      </button>
-      <button type="button" aria-expanded={section==='position'} onClick={()=>setSection(section==='position'?null:'position')}>Fade position</button>
-    </div>:<details><summary>Colour <span className="color-fade-swatch" style={{background:plan.color}}/> {plan.color}</summary>{picker}</details>}
-    {(!compact||section==='colour')&&slider('Opacity','opacity',(el.opacity??1)*100)}
+  const picker=<ColorPicker strip value={plan.color} onChange={fadeColor=>onChange({fadeColor:colorFadeColor(fadeColor)})}/>;
+  return <fieldset data-compact={compact} className="color-fade-controls" disabled={!!el.locked} aria-label="Color Fade settings" onBlur={onDone}>
+    {compact&&!activeSection&&<div role="group" aria-label="Fade tools" className="color-fade-choices">
+      {FADE_TOOLS.map(([id,label])=><button key={id} type="button" aria-pressed={section===id} onClick={()=>setChoice(id)}>{label}</button>)}
+    </div>}
+    {!compact&&<details><summary>Colour <span className="color-fade-swatch" style={{background:plan.color}}/> {plan.color}</summary>{picker}</details>}
+    {(!compact||section==='opacity')&&slider('Opacity','opacity',(el.opacity??1)*100)}
     {compact&&section==='colour'&&picker}
-    {(!compact||section==='position')&&<>
-      <div role="group" aria-label="Solid side" className="color-fade-directions">{COLOR_FADE_DIRECTIONS.map(([id,label])=><button type="button" key={id} aria-pressed={(el.fadeDirection||'left')===id} onClick={()=>onChange({fadeDirection:id})}>{label}</button>)}</div>
-      {slider('Coverage','fadeCoverage',plan.coverage*100)}
-    </>}
+    {(!compact||section==='position')&&
+      <div role="group" aria-label="Solid side" className="color-fade-directions">{COLOR_FADE_DIRECTIONS.map(([id,label])=><button type="button" key={id} aria-label={'Solid side '+label} title={label} aria-pressed={(el.fadeDirection||'left')===id} onClick={()=>onChange({fadeDirection:id})}>{compact?FADE_ARROWS[id]:label}</button>)}</div>}
+    {(!compact||section==='coverage')&&slider('Coverage','fadeCoverage',plan.coverage*100)}
     <style>{`
-      .color-fade-controls{border:0;margin:0;padding:4px;display:grid;gap:6px;min-width:0}
+      .color-fade-controls{border:0;margin:0;padding:4px;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0}
       .color-fade-controls input[type=color]{height:36px;width:44px;flex-shrink:0}
       .color-fade-controls .text-input{min-width:0;width:100%;box-sizing:border-box}
       .color-fade-controls summary{min-height:32px;cursor:pointer}
       .color-fade-swatch{display:inline-block;width:14px;height:14px;border-radius:4px;border:1px solid #E8C5D8;vertical-align:middle}
       .color-fade-choices,.color-fade-directions{display:grid;gap:4px}
-      .color-fade-choices{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .color-fade-choices{grid-template-columns:repeat(4,minmax(0,1fr))}
       .color-fade-directions{grid-template-columns:repeat(4,minmax(0,1fr))}
       .color-fade-choices button,.color-fade-directions button{min-height:36px;padding:4px 2px;border:1px solid #E8C5D8;border-radius:8px;background:#FAF0F5;color:#6E495E;font-size:11px}
-      .color-fade-choices button{display:flex;gap:6px;align-items:center;justify-content:center;font-size:13px}
-      .color-fade-choices button[aria-expanded=true],.color-fade-directions button[aria-pressed=true]{background:#78265F;color:white}
+      .color-fade-choices button{display:flex;gap:6px;align-items:center;justify-content:center;font-size:12px}
+      .color-fade-controls[data-compact=true] .color-fade-directions{grid-template-columns:repeat(8,minmax(0,1fr));gap:2px}
+      .color-fade-controls[data-compact=true] .color-fade-directions button{font-size:18px}
+      .color-fade-choices button[aria-pressed=true],.color-fade-directions button[aria-pressed=true]{background:#78265F;color:white}
       .color-fade-slider{display:grid;grid-template-columns:64px minmax(0,1fr) 38px;align-items:center;gap:6px;font-size:12px}
       .color-fade-slider output{text-align:right;font-variant-numeric:tabular-nums}
       .color-fade-slider input[type=range].big-range{width:100%;height:36px;margin:0;accent-color:#C574A9}

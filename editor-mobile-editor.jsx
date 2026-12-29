@@ -1603,7 +1603,7 @@ const SHAPE_TYPES = ['rect', 'circle', 'triangle', 'star', 'heart', 'diamond', '
 
 // Which tray tools make sense for each kind of item.
 function trayToolsFor(el) {
-  if(el.type==='color-fade')return ['fade','size','position'];
+  if(el.type==='color-fade')return [...FADE_TOOLS.map(([id])=>'fade-'+id),'size','position'];
   if (el.type === 'text') return ['font', 'size', 'colour', 'highlight', 'effects', 'box', 'styles', 'format', 'opacity', 'position'];
   if (el.type === 'image') return ['size','flip','fit','replace-artwork','adjust',...(!fitsWholeImage(el)?['corners']:[]),'opacity','position'];
   if (el.type === 'icon') return ['colour','shape',...(CARE_ICON_LIBRARY.some(i=>i.id===el.name)?['accent']:[]), 'size', 'flip', 'replace-icon', 'opacity', 'position'];
@@ -1651,7 +1651,7 @@ function MobileSelectionTools({ el, activeTool, onTool, allSlides=false, onLayer
   const tool=(label,key,content=label)=><button className={chip} aria-label={label} aria-expanded={key === 'words' ? undefined : activeTool===key} disabled={locked&&key!=='position'} onClick={()=>onTool(key)}>{toolIcons[key]&&<Icon name={toolIcons[key]} size={17}/>}{(key==='font'||key==='size'||!toolIcons[key])&&<span>{content}</span>}{key==='font'&&<Icon name="chevron_d" size={13}/>}</button>;
   const update = patch => dispatch({ type: 'update-element', id: el.id, patch });
   return <>
-    {el.type!=='text'&&<MobileIconAction label="Duplicate element" icon="duplicate" onClick={()=>dispatch({type:'duplicate-elements',ids:[el.id]})}/>}
+    {el.type!=='text'&&el.type!=='color-fade'&&<MobileIconAction label="Duplicate element" icon="duplicate" onClick={()=>dispatch({type:'duplicate-elements',ids:[el.id]})}/>}
     {el.type==='text'?<>
       <MobileIconAction label="Edit words" icon="edit" disabled={locked} onClick={()=>onTool('words')}/>{divider}
       {tool('Font: '+el.fontFamily,'font',<span className="mobile-ribbon-font">{el.fontFamily}</span>)}
@@ -1679,7 +1679,7 @@ function MobileSelectionTools({ el, activeTool, onTool, allSlides=false, onLayer
         </select>}
       {divider}
     </>:<>
-      {el.type==='color-fade'&&tool('Color Fade','fade')}
+      {el.type==='color-fade'&&FADE_TOOLS.map(([id,label])=><React.Fragment key={id}>{tool(label,'fade-'+id)}</React.Fragment>)}
       {['image','frame'].includes(el.type)&&<button type="button" className="mobile-ribbon-tool" aria-label="Crop photo" disabled={locked||!el.src} onClick={()=>dispatch({type:'open-photo-crop',id:el.id})}><Icon name="crop" size={18}/><span>Crop</span></button>}
       <PhotoCutoutActions el={el} mobile/>
       {tool('Size','size')}
@@ -1695,8 +1695,8 @@ function MobileSelectionTools({ el, activeTool, onTool, allSlides=false, onLayer
       {el.type==='icon' && tool('Change icon','replace-icon')}
       {el.type==='frame' && tool('Frame','frame')}
     </>}
-    {el.type==='text'&&<MobileIconAction label="Duplicate element" icon="duplicate" onClick={()=>dispatch({type:'duplicate-elements',ids:[el.id]})}/> }
-    {el.type!=='text'&&tool('Position','position')}
+    {['text','color-fade'].includes(el.type)&&<MobileIconAction label="Duplicate element" icon="duplicate" onClick={()=>dispatch({type:'duplicate-elements',ids:[el.id]})}/> }
+    {el.type!=='text'&&tool(el.type==='color-fade'?'Arrange layer':'Position','position')}
     {el.type==='text'&&onLayers&&<MobileIconAction label="Layers" icon="layer" onClick={onLayers}/>}
     {el.type!=='color-fade'&&tool('Opacity','opacity')}
     <MobileIconAction label={el.locked ? 'Unlock' : 'Lock'} icon={el.locked ? 'unlock' : 'lock'} onClick={() => update({ locked: !el.locked })} />
@@ -2041,6 +2041,8 @@ function selectionActionTop(above,below,left,height,handles){
 function SlideActions({canvas,stage,point,dismiss}){
   const clipboard=React.useContext(CanvasPasteContext),{dispatch}=useStore();
   const actions=[];
+  const fade=[...canvas.elements].reverse().find(el=>el.type==='color-fade'&&!el.hidden&&!el.locked);
+  if(fade)actions.push(['Select colour fade','opacity',()=>dispatch({type:'set-selection',ids:[fade.id]})]);
   if(clipboard.saved?.length)actions.push(['Paste','paste',()=>clipboard.pasteSaved()]);
   actions.push(['Duplicate slide','duplicate',()=>dispatch({type:'duplicate-canvas',id:canvas.id})]);
   const half=actions.length*22+6;

@@ -2,6 +2,21 @@
 const { useEffect: uE, useLayoutEffect: uLE, useRef: uR, useState: uS, useCallback: uCB, useMemo: uM } = React;
 
 // ---------------- ELEMENT RENDERER ----------------
+// Hit-test only the stronger half of the gradient. Clip a separate,
+// invisible target so the artwork itself still renders in full.
+function fadeHitPolygon(el) {
+  const {center, vector:[x,y,u,v]} = colorFadePlan(el);
+  const dx=u-x, dy=v-y;
+  const distance=([a,b])=>(a-x)*dx+(b-y)*dy-Math.min(center,0.85)*(dx*dx+dy*dy);
+  const corners=[[0,0],[1,0],[1,1],[0,1]], points=[];
+  corners.forEach((a,i)=>{
+    const b=corners[(i+1)%4], da=distance(a), db=distance(b);
+    if(da<=0)points.push(a);
+    if(da*db<0)points.push(a.map((n,j)=>n+(b[j]-n)*da/(da-db)));
+  });
+  return points.length<3 ? null : 'polygon('+points.map(([a,b])=>a*100+'% '+b*100+'%').join(',')+')';
+}
+
 function ElementView({ el, selected, dispatch, scale, editing, setEditing }) {
   const editNode = uR(null);
   const originalText = uR('');
@@ -29,7 +44,12 @@ function ElementView({ el, selected, dispatch, scale, editing, setEditing }) {
     className: 'element',
   };
 
-  if(el.type==='color-fade')return <div {...commonProps}><svg width={el.w} height={el.h} aria-label="Color Fade" style={{display:'block',pointerEvents:'none'}} dangerouslySetInnerHTML={{__html:colorFadeSVG(el)}}/></div>;
+  if(el.type==='color-fade'){
+    const hit=dispatch&&!selected&&!el.locked&&el.opacity!==0&&fadeHitPolygon(el);
+    return <div {...commonProps}>
+      {hit&&<div aria-hidden="true" style={{position:'absolute',inset:0,clipPath:hit,pointerEvents:'auto'}}/>}
+      <svg width={el.w} height={el.h} aria-label="Color Fade" style={{display:'block',pointerEvents:'none'}} dangerouslySetInnerHTML={{__html:colorFadeSVG(el)}}/></div>;
+  }
   if(el.type==='text'&&hasTextAppearance(el)&&!editing){
     return <div {...commonProps}><svg data-text-content-id={el.id} aria-label={el.text} role="img" width={el.w} height={textLayout(el).height} style={{display:'block',overflow:'visible',pointerEvents:'none'}} dangerouslySetInnerHTML={{__html:textAppearanceSVG(el)}}/></div>;
   }
