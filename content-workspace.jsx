@@ -243,6 +243,10 @@ function renderContentSlide(slide,settings,brand,options={}) {
   branding.forEach(e=>{if(e.type==='text')e.color=look.ink;});els.push(...branding);
   if(slide.footerLine)els.push(newElement('text',{text:slide.footerLine,__role:'body',contentBlockId:slide.footerId,x:m,y:H-290,w:W-m*2,fontSize:30,fontFamily:'Montserrat',color:look.ink}));
   if(badge)els.push(badge);
+  if(layout&&slide.kind==='hook'&&!slide.photo&&!options.layoutId&&!floralBackground&&blocks.length<=2){
+    const master=STUDIO_MASTERS.find(m=>m.id===layout.id);
+    if(master)return finish(studioMasterCanvas(c,brand,master,{generated:true}));
+  }
   return finish(c);
 }
 function renderExistingContentLayout(canvas,brand,layout,kind,palette){

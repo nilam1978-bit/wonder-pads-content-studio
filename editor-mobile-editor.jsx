@@ -1273,7 +1273,9 @@ function isMobileClosingSlide(canvas,project){
 }
 
 function mobileLayoutChoices(tab,kind,canvas,project){
-  const all=[...MOBILE_EVERYDAY_LAYOUTS,...(kind==='cta'?[...CLOSING_LAYOUTS,...OCCASION_CLOSINGS]:kind==='hook'?OCCASION_COVERS:[])];
+  const all=kind==='content'?MOBILE_EVERYDAY_LAYOUTS:kind==='hook'
+    ?studioMasterChoices('hook',OCCASION_COVERS)
+    :[...studioMasterChoices('cta',[...CLOSING_LAYOUTS,...OCCASION_CLOSINGS]),...MOBILE_EVERYDAY_LAYOUTS];
   if(tab==='all')return all;
   const words=canvas.elements.filter(e=>isContentText(e)&&!e.hidden);
   const title=words.find(e=>slideFontRole(e,canvas)==='heading')||words[0];
@@ -1316,7 +1318,7 @@ function MobileSlideLayout({canvas,project,onClose}){
       : renderLayoutPreview(canvas,state.brand,layout,{keepWords:true});
     if(!preview){setError(true);return;}
     const topic=kitTopics(state.brand).find(t=>t.id===canvas.topicId);
-    const styled=topic?topicSlide(preview,topic,kind):!layout.look&&chosenColour?recolour(preview,chosenColour):preview;
+    const styled=layout.studioMaster?preview:topic?topicSlide(preview,topic,kind):!layout.look&&chosenColour?recolour(preview,chosenColour):preview;
     dispatch({type:'update-canvas',id:canvas.id,patch:{
       bg:styled.bg,elements:styled.elements,contentLook:styled.contentLook,
       mobileLayoutId:layout.id,colourLookId:chosenColour?.id??null,
