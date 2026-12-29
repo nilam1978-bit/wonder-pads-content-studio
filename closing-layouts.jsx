@@ -229,7 +229,16 @@ function starterSlideLayoutCanvas(canvas, brand, layout, {keepWords=false} = {})
 
 // Start from the template itself. Copy only authored words when explicitly requested.
 // Register only verified full-resolution exports, keyed by template ID.
-const originalCtaImages = {};
+const originalCtaImages = {
+  "new-to-cloth": "closing-art/new-to-cloth.webp",
+  "favourite-print": "closing-art/favourite-print.webp",
+  "pick-print": "closing-art/pick-print.webp",
+  "handmade": "closing-art/handmade.webp",
+  "wash-day": "closing-art/wash-day.webp",
+  "booth": "closing-art/booth.webp",
+  "ask-me": "closing-art/ask-me.webp",
+  "share-guide": "closing-art/share-guide.webp"
+};
 function originalCta(id){return Object.hasOwn(originalCtaImages,id)?originalCtaImages[id]:null;}
 function templatePreview(canvas,brand,layout,useText=false){
   if(originalCta(layout.id))useText=false;
