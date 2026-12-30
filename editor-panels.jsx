@@ -1393,8 +1393,8 @@ function ElementQuickBar({ el }) {
     </button>
   );
   return (
-    <div role="group" aria-label="Quick actions" style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 4, margin: '8px 0 12px' }}>
-      {btn('Copy', 'duplicate', () => dispatch({ type: 'duplicate-elements', ids: [el.id] }))}
+    <div role="group" aria-label="Quick actions" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4, margin: '8px 0 12px' }}>
+      {btn('Duplicate', 'duplicate', () => dispatch({ type: 'duplicate-elements', ids: [el.id] }))}
       {btn('Delete', 'trash', () => dispatch({ type: 'delete-elements', ids: [el.id] }), { danger: true })}
       {btn('Front', 'arrow_up', () => move(max), { disabled: idx >= max })}
       {btn('Up', 'chevron_u', () => move(idx + 1), { disabled: idx >= max })}

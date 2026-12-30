@@ -129,7 +129,8 @@ function SheetAction({ icon, label, onClick, danger }) {
   );
 }
 
-function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulkCreate }) {
+function MobileEditor({ wide=false, onExit, exitLabel, onPreview, onSource, onResize, onBulkCreate }) {
+  const Workspace=wide?'div':React.Fragment;
   const phoneClipboard=React.useContext(CanvasPasteContext);
   const { state, dispatch } = useStore();
   const proj = activeProject(state);
@@ -168,7 +169,7 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
   // A tool belongs to the item it was opened for.
   meE(() => {
     setTray(null);
-    if(['text','images','elements','shapes','frames'].includes(openSheet))setOpenSheet(null);
+    if((!wide||openSheet==='text')&&['text','images','elements','shapes','frames'].includes(openSheet))setOpenSheet(null);
   }, [canvas?.id, primaryEl?.id]);
   meE(()=>{setWordDraft(d=>d&&(d.canvasId!==canvas?.id||d.id!==primaryEl?.id||primaryEl?.locked||primaryEl?.hidden)?null:d);},[canvas?.id,primaryEl?.id,primaryEl?.locked,primaryEl?.hidden]);
   meE(()=>{if(openSheet)setWordDraft(null);},[openSheet]);
@@ -195,6 +196,8 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
   meE(()=>{
     const outside=event=>{
       if(event.touches?.length>1)return;
+      if(wide&&['style','icons','images','shapes','frames','brand'].includes(openSheet)&&event.target.closest?.('[data-mobile-stage]'))return;
+      if(wide&&event.target.closest?.('.wide-header,.wide-panel,.wide-main-tools,.wide-slides,.wide-strip'))return;
       const target=event.target;
       // Only actual controls are inside. Blank dock padding must also dismiss.
       if(target.closest?.('.matching-style,.mobile-ribbon,.mobile-ribbon-panel,.mobile-elements-library,.compact-word-editor,dialog,.sheet-back,.mobile-ribbon-backdrop'))return;
@@ -207,7 +210,7 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
     document.addEventListener('pointerdown',outside,true);
     document.addEventListener('touchstart',outside,true);
     return()=>{document.removeEventListener('pointerdown',outside,true);document.removeEventListener('touchstart',outside,true);};
-  },[openSheet,multiSelecting]);
+  },[openSheet,multiSelecting,wide]);
   // Remember the immutable element at selection time, including edits made in different trays.
   React.useLayoutEffect(()=>{
     originalText.current=state.selection.length===1&&primaryEl?.type==='text'?primaryEl:null;
@@ -224,8 +227,9 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
     setWordDraft(null);
     setTray(null);
     dispatch({ type: 'set-tool', tool: tool==='elements'?'shapes':tool });
+    if(wide&&['text','images','icons','shapes','frames'].includes(tool))setMultiSelecting(false);
     if(tool==='pages'){setMultiSelecting(false);dispatch({type:'set-selection',ids:[]});}
-    setOpenSheet(current => current===tool && ['style','bg','text','elements','images'].includes(tool) ? null : tool);
+    setOpenSheet(current => current===tool && (wide||['style','bg','text','elements','images'].includes(tool)) ? null : tool);
   };
 
   const closeSheet = () => {
@@ -274,13 +278,20 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
   const activeTray = primaryEl && (!primaryEl.locked || tray === 'position') && trayToolsFor(primaryEl).includes(tray) ? tray : null;
 
   return (
-    <div className="studio-phone-editor" style={{
+    <div className={wide?'studio-phone-editor studio-wide':'studio-phone-editor'} style={{
       height: 'var(--studio-viewport-height, 100dvh)', width: '100%', overflow: 'hidden',
       display: 'flex', flexDirection: 'column',
       background: 'var(--pink-100)',
     }}>
       {/* Top bar */}
-      <MobileEditorTopBar slideIndex={slideIndex} slideCount={proj.canvases.length} pagesOpen={openSheet==='pages'}
+      {wide ? <>
+        <WideKeyboard fit={()=>setFitRequest(v=>v+1)} dismiss={()=>{if(openSheet)closeSheet();else if(tray||wordDraft){setTray(null);setWordDraft(null);}else clearSelection();}}/>
+        <TopBar onBack={onExit} backLabel={exitLabel} onPreview={onPreview} onSource={onSource} openSheet={openSheet} openTool={openTool}
+          zoomFit={()=>setFitRequest(v=>v+1)} onBulkCreate={onBulkCreate} onResize={onResize}/>
+        <div className="wide-main-tools mobile-ribbon-dock">
+          <MobileRibbon label="Page tools"><MobilePageTools activeTool={openSheet} onOpen={openTool}/></MobileRibbon>
+        </div>
+      </> : <MobileEditorTopBar slideIndex={slideIndex} slideCount={proj.canvases.length} pagesOpen={openSheet==='pages'}
         onPages={() => openSheet==='pages' ? closeSheet() : openTool('pages')}
         onBack={onExit} backLabel={exitLabel}
         onDownload={() => onPreview ? onPreview() : openTool('download')}
@@ -291,19 +302,40 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
         onRedo={() => dispatch({ type: 'redo' })}
         canUndo={state.past.length > 0}
         canRedo={state.future.length > 0}
-      />
+      />}
 
+      <Workspace {...(wide?{className:'wide-workspace'}:{})}>
+      {wide&&['icons','images','frames','shapes'].includes(openSheet)&&
+        <aside className="wide-panel wide-assets">
+          <MobileAssetGallery key={openSheet} inline tool={openSheet} onClose={closeSheet}
+            onBack={['frames','shapes'].includes(openSheet)?()=>openTool('elements'):undefined} onConfigureFade={beginFade}/>
+        </aside>}
+      {wide&&openSheet==='style'&&<aside className="wide-panel wide-layout">
+        <MobileSlideLayout key={canvas.id} canvas={canvas} project={proj} onClose={closeSheet}/>
+      </aside>}
+      {wide&&openSheet==='brand'&&<aside className="wide-panel wide-brand">
+        <BrandPanel key={canvas.id} compact onClose={closeSheet} onEditKit={()=>setOpenSheet('edit-kit')}/>
+        <button className="btn btn-primary" onClick={()=>setOpenSheet('edit-kit')}>Edit Brand Kit</button>
+      </aside>}
       {/* Canvas area */}
       <div ref={canvasHost} style={{ flex: 1, minHeight: 0, position: 'relative' }}>
-        {openSheet==='pages'?<MobilePagesOverview inline onClose={closeSheet}/>:<MobileCanvasArea wordPreview={wordDraft?.id===wordPreview?.id?wordPreview:null} showActions={!wordDraft&&!openSheet&&!activeTray} fadePreview={draft?.colourChosen ? draft.element : null} fitRequest={fitRequest} onSwipe={openSheet ? undefined : swipeSlide} editingId={editingId} setEditingId={setEditingId}
+        {openSheet==='pages'?<MobilePagesOverview inline onClose={closeSheet}/>:<MobileCanvasArea wide={wide} wordPreview={wordDraft?.id===wordPreview?.id?wordPreview:null} showActions={!wordDraft&&!openSheet&&!activeTray} fadePreview={draft?.colourChosen ? draft.element : null} fitRequest={fitRequest} onSwipe={openSheet ? undefined : swipeSlide} editingId={editingId} setEditingId={setEditingId}
           showTransformHandles={!activeTray && !openSheet&&!multiSelecting&&state.selection.length<2} multiSelecting={multiSelecting} onToggleSelection={toggleSelected}
           onOverview={!openSheet && !multiSelecting ? () => openTool('pages') : undefined}
           onEditWords={beginEdit} onBackground={()=>{if(!multiSelecting)clearSelection();}} />}
       </div>
 
-      <div className="mobile-ribbon-dock" hidden={openSheet==='pages'}>
-        {(['text','images','icons','elements','shapes','frames','ai','style','bg'].includes(openSheet)||draft||(!openSheet&&(wordDraft||activeTray)))&&<div className="mobile-ribbon-backdrop" aria-hidden="true" onClick={dismissRibbon}/>}
-        {['text','images','icons','elements','shapes','frames','ai'].includes(openSheet)&&<div className="mobile-ribbon-context">
+      {wide&&['layers','properties'].includes(openSheet)&&
+        <aside className="wide-panel wide-inspector">
+          <header><strong>{openSheet==='layers'?'Layers':'Advanced properties'}</strong>
+            <button className="icon-btn" aria-label="Close panel" onClick={closeSheet}><Icon name="x" size={18}/></button></header>
+          {openSheet==='layers'?<MobileLayersPanel multiSelecting={multiSelecting} onSelectMode={startMultiple} onToggle={toggleSelected} onClose={closeSheet}/>:
+            <div className="wide-props">{state.selection.length>1?<button className="btn btn-tonal" onClick={closeSheet}>Edit selected elements</button>:primaryEl?<ElementProperties key={primaryEl.id} el={primaryEl}/>:<CanvasProperties/>}</div>}
+        </aside>}
+      </Workspace>
+      <div className={wide?'mobile-ribbon-dock wide-context':'mobile-ribbon-dock'} hidden={openSheet==='pages'}>
+        {!wide&&(['text','images','icons','elements','shapes','frames','ai','style','bg'].includes(openSheet)||draft||(!openSheet&&(wordDraft||activeTray)))&&<div className="mobile-ribbon-backdrop" aria-hidden="true" onClick={dismissRibbon}/>}
+        {(wide?['text','elements','ai']:['text','images','icons','elements','shapes','frames','ai']).includes(openSheet)&&<div className="mobile-ribbon-context">
           {openSheet==='ai' ? <MobileAiTools key={canvas.id} canvas={canvas} selected={primaryEl} onClose={closeSheet}/> :
             ['elements','shapes','frames','icons'].includes(openSheet) ? <MobileElementsLibrary key={canvas.id} tool={openSheet} onChoose={openTool} onClose={closeSheet} onConfigureFade={beginFade}/> :
               <MobileInsertLibrary key={canvas.id+openSheet} tool={openSheet} onClose={closeSheet}/>}
@@ -313,7 +345,7 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
             <ColorFadeOptions el={draft.element} compact onChange={updateFade}/>
           </MobileColorFadePanel>
         </div>}
-        {openSheet==='style' && <MobileSlideLayout key={canvas.id} canvas={canvas} project={proj} onClose={closeSheet} />}
+        {!wide&&openSheet==='style' && <MobileSlideLayout key={canvas.id} canvas={canvas} project={proj} onClose={closeSheet} />}
         {openSheet==='bg' && <MobileSlideBackground key={canvas.id} canvas={canvas} project={proj} onClose={closeSheet} />}
         {(multiSelecting||state.selection.length>1)&&!openSheet&&<div className="mobile-ribbon-context"><MobileMultiTools onDone={clearSelection}/></div>}
         {primaryEl && !multiSelecting&&state.selection.length<2 && !openSheet && (
@@ -332,15 +364,24 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
                   setTray(null);setWordDraft(null);setFinishing(true);
                 }}><Icon name="check" size={22}/></button>
               </div>}>
+              {wide&&primaryEl.type==='text'&&<button className="mobile-ribbon-tool" onClick={()=>openTool('ai')}>AI</button>}
               <MobileSelectionTools el={primaryEl} activeTool={activeTray} onLayers={()=>openTool('layers')}
                 onTool={tool => tool === 'words' ? beginEdit(primaryEl.id) : pickTool(tool)} />
             </MobileRibbon>
           </div>
         )}
-        <MobileRibbon label="Page tools"><MobilePageTools activeTool={openSheet} onOpen={openTool} /></MobileRibbon>
+        {!wide&&<MobileRibbon label="Page tools"><MobilePageTools activeTool={openSheet} onOpen={openTool} /></MobileRibbon>}
+        {wide&&!openSheet&&!primaryEl&&!multiSelecting&&<div className="wide-slide-actions">
+          <button onClick={()=>openTool('ai')}><Icon name="sparkle" size={16}/> AI</button>
+          <button onClick={()=>dispatch({type:'open-copy-slide-style',id:canvas.id})}>Copy style</button>
+          <button onClick={()=>dispatch({type:'duplicate-canvas',id:canvas.id})}>Duplicate slide</button>
+          {phoneClipboard.saved?.length>0&&<button onClick={()=>phoneClipboard.pasteSaved()}>Paste</button>}
+          <button onClick={()=>openTool('properties')}>Size &amp; details</button>
+        </div>}
       </div>
+      {wide&&openSheet!=='pages'&&<SimpleSlideStrip/>}
 
-      {openSheet==='brand'&&<MobileLibraryDrawer title="Brand" compact onClose={closeSheet}>
+      {!wide&&openSheet==='brand'&&<MobileLibraryDrawer title="Brand" compact onClose={closeSheet}>
         <BrandPanel key={canvas.id} compact onClose={closeSheet} onEditKit={()=>setOpenSheet('edit-kit')}/>
       </MobileLibraryDrawer>}
       {openSheet==='edit-kit'&&<BrandKitModal onClose={()=>setOpenSheet('brand')}/>}
@@ -372,7 +413,7 @@ function MobileEditor({ onExit, exitLabel, onPreview, onSource, onResize, onBulk
       </BottomSheet>
 
       {/* Layers sheet */}
-      <BottomSheet open={openSheet === 'layers'} onClose={closeSheet} title="Layers" scrollKey={canvas.id} height="calc(var(--studio-viewport-height, 100dvh) * .5)">
+      <BottomSheet open={!wide&&openSheet === 'layers'} onClose={closeSheet} title="Layers" scrollKey={canvas.id} height="calc(var(--studio-viewport-height, 100dvh) * .5)">
         <MobileLayersPanel multiSelecting={multiSelecting} onSelectMode={startMultiple} onToggle={toggleSelected} onClose={closeSheet}/>
       </BottomSheet>
 
@@ -468,7 +509,7 @@ function MobilePagesStrip({ proj, onOpen }) {
   );
 }
 
-function MobileCanvasArea({ wordPreview, showActions, fadePreview, fitRequest, onSwipe, onEditWords, editingId: editingIdProp, setEditingId: setEditingIdProp, showTransformHandles = true, onOverview, onBackground, multiSelecting=false, onToggleSelection }) {
+function MobileCanvasArea({ wide=false, wordPreview, showActions, fadePreview, fitRequest, onSwipe, onEditWords, editingId: editingIdProp, setEditingId: setEditingIdProp, showTransformHandles = true, onOverview, onBackground, multiSelecting=false, onToggleSelection }) {
   const { state, dispatch } = useStore();
   const canvas = activeCanvas(state);
   const [slideMenu,setSlideMenu]=meS(null);
@@ -526,10 +567,69 @@ function MobileCanvasArea({ wordPreview, showActions, fadePreview, fitRequest, o
     setPan({ x: (rect.width - scaledW) / 2, y: (rect.height - scaledH) / 2 });
   }, [canvas?.id, canvas?.w, canvas?.h]);
 
+  // Keep manual zoom across panel changes. Fit uses the actual measured stage.
+  const lastFit=meR(null);
+  const frameKey=canvas?.id+':'+canvas?.w+':'+canvas?.h+':'+fitRequest;
+  const frameSize=wide?stageSize:null;
+  meE(()=>{
+    const node=stageRef.current;
+    if(!node||!wide)return;
+    const wheel=e=>{
+      e.preventDefault();
+      if(!e.ctrlKey&&!e.metaKey&&state.zoom<=fitZoom.current)return;
+      if(e.ctrlKey||e.metaKey)dispatch({type:'set-zoom',zoom:clamp(state.zoom*Math.exp(-e.deltaY*.003),.05,4)});
+      else {
+        const limit=(delta,span,size)=>clamp(delta,Math.min(20,span-size-20),Math.max(20,span-size-20));
+        setPan(p=>({x:limit(p.x-(e.shiftKey?e.deltaY:e.deltaX),node.clientWidth,canvas.w*state.zoom),
+          y:limit(p.y-(e.shiftKey?0:e.deltaY),node.clientHeight,canvas.h*state.zoom)}));
+      }
+    };
+    let space=false,drag=null;
+    const key=e=>{
+      if(e.code!=='Space')return;
+      if(e.type==='keydown'&&(isTypingInInput(e)||e.target.closest?.('button,select,dialog')))return;
+      space=e.type==='keydown';
+      if(space)e.preventDefault();
+    };
+    const start=e=>{
+      if(e.pointerType!=='mouse'||!(e.button===1||space&&e.button===0))return;
+      e.stopPropagation();e.preventDefault();
+      node.setPointerCapture(e.pointerId);
+      drag={x:e.clientX,y:e.clientY,id:e.pointerId};
+    };
+    const move=e=>{
+      if(drag?.id!==e.pointerId)return;
+      const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+      drag.x=e.clientX;drag.y=e.clientY;
+      setPan(p=>({x:p.x+dx,y:p.y+dy}));
+    };
+    const reset=()=>{drag=null;space=false;};
+    node.addEventListener('wheel',wheel,{passive:false});
+    node.addEventListener('pointerdown',start,true);
+    node.addEventListener('pointermove',move);
+    node.addEventListener('lostpointercapture',reset);
+    window.addEventListener('keydown',key);
+    window.addEventListener('keyup',key);
+    window.addEventListener('blur',reset);
+    return()=>{
+      node.removeEventListener('wheel',wheel);
+      node.removeEventListener('pointerdown',start,true);
+      node.removeEventListener('pointermove',move);
+      node.removeEventListener('lostpointercapture',reset);
+      window.removeEventListener('keydown',key);
+      window.removeEventListener('keyup',key);
+      window.removeEventListener('blur',reset);
+    };
+  },[wide,state.zoom,canvas?.w,canvas?.h]);
   // Auto-fit on first mount
   meE(() => {
     if (!stageRef.current || !canvas) return;
     const rect = stageRef.current.getBoundingClientRect();
+    if(wide&&lastFit.current===frameKey&&Math.abs(state.zoom-fitZoom.current)>.0005){
+      setPan({x:(rect.width-canvas.w*state.zoom)/2,y:(rect.height-canvas.h*state.zoom)/2});
+      return;
+    }
+    lastFit.current=frameKey;
     const availW = rect.width - 40;
     const availH = rect.height - 40;
     const z = clamp(Math.min(availW / canvas.w, availH / canvas.h), 0.05, 4);
@@ -538,7 +638,7 @@ function MobileCanvasArea({ wordPreview, showActions, fadePreview, fitRequest, o
     setPan({ x: (rect.width - canvas.w * z) / 2, y: (rect.height - canvas.h * z) / 2 });
     dispatch({ type: 'set-zoom', zoom: z });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canvas?.id, fitRequest]);
+  }, [canvas?.id, fitRequest, wide, wide?frameKey:null, frameSize?.width, frameSize?.height]);
 
   // Tool trays and the keyboard must not change the user's canvas framing.
   // Initial fit and explicit zoom remain available.
@@ -890,7 +990,8 @@ function MobileCanvasArea({ wordPreview, showActions, fadePreview, fitRequest, o
             ? <div key={el.id} aria-hidden="true" data-color-fade-preview><ElementView el={el}/></div>
             : (
             <div key={el.id} data-mobile-element-control={el.id}
-              onPointerDownCapture={e=>{if(multiSelecting){e.stopPropagation();e.preventDefault();multiTap.current={id:el.id,pointer:e.pointerId,x:e.clientX,y:e.clientY};}}}
+              onDoubleClick={wide&&el.type==='text'?()=>onEditWords(el.id):undefined}
+              onPointerDownCapture={e=>{if(wide&&e.shiftKey&&!multiSelecting){e.stopPropagation();onToggleSelection(el.id);return;}if(multiSelecting){e.stopPropagation();e.preventDefault();multiTap.current={id:el.id,pointer:e.pointerId,x:e.clientX,y:e.clientY};}}}
               onPointerUpCapture={e=>{if(multiSelecting){e.stopPropagation();const tap=multiTap.current;multiTap.current=null;if(tap?.pointer===e.pointerId&&tap.id===el.id&&!gestureRef.current&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<8)onToggleSelection(el.id);}}}
               onPointerCancelCapture={()=>{multiTap.current=null;}}
               onTouchStartCapture={e=>{if(multiSelecting&&e.touches.length===1)e.stopPropagation();}}
@@ -1059,12 +1160,18 @@ function MobileRibbon({ label, children, end }) {
       node.dataset.moreLeft=String(node.scrollLeft>2);
       node.dataset.moreRight=String(node.scrollLeft<max-2);
     };
+    const scroll=e=>{
+      if(e.ctrlKey||e.metaKey||e.deltaX||node.scrollWidth<=node.clientWidth||!node.closest('.studio-wide'))return;
+      e.preventDefault();
+      node.scrollLeft+=e.deltaY;
+    };
+    node.addEventListener('wheel',scroll,{passive:false});
     const observer=new ResizeObserver(measure);
     observer.observe(node);
     observer.observe(node.firstElementChild);
     node.addEventListener('scroll',measure,{passive:true});
     measure();
-    return ()=>{observer.disconnect();node.removeEventListener('scroll',measure);};
+    return ()=>{observer.disconnect();node.removeEventListener('wheel',scroll);node.removeEventListener('scroll',measure);};
   },[]);
   return (
     <div className="mobile-ribbon" role="toolbar" aria-label={label}>
@@ -1085,7 +1192,7 @@ function MobileElementsLibrary({tool,onChoose,onClose,onConfigureFade}){
   return <MobileAssetGallery key={tool} tool={tool} onBack={tool==='icons'?undefined:()=>onChoose('elements')} onClose={onClose} onConfigureFade={onConfigureFade}/>;
 }
 
-function MobileAssetGallery({tool,onBack,onClose,onConfigureFade}){
+function MobileAssetGallery({inline=false,tool,onBack,onClose,onConfigureFade}){
   const [expanded,setExpanded]=meS(false),[name,setName]=meS('');
   const touch=meR(null),hold=meR(null),hide=meR(null),held=meR(false);
   const title={icons:'Illustrations',images:'Images',shapes:'Shapes',frames:'Frames'}[tool];
@@ -1115,7 +1222,8 @@ function MobileAssetGallery({tool,onBack,onClose,onConfigureFade}){
     <button type="button" aria-label={'Done adding '+title.toLowerCase()} onClick={onClose}><Icon name="check" size={18}/></button>
     {status&&<small key={status} role="status">{status}</small>}
   </div>;
-  return <MobileLibraryDrawer title={title} compact verticalArt={tool==='icons'&&expanded} onClose={onClose}>
+  const Container=inline?InlineAssetPanel:MobileLibraryDrawer;
+  return <Container title={title} compact verticalArt={tool==='icons'&&expanded} onClose={onClose}>
     <div className="asset-gallery" data-gallery={tool} data-expanded={expanded&&tool!=='frames'}
       onTouchStart={start} onTouchEnd={finish} onTouchCancel={()=>{touch.current=null;cancel();}}
       onPointerDown={e=>{
@@ -1131,12 +1239,26 @@ function MobileAssetGallery({tool,onBack,onClose,onConfigureFade}){
       onPointerUp={cancel} onPointerCancel={cancel}
       onContextMenu={e=>{if(e.target.closest('.illustration-choice'))e.preventDefault();}}
       onClickCapture={e=>{if(held.current&&e.target.closest('.illustration-choice')){e.preventDefault();e.stopPropagation();held.current=false;}}}>
-      {tool==='icons'?<IconsPanel gallery={toolbar} compactArt={!expanded}/>:
+      {tool==='icons'?<IconsPanel gallery={toolbar} compactArt={!inline&&!expanded}/>:
        tool==='images'?<ImagesPanel gallery={toolbar}/>:
        tool==='shapes'?<ShapesPanel gallery={toolbar} onConfigureFade={onConfigureFade}/>:<FramesPanel gallery={toolbar}/>}
       {name&&<output className="asset-name">{name}</output>}
     </div>
-  </MobileLibraryDrawer>;
+  </Container>;
+}
+
+function InlineAssetPanel({children}){
+  const drop=e=>{
+    e.preventDefault();
+    const input=e.currentTarget.querySelector('input[type=file]');
+    if(!input||input.disabled)return;
+    const images=new DataTransfer();
+    for(const file of e.dataTransfer.files)if(file.type.startsWith('image/'))images.items.add(file);
+    if(!images.files.length)return;
+    input.files=images.files;
+    input.dispatchEvent(new Event('change',{bubbles:true}));
+  };
+  return <div className="wide-gallery" onDragOver={e=>e.preventDefault()} onDrop={drop}>{children}</div>;
 }
 
 function MobileInsertLibrary({tool,onClose}){
@@ -1169,7 +1291,7 @@ function MobileLibraryDrawer({title,compact=false,verticalArt=false,onClose,onDi
     // Keep asset search independent of the ribbon throughout that transition.
     const searching=compact&&field?.type==='search'&&!!ref.current?.contains(field);
     const keyboard=searching||(typing&&!!ref.current?.contains(field)&&window.innerHeight-height>100);
-    const ribbon=(document.querySelector('.mobile-ribbon-context')||document.querySelector('.mobile-ribbon-dock'))?.getBoundingClientRect().top??top+height;
+    const ribbon=(document.querySelector('.mobile-ribbon-context')||document.querySelector('.wide-strip')||document.querySelector('.mobile-ribbon-dock'))?.getBoundingClientRect().top??top+height;
     // Typing gets the space above the keyboard, independent of the moving canvas/ribbon.
     const anchor=keyboard?top+height-8:Math.min(top+height-8,Math.max(top+Math.min(100,height-16),ribbon-6));
     return {height,top,left,anchor,keyboard,searching,panelWidth:Math.min(576,width-(width<640?16:0)),panelLeft:left+(width-Math.min(576,width-(width<640?16:0)))/2,maxHeight:keyboard?Math.max(0,height-16):Math.max(0,Math.min(height*.56,anchor-top-8))};

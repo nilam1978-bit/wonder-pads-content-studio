@@ -434,15 +434,32 @@ function SimpleStudioHome() {
 }
 
 function SimpleSlideStrip() {
-  const {state,dispatch}=useStore();
-  const p=activeProject(state);
+  const {state,dispatch}=useStore(), p=activeProject(state);
   const index=p.canvases.findIndex(c=>c.id===p.activeCanvasId);
+  const rail=React.useRef(null),drag=React.useRef(null);
+  const [collapsed,setCollapsed]=React.useState(false);
+  React.useLayoutEffect(()=>{
+    rail.current?.querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+  },[index,collapsed,p.canvases.length]);
   const select=i=>dispatch({type:'set-active-canvas',id:p.canvases[i].id});
-  const arrow={flexShrink:0,border:0,borderRadius:24,background:'rgba(255,255,255,.65)',width:40,height:40,fontSize:25,color:'#865575',cursor:'pointer'};
-  return <nav aria-label="Slides" style={{display:'flex',alignItems:'center',gap:8,padding:8,background:'#faf1f8',minWidth:0}}>
-    <button aria-label="Previous slide" disabled={index<=0} onClick={()=>select(index-1)} style={{...arrow,opacity:index<=0?.3:1}}>‹</button>
-    <div style={{display:'flex',overflowX:'auto',gap:8,flex:1,minWidth:0}}>{p.canvases.map((c,i)=><button key={c.id} aria-label={`Slide ${i+1}`} aria-current={i===index} onClick={()=>select(i)} style={{flexShrink:0,width:74,padding:2,border:i===index?'2px solid #b65c9f':'2px solid transparent',borderRadius:0,background:'transparent'}}><MiniPreview canvas={c} maxW={60} maxH={55}/><span>{i+1}</span></button>)}</div>
-    <button aria-label="Next slide" disabled={index>=p.canvases.length-1} onClick={()=>select(index+1)} style={{...arrow,opacity:index>=p.canvases.length-1?.3:1}}>›</button>
-    <AddSlideMenu />
+  const toggle=<button className="icon-btn" aria-label={collapsed?'Show thumbnails':'Hide thumbnails'} onClick={()=>setCollapsed(!collapsed)}>
+    <Icon name={collapsed?'chevron_u':'chevron_dn'} size={16}/></button>;
+  return <nav className="wide-strip" aria-label="Slides">
+    {toggle}
+    <button className="icon-btn" aria-label="Previous slide" disabled={index<=0} onClick={()=>select(index-1)}>‹</button>
+    <div ref={rail}>{!collapsed&&p.canvases.map((c,i)=>
+      <button key={c.id} className="wide-thumb" draggable aria-label={'Slide '+(i+1)} aria-current={i===index}
+        onDragStart={e=>{drag.current=c.id;e.dataTransfer.setData('text/plain',c.id);e.dataTransfer.effectAllowed='move';}}
+        onDragOver={e=>{if(drag.current)e.preventDefault();}} onDragEnd={()=>drag.current=null}
+        onDrop={e=>{
+          e.preventDefault();
+          const from=p.canvases.findIndex(page=>page.id===drag.current);
+          if(from>=0&&from!==i)dispatch({type:'reorder-canvas',from,to:i});
+          drag.current=null;
+        }} onClick={()=>select(i)}>
+        <MiniPreview canvas={c} maxW={48} maxH={44}/><span>{i+1}</span>
+      </button>)}</div>
+    <button className="icon-btn" aria-label="Next slide" disabled={index>=p.canvases.length-1} onClick={()=>select(index+1)}>›</button>
+    <AddSlideMenu/>
   </nav>;
 }
