@@ -629,3 +629,10 @@
 .wide-brand .brand-tab-row .brand-rail button {padding:4px 6px}
 .wide-assets .asset-gallery .illustration-collections {overflow:auto;scrollbar-width:thin}
 .wide-layout .mobile-ribbon-context .mobile-design-picker header {justify-content:space-between}
+
+.studio-collection {width:100%;height:36px;padding:0 10px;border:1px solid #e8c5d8;border-radius:9px;background:#fff9fc;color:#78265f;font-size:13px;font-weight:600}
+.studio-symbols {min-height:0;overflow-y:auto;overscroll-behavior:contain;max-height:42dvh}
+.wide-assets .studio-symbols {max-height:none}
+.studio-symbols .mobile-icon-search {position:sticky;top:0;background:white;z-index:1}
+.asset-gallery .illustration-collections button:first-child {font-weight:700}
+.studio-more-art {padding:4px;background:#f8eaf4;color:#78265f;font-size:12px;font-weight:650}

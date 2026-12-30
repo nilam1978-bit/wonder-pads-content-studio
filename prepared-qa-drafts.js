@@ -439,7 +439,7 @@
       {
         "id": "gvc07w7",
         "name": "Slide",
-        "slideKind": "content",
+        "slideKind": "cta",
         "standardCta": false,
         "contentLook": "clear",
         "contentTone": 2,
@@ -1013,7 +1013,7 @@
       {
         "id": "oe7qvef",
         "name": "Slide",
-        "slideKind": "content",
+        "slideKind": "cta",
         "standardCta": false,
         "contentLook": "clear",
         "contentTone": 2,
@@ -1587,7 +1587,7 @@
       {
         "id": "n6dugs8",
         "name": "Slide",
-        "slideKind": "content",
+        "slideKind": "cta",
         "standardCta": false,
         "contentLook": "clear",
         "contentTone": 2,
@@ -2115,7 +2115,7 @@
       {
         "id": "i9roxq9",
         "name": "Slide",
-        "slideKind": "content",
+        "slideKind": "cta",
         "standardCta": false,
         "contentLook": "clear",
         "contentTone": 2,
@@ -2689,7 +2689,7 @@
       {
         "id": "vux0bpj",
         "name": "Slide",
-        "slideKind": "content",
+        "slideKind": "cta",
         "standardCta": false,
         "contentLook": "clear",
         "contentTone": 2,
@@ -2827,6 +2827,10 @@
     "librarySnapshot": "Q&A 16: What is asymmetric coverage, and when would I need it?\n\nWhat is asymmetric coverage, and when would I need it?\n\nNot everyone bleeds in the centre\nNot everyone bleeds right in the centre of their pad. Some people need more coverage towards the front, while others need extra coverage at the back. That's where asymmetric coverage comes in.\n\nHow we adjust it\nIf you frequently notice leaks towards the back, we can adjust your pad to provide more back coverage. And if your flow tends to move forward, we can work with that too. It's one of the reasons we offer customisation, because your pad should work with your flow, not the other way around.\n\nCoverage made around your flow\nMessage @ecoclothpad about front or back coverage for your next order.\n\nWhat is asymmetric coverage, and when would I need it?\n\nNot everyone bleeds right in the centre of their pad. Asymmetric coverage means more coverage at the front or the back, wherever you need it.\n\nMessage @ecoclothpad about your next custom order."
   }
 ];
+  // Previously imported drafts keep their original slide IDs and local edits.
+  const closingIds = new Set(templates.map(template => template.canvases.at(-1).id));
+  window.isPreparedQaClosing = canvas => closingIds.has(canvas.id);
+
   const appliedKey = 'preparedQaDrafts20261230';
   const idNumber = value => {
     const match = String(value || '').match(/^wp-website-qa-(\d+)$/);

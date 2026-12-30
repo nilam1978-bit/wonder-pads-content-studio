@@ -724,7 +724,7 @@ function IconsPanel({compactArt=false, gallery, replacement = null, onReplaced, 
   const uploadRef=React.useRef(null);
   const suggested=React.useMemo(()=>gallery?slideArtwork(canvas?.elements||[]):[],[!!gallery,canvas?.elements]);
   const [topic,setTopic]=React.useState(()=>{
-    if(gallery)return suggested.length?'suggested':'';
+    if(gallery)return '';
     try{return sessionStorage.getItem('art-topic')||'';}catch{return '';}
   });
   const favourites=state.brand.artFavourites||[],recent=state.brand.artRecent||[];
@@ -751,7 +751,22 @@ function IconsPanel({compactArt=false, gallery, replacement = null, onReplaced, 
   const latest = React.useRef(null);
   latest.current = { canvas, replacement };
   React.useEffect(() => () => { latest.current = null; }, []);
+  // Artwork imports live in saved slides. Reuse the source without storing another copy.
+  const uploads=React.useMemo(()=>{
+    const bySource=new Map();
+    for(const project of [...state.projects,...(state.templates||[])]){
+      for(const page of project.canvases||[])for(const el of page.elements||[]){
+        if(el.stickerId==='uploaded-artwork'&&el.src&&!bySource.has(el.src)){
+          bySource.set(el.src,{id:'uploaded-artwork',key:'upload-'+bySource.size,src:el.src,
+            label:el.stickerLabel||'Uploaded illustration',width:el.artworkAspect||el.w/el.h,height:1});
+        }
+      }
+    }
+    return [...bySource.values()];
+  },[state.projects,state.templates]);
   const matches=React.useMemo(()=>{
+    if(topic==='uploads')return uploads.filter(item=>item.label.toLowerCase().includes(query.trim().toLowerCase()));
+    if(topic==='symbols')return [];
     const searching=!!gallery&&!!query.trim();
     if(!searching&&topic==='suggested')return suggested;
     const category=searching||['stars','recent'].includes(topic)?'':topic;
@@ -768,8 +783,19 @@ function IconsPanel({compactArt=false, gallery, replacement = null, onReplaced, 
       for(const item of searchIllustrations(term))found.set(item.id,item);
     const order=searching?null:topic==='recent'?recent:topic==='stars'?favourites:null;
     return order?order.map(id=>found.get(id)).filter(Boolean):[...found.values()];
-  },[query,topic,state.brand.artFavourites,state.brand.artRecent,suggested]);
+  },[query,topic,state.brand.artFavourites,state.brand.artRecent,suggested,uploads]);
+  // Search the full index but mount only a few rows ahead of the viewport.
+  const [limit,setLimit]=React.useState(64);
+  const more=()=>setLimit(n=>Math.min(matches.length,n+64));
+  const reveal=e=>{
+    const grid=e.currentTarget;
+    const nearEnd=grid.scrollWidth>grid.clientWidth+1
+      ? grid.scrollWidth-grid.clientWidth-grid.scrollLeft<180
+      : grid.scrollHeight-grid.clientHeight-grid.scrollTop<240;
+    if(nearEnd&&limit<matches.length)more();
+  };
   React.useLayoutEffect(()=>{
+    setLimit(64);
     const grid=scrollRef.current,row=topicsRef.current;
     if(!grid||!row)return;
     if(gallery){
@@ -913,11 +939,11 @@ function IconsPanel({compactArt=false, gallery, replacement = null, onReplaced, 
     <div className={gallery?'asset-search':'mobile-artwork-search'}>
     {gallery?<>
       {gallery({busy,upload:()=>uploadRef.current?.click(),quick:compactArt&&<div className="art-shortcuts" ref={topicsRef} role="group" aria-label="Quick categories">
-          {[{id:'stars',label:'★'},...quickTopics].map(({id,label})=>
+          {[{id:'',label:'All'},{id:'stars',label:'★'},...quickTopics].map(({id,label})=>
             <button key={id} type="button" aria-label={id==='stars'?'Favourites':label} aria-pressed={!query.trim()&&topic===id}
               onClick={()=>{setQuery('');setTopic(topic===id&&!query.trim()?'':id);}}>{label}</button>)}
         </div>,
-        search:<input type="search" enterKeyHint="search" aria-label="Search illustrations" placeholder="Search" value={query} onChange={e=>setQuery(e.target.value)}
+        search:topic==='symbols'?<strong>Icons</strong>:<input type="search" enterKeyHint="search" aria-label="Search illustrations" placeholder="Search" value={query} onChange={e=>setQuery(e.target.value)}
           onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/>})}
       <input hidden type="file" ref={uploadRef} multiple={!replacement} accept="image/png,image/jpeg,image/webp,image/svg+xml" disabled={busy} onChange={upload}/>
     </>:
@@ -925,6 +951,7 @@ function IconsPanel({compactArt=false, gallery, replacement = null, onReplaced, 
       value={query} onChange={e=>setQuery(e.target.value)} style={{marginBottom:12,minHeight:44}}/>
     }
     {!compactArt&&<div ref={topicsRef} className="illustration-collections" role="group" aria-label="Illustration topics">
+      {gallery&&<button type="button" aria-pressed={!topic&&!query.trim()} onClick={()=>{setQuery('');setTopic('');}}>All ({ILLUSTRATION_INDEX.length})</button>}
       {gallery&&query.trim()?<>
         {artworkCompletions(query).map(term=><button type="button" key={term} onClick={()=>setQuery(term)}>{term}</button>)}
         <button type="button" onClick={()=>setQuery('')}>Clear</button>
@@ -933,7 +960,8 @@ function IconsPanel({compactArt=false, gallery, replacement = null, onReplaced, 
       {!gallery&&<button type="button" aria-pressed={!topic} onClick={()=>setTopic('')}>All</button>}
       <button type="button" aria-pressed={topic==='stars'} onClick={()=>setTopic('stars')}>★ Favourites</button>
       <button type="button" aria-pressed={topic==='recent'} onClick={()=>setTopic('recent')}>Recent</button>
-      {gallery&&<button type="button" aria-pressed={!topic} onClick={()=>setTopic('')}>All</button>}
+      {gallery&&!replacement&&<button type="button" aria-pressed={topic==='symbols'} onClick={()=>setTopic('symbols')}>Icons</button>}
+      {gallery&&uploads.length>0&&<button type="button" aria-pressed={topic==='uploads'} onClick={()=>setTopic('uploads')}>My art ({uploads.length})</button>}
       {ILLUSTRATION_TOPICS.map(({id,label})=><button key={id} type="button" aria-pressed={topic===id} onClick={()=>setTopic(id)}>{label}</button>)}
       </>}
     </div>}
@@ -944,18 +972,22 @@ function IconsPanel({compactArt=false, gallery, replacement = null, onReplaced, 
     {error && <p role="alert">{error}</p>}
     {!gallery&&showAddedCount&&added>0&&<small role="status">{added} added to this slide</small>}
     </div>
-    <div ref={scrollRef} className={gallery?"asset-grid art-tiles":"mobile-search-results illustration-grid art-tiles"}>
-      {matches.map(item=><div className="art-cell" key={item.id}><button type="button" aria-label={(replacement ? 'Replace with ' : 'Add ') + item.label}
+    {topic==='symbols'?<div className="studio-symbols"><IconLibraryGrid onChoose={name=>{
+      const size=Math.min(canvas.w,canvas.h)*.22;
+      dispatch({type:'add-element',element:newElement('icon',{name,color:'#78265f',x:(canvas.w-size)/2,y:(canvas.h-size)/2,w:size,h:size})});
+    }}/></div>:<div ref={scrollRef} onScroll={reveal} className={gallery?"asset-grid art-tiles":"mobile-search-results illustration-grid art-tiles"}>
+      {matches.slice(0,limit).map(item=><div className="art-cell" key={item.key||item.id}><button type="button" aria-label={(replacement ? 'Replace with ' : 'Add ') + item.label}
         title={item.label} disabled={busy} onClick={()=>{if(gallery)document.activeElement?.blur?.();add(item);}} className="illustration-choice">
         {item.crop
           ? <svg aria-hidden="true" viewBox={item.crop.x+' '+item.crop.y+' '+item.crop.w+' '+item.crop.h}><image href={item.src} width={item.sheetWidth} height={item.sheetHeight}/></svg>
           : <img src={item.src} alt="" loading="lazy" decoding="async"/>}
         <span>{item.label}</span>
       </button>
-        <button type="button" className="art-star" aria-label={'Favourite '+item.label} aria-pressed={favourites.includes(item.id)} onClick={()=>toggleStar(item.id)}>{favourites.includes(item.id)?'★':'☆'}</button>
+        {!item.key&&<button type="button" className="art-star" aria-label={'Favourite '+item.label} aria-pressed={favourites.includes(item.id)} onClick={()=>toggleStar(item.id)}>{favourites.includes(item.id)?'★':'☆'}</button>}
       </div>)}
-    </div>
-    {!matches.length && <p>No illustrations found. Try another search or topic.</p>}
+      {limit<matches.length&&<button type="button" className="studio-more-art" onClick={more}>Show more</button>}
+    </div>}
+    {topic!=='symbols'&&!matches.length && <p>No illustrations found. Try another search or topic.</p>}
   </>;
 }
 

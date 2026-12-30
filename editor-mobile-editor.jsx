@@ -1391,7 +1391,8 @@ const MOBILE_EVERYDAY_LAYOUTS=KIT_COVERS;
 
 function isMobileClosingSlide(canvas,project){
   return !!canvas&&(canvas.slideKind==='cta'||canvas.standardCta||
-    (!canvas.slideKind&&project?.canvases.length>1&&project.canvases.at(-1)?.id===canvas.id));
+    (project?.canvases.length>1&&project.canvases.at(-1)?.id===canvas.id&&
+      (!canvas.slideKind||(canvas.slideKind==='content'&&window.isPreparedQaClosing?.(canvas)))));
 }
 
 function mobileLayoutChoices(tab,kind,canvas,project){
@@ -1411,6 +1412,7 @@ function mobileLayoutChoices(tab,kind,canvas,project){
 
 function MobileLayoutThumbnail({canvas,brand,layout,kind,palette}){
   const preview=React.useMemo(()=>{
+    if(layout.saved)return resizeSlideToFit(layout.saved,canvas);
     if(!layout.look)return templatePreview(canvas,brand,layout);
     const sample=canvas.elements.some(el=>isContentText(el)&&!el.hidden&&!el.qaCoverBadge)
       ? canvas
@@ -1428,19 +1430,35 @@ function MobileSlideLayout({canvas,project,onClose}){
   const cover=!closing&&canvas.slideKind!=='content'&&canvas.id===project.canvases[0].id;
   const kind=closing?'cta':cover?'hook':'content';
   const [pending,setPending]=meS(null);
-  const choices=mobileLayoutChoices(tab,kind,canvas,project);
+  // Keep suggestions slide-specific, but make every collection reachable.
+  const [collection,setCollection]=meS(kind);
+  const collections=React.useMemo(()=>[
+    ['hook','Covers',mobileLayoutChoices('all','hook',canvas,project)],
+    ['content','Middle slides',MOBILE_EVERYDAY_LAYOUTS],
+    ['cta','CTA',mobileLayoutChoices('all','cta',canvas,project)],
+    ['starter','Starters',[...STARTER_TEMPLATES,...TEMPLATES].map(starter=>({
+      id:'starter-'+starter.name,name:starter.name,starter
+    }))],
+    ['saved','My templates',(state.templates||[]).flatMap(template=>
+      (template.canvases||[]).map((saved,i)=>({
+        id:'saved-'+template.id+'-'+saved.id,name:template.name+' · '+(i+1),saved
+      })))],
+  ],[state.templates,canvas,project]);
+  const choices=tab==='recommended'?mobileLayoutChoices(tab,kind,canvas,project)
+    :collections.find(([id])=>id===collection)[2];
+  const renderKind=tab==='all'&&collection==='content'?'content':kind;
   const colours=CONTENT_LOOKS.filter(look=>look.id!=='blank');
   const chosenColour=colours.find(look=>look.id===canvas.colourLookId);
   const activeLayout=canvas.mobileLayoutId||canvas.occasionLayoutId||canvas.closingLayoutId;
   function apply(layout,useText=false){
-    const preview=layout.look
-      ? renderExistingContentLayout(canvas,state.brand,layout,kind,chosenColour)
+    const preview=layout.saved?resizeSlideToFit(structuredClone(layout.saved),canvas):layout.look
+      ? renderExistingContentLayout(canvas,state.brand,layout,renderKind,chosenColour)
       : templatePreview(canvas,state.brand,layout,useText);
     if(!preview){setError(true);return;}
     const topic=kitTopics(state.brand).find(t=>t.id===canvas.topicId);
-    const styled=layout.look&&topic?topicSlide(preview,topic,kind):preview;
+    const styled=layout.look&&topic?topicSlide(preview,topic,renderKind):preview;
     dispatch({type:'update-canvas',id:canvas.id,patch:{
-      bg:styled.bg,elements:styled.elements,contentLook:styled.contentLook,
+      bg:styled.bg,elements:layout.saved?styled.elements.map(el=>({...el,id:uid()})):styled.elements,contentLook:styled.contentLook,
       mobileLayoutId:layout.id,colourLookId:layout.look?(chosenColour?.id??null):null,
       occasionLayoutId:styled.occasionLayoutId,closingLayoutId:styled.closingLayoutId,
     }});
@@ -1453,11 +1471,11 @@ function MobileSlideLayout({canvas,project,onClose}){
       <button type="button" className="mobile-ribbon-tool" onClick={()=>setPending(null)}>← Layouts</button>}>
       <div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:16}}>
         <div style={{width:'min(38vw, 17vh)',aspectRatio:canvas.w+'/'+canvas.h}}>
-          <MobileLayoutThumbnail canvas={canvas} brand={state.brand} layout={pending} kind={kind}/>
+          <MobileLayoutThumbnail canvas={canvas} brand={state.brand} layout={pending} kind={renderKind} palette={chosenColour}/>
         </div>
         <div style={{display:'grid',gap:8}}>
-          <button type="button" className="btn btn-primary" onClick={()=>apply(pending)}>Use original</button>
-          {!originalCta(pending.id)&&<button type="button" className="btn btn-tonal" onClick={()=>apply(pending,true)}>{kind==='hook'&&pending.studioMaster?'Use my hook':'Use my text'}</button>}
+          <button type="button" className="btn btn-primary" onClick={()=>apply(pending)}>{pending.saved?'Use this slide':pending.look?'Apply layout':'Use original'}</button>
+          {!pending.saved&&!pending.look&&!originalCta(pending.id)&&<button type="button" className="btn btn-tonal" onClick={()=>apply(pending,true)}>{kind==='hook'&&pending.studioMaster?'Use my hook':'Use my text'}</button>}
         </div>
       </div>
       {error&&<p role="alert">Could not apply this layout.</p>}
@@ -1469,11 +1487,16 @@ function MobileSlideLayout({canvas,project,onClose}){
         {[['recommended','Recommended'],['all','All layouts']].map(([id,label])=><button type="button" key={id}
           aria-pressed={tab===id} onClick={()=>{setTab(id);setError(false);}}>{label}</button>)}
       </div>}>
-      <div className="mobile-layout-rail" key={canvas.id+tab} aria-label="Layout thumbnails">
+      {tab==='all'&&<select className="studio-collection" aria-label="Template collection" value={collection}
+        onChange={e=>{setCollection(e.target.value);setError(false);}}>
+        {collections.map(([id,label,items])=><option key={id} value={id}>{label} ({items.length})</option>)}
+      </select>}
+      {!choices.length&&<p>{tab==='recommended'?'Open All layouts to choose a template.':'Use Save as template in the design menu to add slides here on this device.'}</p>}
+      <div className="mobile-layout-rail" key={canvas.id+tab+collection} aria-label="Layout thumbnails">
         {choices.map(layout=><button type="button" key={layout.id} className="mobile-layout-thumb"
           aria-label={layout.shortName||layout.name} title={layout.shortName||layout.name}
-          aria-pressed={activeLayout===layout.id} onClick={()=>{setError(false);if(kind==='content')apply(layout);else setPending(layout);}}>
-          <MobileLayoutThumbnail canvas={canvas} brand={state.brand} layout={layout} kind={kind} palette={chosenColour}/>
+          aria-pressed={activeLayout===layout.id} onClick={()=>{setError(false);if(layout.look&&kind==='content')apply(layout);else setPending(layout);}}>
+          <MobileLayoutThumbnail canvas={canvas} brand={state.brand} layout={layout} kind={renderKind} palette={chosenColour}/>
         </button>)}
       </div>
       <select aria-label="Topic colours for all slides" style={{maxWidth:'100%',color:'#78265f',borderRadius:8,height:34}} value={canvas.topicId||''}
