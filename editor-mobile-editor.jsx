@@ -1391,7 +1391,8 @@ const MOBILE_EVERYDAY_LAYOUTS=KIT_COVERS;
 
 function isMobileClosingSlide(canvas,project){
   return !!canvas&&(canvas.slideKind==='cta'||canvas.standardCta||
-    (!canvas.slideKind&&project?.canvases.length>1&&project.canvases.at(-1)?.id===canvas.id));
+    (project?.canvases.length>1&&project.canvases.at(-1)?.id===canvas.id&&
+      (!canvas.slideKind||(canvas.slideKind==='content'&&window.isPreparedQaClosing?.(canvas)))));
 }
 
 function mobileLayoutChoices(tab,kind,canvas,project){
