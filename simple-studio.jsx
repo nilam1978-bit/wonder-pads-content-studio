@@ -180,16 +180,14 @@ function DesignActions({p,dispatch,completed=false,gallery=false}){
     onDelete={()=>{if(confirm('Delete design “'+p.name+'” and its editable slides? Downloads will stay on your device.'))dispatch({type:'delete-project',id:p.id});}}>
     <button type="button" aria-label={gallery?'Duplicate '+p.name:undefined} className={gallery?undefined:'quick-label'} onClick={()=>dispatch({type:'duplicate-project',id:p.id})}>{gallery?<Icon name="duplicate" size={17}/>:'Duplicate'}</button>
     <button type="button" aria-label={gallery?'Edit '+p.name:undefined} className={gallery?undefined:'quick-label'} onClick={()=>dispatch(studioPreviewAction(p))}>{gallery?<Icon name="edit" size={17}/>:'Edit'}</button>
-    {completed&&<button type="button" className="quick-label" onClick={()=>{studioSession.setItem('wpr-back-repurpose','home');showRepurpose(dispatch,{input:canvasSlideText(p.canvases)||p.sourceText||p.name});}}>Repurpose</button>}
+    {completed&&<button type="button" title="Repurpose" aria-label={'Repurpose '+p.name} className={gallery?undefined:'quick-label'} onClick={()=>{studioSession.setItem('wpr-back-repurpose','home');showRepurpose(dispatch,{input:canvasSlideText(p.canvases)||p.sourceText||p.name});}}>{gallery?<Icon name="sparkles" size={17}/>:'Repurpose'}</button>}
   </StudioQuickActions>;
 }
 
 function StudioStart({projects,drafts}){
   const {state,dispatch}=useStore();
   const [expanded,expand]=React.useState(false);
-  const [previewId,preview]=React.useState(null);
   const finished=projects.filter(p=>p.finished).slice(0,6);
-  const selected=finished.find(p=>p.id===previewId);
   const rows=[
     ...projects.filter(p=>!p.finished).map(p=>{
       const index=Math.max(0,p.canvases.findIndex(c=>c.id===p.activeCanvasId));
@@ -203,6 +201,14 @@ function StudioStart({projects,drafts}){
   return <section className="studio-start">
     <style>{`
       .studio-start{max-width:680px;margin:auto;color:#53203e}
+      .completed-strip{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x proximity;padding:2px 0 6px}
+      .completed-strip article{flex:0 0 min(100%,236px);min-width:0;background:white;border-radius:15px;scroll-snap-align:start}
+      .completed-strip .completed-open{display:grid;grid-template-columns:72px minmax(0,1fr);align-items:center;gap:10px;width:100%;padding:8px 10px;background:none;border:0;font:inherit;text-align:left;color:inherit;border-radius:15px}
+      .completed-open>span{display:grid;place-items:center;overflow:hidden;border-radius:8px;background:#fcf6fa;height:90px}
+      .completed-open strong{font-size:13px;line-height:1.32;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+      .completed-strip .studio-quick{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;padding:1px 4px;border-top:1px solid #f3e5ef;border-radius:0 0 15px 15px}
+      .completed-strip .studio-quick button{min-width:0;min-height:44px}
+      .completed-strip button:focus-visible{outline:2px solid #782958;outline-offset:-3px}
       .studio-start h2{font:21px 'DM Serif Display',serif;margin:8px 0 6px}
       .studio-start .resume-row{display:flex;align-items:center;gap:13px;width:100%;padding:9px 12px;border:0;border-bottom:1px solid #f3e5ef;background:white;color:inherit;text-align:left}
       .studio-start .resume-row strong{font-size:15px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -230,13 +236,17 @@ function StudioStart({projects,drafts}){
           <Icon name={row.info.startsWith('Writing')?'edit':'sparkles'} size={22}/></span>
         <span style={{flex:1}}><strong>{row.title}</strong><small>{row.info}</small></span>{row.draft?null:'›'}</button>{row.draft&&<button type="button" style={{position:'absolute',right:4,top:'50%',transform:'translateY(-50%)',width:42,height:42,border:0,color:'#782958',background:'white'}} aria-label={'Delete draft '+row.title} onClick={()=>{if(confirm('Delete writing draft “'+row.title+'”?'))dispatch({type:'remove-writing-draft',id:row.id});}}><Icon name="trash" size={17}/></button>}</div>)}</div></>}
     <StudioSuggestions limit={Math.max(1,4-rows.length)}/>
-    {finished.length>0&&<><h2>Recently completed</h2><div style={{display:'flex',gap:10,overflowX:'auto'}}>{finished.map(p=>
-      <button key={p.id} title={p.name} aria-label={p.name} aria-pressed={previewId===p.id} onClick={()=>preview(previewId===p.id?null:p.id)} style={{outline:previewId===p.id?'3px solid #79285d':undefined,outlineOffset:-3,flexShrink:0,padding:0,border:0,borderRadius:12,overflow:'hidden'}}>
-        <MiniPreview canvas={p.canvases[0]} maxW={106} maxH={130}/></button>)}</div>
-      {selected&&<div style={{background:'white',borderRadius:14,marginTop:8,paddingTop:9}}>
-        <button className="resume-row" onClick={()=>dispatch(studioPreviewAction(selected))}><MiniPreview canvas={selected.canvases[0]} maxW={80} maxH={100}/><strong>{selected.name}</strong></button>
-        <DesignActions p={selected} dispatch={dispatch} completed/>
-      </div>}</>}
+    {finished.length>0&&<><h2 id="completed-heading">Recently completed</h2>
+      <div className="completed-strip" role="region" aria-labelledby="completed-heading">
+        {finished.map(p=><article key={p.id}>
+          <button type="button" className="completed-open" aria-label={'Open '+p.name} title={p.name}
+            onClick={()=>dispatch(studioPreviewAction(p))}>
+            <span><MiniPreview canvas={p.canvases[0]} maxW={72} maxH={90}/></span>
+            <strong>{p.name}</strong>
+          </button>
+          <DesignActions p={p} dispatch={dispatch} completed gallery/>
+        </article>)}
+      </div></>}
   </section>;
 }
 function StudioSectionHeader({title,subtitle,icon='text',onBack,backLabel='Back',backText,actions,disabled=false,className=''}) {
