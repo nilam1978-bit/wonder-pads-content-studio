@@ -113,7 +113,7 @@ function SaveErrorBanner() {
 }
 
 // ---------- Top bar ----------
-function TopBar({ onResize, onBulkCreate, onBack, backLabel }) {
+function TopBar({ onPreview, onSource, openTool, openSheet, zoomFit, onResize, onBulkCreate, onBack, backLabel }) {
   const clipboard = React.useContext(CanvasPasteContext);
   const { state, dispatch } = useStore();
   const proj = activeProject(state);
@@ -143,14 +143,6 @@ function TopBar({ onResize, onBulkCreate, onBack, backLabel }) {
 
   const zoomIn  = () => dispatch({ type: 'set-zoom', zoom: clamp(state.zoom * 1.2, 0.05, 4) });
   const zoomOut = () => dispatch({ type: 'set-zoom', zoom: clamp(state.zoom / 1.2, 0.05, 4) });
-  const zoomFit = () => {
-    if (!canvas) return;
-    const availW = window.innerWidth - 84 - 90 - 320 - 300 - 40;
-    const availH = window.innerHeight - 60 - 40;
-    const z = Math.min(availW / canvas.w, availH / canvas.h);
-    dispatch({ type: 'set-zoom', zoom: clamp(z, 0.05, 4) });
-  };
-
   const doExport = async (format, scope = 'all') => {
     setDownloadOpen(false);
     setExporting(true);
@@ -201,126 +193,41 @@ function TopBar({ onResize, onBulkCreate, onBack, backLabel }) {
   if (!proj || !canvas) return null;
 
   return (
-    <div style={{
+    <div className="wide-header" style={{
       height: 60, background: 'white', borderBottom: '1px solid var(--line)',
       display: 'flex', alignItems: 'center', padding: '0 20px', gap: 12,
       flexShrink: 0, zIndex: 100, position: 'relative',
     }}>
-      {/* Home / brand */}
-      <button onClick={onBack || (() => { dispatch({ type: 'close-project' }); studioShow(dispatch,'home'); })}
-        className="btn-ghost" style={{
-          display: 'flex', alignItems: 'center', gap: 10, minWidth: 172,
-          padding: '6px 10px 6px 6px', borderRadius: 10,
-        }}
-        title={backLabel || "Back to studio home"} aria-label={backLabel || "Back to studio home"}>
-        <div style={{
-          width: 36, height: 36, borderRadius: 10,
-          background: 'white', boxShadow: 'var(--shadow-sm)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          overflow: 'hidden', border: '1px solid var(--line)',
-        }}>
-          <img src="assets/wpr-logo.png" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.1, textAlign: 'left' }}>
-          <span style={{ fontFamily: 'DM Serif Display', fontSize: 15, color: 'var(--ink)' }}>Wonder Pads</span>
-          <span style={{ fontSize: 10, color: 'var(--ink-3)', letterSpacing: '.1em', textTransform: 'uppercase', marginTop: 2 }}>Content Studio</span>
-        </div>
+      <button className="icon-btn" aria-label={backLabel} onClick={onBack}><Icon name="arrow_left" size={19}/></button>
+      <button className="wide-count" aria-label="Slide overview" aria-expanded={openSheet==='pages'} onClick={()=>openTool('pages')}>
+        <Icon name="grid" size={16}/>{proj.canvases.indexOf(canvas)+1} / {proj.canvases.length}
       </button>
-
-      {/* Menus */}
-      <div style={{ display: 'flex', gap: 2 }}>
-        <Menu label="File">
+      <div className="wide-menus">
+        <Menu label={<Icon name="more" size={20}/>} ariaLabel="Design actions" triggerClassName="icon-btn" align="end">
+          <MenuItem icon="sparkle" label="AI" onClick={()=>openTool('ai')}/>
+          <MenuItem icon="paste" label="Paste from clipboard" onClick={()=>clipboard.paste()}/>
+          <MenuItem icon="text" label="Source text" onClick={onSource}/>
+          <MenuItem icon="sliders" label="Advanced properties" onClick={()=>openTool('properties')}/>
           {onResize && <MenuItem icon="duplicate" label="Resize as a copy" onClick={onResize} />}
           {onBulkCreate && <MenuItem icon="duplicate" label="Bulk create" onClick={onBulkCreate} />}
           <MenuItem icon="templates" label="Back to home" onClick={() => { dispatch({ type: 'close-project' }); studioShow(dispatch,'home'); }} />
           <MenuItem icon="plus" label="New design" onClick={() => { dispatch({ type: 'close-project' }); }} />
           <MenuItem icon="duplicate" label="Duplicate design" onClick={() => dispatch({ type: 'duplicate-project', id: proj.id })} />
-          <MenuItem icon="save" label="Save as template" shortcut="⌘⇧T" onClick={saveAsTemplate} />
+          <MenuItem icon="save" label="Save as template" onClick={saveAsTemplate} />
           <MenuDivider />
-          <MenuLabel>Pages</MenuLabel>
-          <MenuItem icon="duplicate" label="Duplicate page" onClick={() => dispatch({ type: 'duplicate-canvas', id: canvas.id })} />
           <MenuItem icon="duplicate" label="Copy slide style" onClick={() => dispatch({type:'open-copy-slide-style',id:canvas.id})} />
-          <MenuDivider />
-          <MenuLabel>Download</MenuLabel>
-          <MenuItem icon="image_export" label="Export as PNG" onClick={() => doExport('png')} />
-          <MenuItem icon="image_export" label="Export as JPEG" onClick={() => doExport('jpg')} />
-          <MenuItem icon="pdf" label="Export as PDF (vector)" onClick={() => doExport('pdf')} />
-          <MenuItem icon="svg_icon" label="Export as SVG" onClick={() => doExport('svg')} />
-          <MenuDivider />
           <MenuItem icon="upload" label="Export .petal.json" onClick={() => exportProjectFile(proj)} />
           <MenuItem icon="upload" label="Import .petal.json" onClick={() => importRef.current?.click()} />
-          <input type="file" ref={importRef} accept=".json,.petal.json,application/json" style={{ display: 'none' }} onChange={importPetalFile} />
         </Menu>
-
-        <Menu label="Edit">
-          <MenuItem icon="undo" label="Undo" shortcut="⌘Z"
-            disabled={!state.past.length} onClick={() => dispatch({ type: 'undo' })} />
-          <MenuItem icon="redo" label="Redo" shortcut="⌘⇧Z"
-            disabled={!state.future.length} onClick={() => dispatch({ type: 'redo' })} />
-          <MenuDivider />
-          <MenuItem icon="copy" label="Copy" shortcut="⌘C" disabled={!state.selection.length}
-            onClick={()=>clipboard?.copy()} />
-          <MenuItem icon="paste" label="Paste" shortcut="⌘V" onClick={()=>clipboard?.paste()} />
-          <MenuItem icon="duplicate" label="Duplicate" shortcut="⌘D" disabled={!state.selection.length}
-            onClick={() => dispatch({ type: 'duplicate-elements', ids: state.selection })} />
-          <MenuItem icon="trash" label="Delete" shortcut="⌫" disabled={!state.selection.length}
-            onClick={() => dispatch({ type: 'delete-elements', ids: state.selection })} danger />
-          <MenuDivider />
-          <MenuItem icon="select_all" label="Select all" shortcut="⌘A"
-            onClick={() => dispatch({ type: 'set-selection', ids: canvas.elements.map(e => e.id) })} />
-          <MenuItem icon="clear" label="Clear canvas"
-            onClick={() => { if (confirm('Remove all elements from this page?'))
-              dispatch({ type: 'update-canvas', id: canvas.id, patch: { elements: [] } }); }} danger />
-        </Menu>
-
-        <Menu label="View">
-          <MenuItem icon="zoom_in" label="Zoom in" shortcut="⌘+" onClick={zoomIn} />
-          <MenuItem icon="zoom_out" label="Zoom out" shortcut="⌘−" onClick={zoomOut} />
-          <MenuItem icon="fit" label="Fit to screen" onClick={zoomFit} />
-          <MenuDivider />
-          <MenuItem icon="fit" label="Zoom to 50%" onClick={() => dispatch({ type: 'set-zoom', zoom: 0.5 })} />
-          <MenuItem icon="fit" label="Zoom to 100%" onClick={() => dispatch({ type: 'set-zoom', zoom: 1 })} />
-          <MenuItem icon="fit" label="Zoom to 200%" onClick={() => dispatch({ type: 'set-zoom', zoom: 2 })} />
-        </Menu>
-
-        <Menu label="Insert" minWidth={220}>
-          <MenuLabel>Elements</MenuLabel>
-          <MenuItem icon="text" label="Text" onClick={() => {
-            dispatch({ type: 'set-tool', tool: 'text' });
-            dispatch({ type: 'add-element', element: newElement('text', {
-              x: canvas.w / 2 - 300, y: canvas.h / 2 - 60, w: 600, h: 120,
-            }) });
-          }} />
-          <MenuItem icon="square" label="Rectangle" onClick={() => dispatch({ type: 'add-element', element:
-            newElement('rect', { x: canvas.w / 2 - 150, y: canvas.h / 2 - 150, w: 300, h: 300 }) }) } />
-          <MenuItem icon="circle" label="Circle" onClick={() => dispatch({ type: 'add-element', element:
-            newElement('circle', { x: canvas.w / 2 - 150, y: canvas.h / 2 - 150, w: 300, h: 300 }) }) } />
-          <MenuItem icon="line" label="Line" onClick={() => dispatch({ type: 'add-element', element:
-            newElement('line', { x: canvas.w / 2 - 150, y: canvas.h / 2 - 10, w: 300, h: 20 }) }) } />
-          <MenuItem icon="star" label="Star" onClick={() => dispatch({ type: 'add-element', element:
-            newElement('star', { x: canvas.w / 2 - 150, y: canvas.h / 2 - 150, w: 300, h: 300 }) }) } />
-          <MenuDivider />
-          <MenuItem icon="images" label="Image (upload)" onClick={() => dispatch({ type: 'set-tool', tool: 'images' })} />
-          <MenuItem icon="icons" label="Icon / sticker" onClick={() => dispatch({ type: 'set-tool', tool: 'icons' })} />
-          <MenuItem icon="frames" label="Frame" onClick={() => dispatch({ type: 'set-tool', tool: 'frames' })} />
-        </Menu>
+        <input type="file" ref={importRef} accept=".json,.petal.json,application/json" hidden onChange={importPetalFile}/>
       </div>
-
-      <div style={{ width: 1, height: 24, background: 'var(--line)' }} />
-
-      <div style={{ display: 'flex', gap: 2 }}>
-        <button className="icon-btn tt" data-tt="Undo (⌘Z)"
-          disabled={!state.past.length} onClick={() => dispatch({ type: 'undo' })}>
-          <Icon name="undo" size={18} />
-        </button>
-        <button className="icon-btn tt" data-tt="Redo (⌘⇧Z)"
-          disabled={!state.future.length} onClick={() => dispatch({ type: 'redo' })}>
-          <Icon name="redo" size={18} />
-        </button>
+      <div className="wide-history">
+        <button className="icon-btn" aria-label="Undo" disabled={!state.past.length} onClick={()=>dispatch({type:'undo'})}><Icon name="undo" size={18}/></button>
+        <button className="icon-btn" aria-label="Redo" disabled={!state.future.length} onClick={()=>dispatch({type:'redo'})}><Icon name="redo" size={18}/></button>
       </div>
 
       {/* Design name (editable) */}
-      <div style={{ flex: 1, minWidth:0, overflow:'hidden', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 12 }}>
+      <div className="wide-name" style={{ flex: 1, minWidth:0, overflow:'hidden', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 12 }}>
         {renaming ? (
           <input autoFocus className="text-input"
             style={{ maxWidth: 320, textAlign: 'center', fontSize: 14 }}
@@ -340,26 +247,27 @@ function TopBar({ onResize, onBulkCreate, onBack, backLabel }) {
       </div>
 
       {/* Zoom cluster */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 2, background: 'var(--pink-50)', borderRadius: 10, padding: 3 }}>
-        <button className="icon-btn tt" data-tt="Zoom out" onClick={zoomOut}><Icon name="zoom_out" size={16} /></button>
+      <div className="wide-zoom" style={{ display: 'flex', alignItems: 'center', gap: 2, background: 'var(--pink-50)', borderRadius: 10, padding: 3 }}>
+        <button className="icon-btn tt" aria-label="Zoom out" data-tt="Zoom out" onClick={zoomOut}><Icon name="zoom_out" size={16} /></button>
         <button className="btn-ghost" onClick={zoomFit} style={{ padding: '4px 10px', fontSize: 12, minWidth: 56, fontVariantNumeric: 'tabular-nums' }}>
           {Math.round(state.zoom * 100)}%
         </button>
-        <button className="icon-btn tt" data-tt="Zoom in" onClick={zoomIn}><Icon name="zoom_in" size={16} /></button>
-        <button className="icon-btn tt" data-tt="Fit" onClick={zoomFit}><Icon name="fit" size={16} /></button>
+        <button className="icon-btn tt" aria-label="Zoom in" data-tt="Zoom in" onClick={zoomIn}><Icon name="zoom_in" size={16} /></button>
+        <button className="icon-btn tt" aria-label="Fit to screen" data-tt="Fit" onClick={zoomFit}><Icon name="fit" size={16} /></button>
       </div>
 
+      <button className="wide-preview" aria-label="Preview and download" onClick={onPreview}><Icon name="eye" size={18}/><span>Preview</span></button>
+      <button className="icon-btn" aria-label="Layers" aria-expanded={openSheet==='layers'} onClick={()=>openTool('layers')}><Icon name="layer" size={19}/></button>
       {/* Download */}
       <div style={{ position: 'relative' }}>
-        <button ref={downloadBtnRef} className="btn btn-primary"
+        <button ref={downloadBtnRef} className="icon-btn" title="Quick export" aria-label="Quick export"
           onClick={() => setDownloadOpen(o => !o)} disabled={exporting}
-          style={{ paddingRight: 10 }}>
-          {exporting ? 'Exporting…' : 'Download'}
-          <Icon name="chevron_dn" size={14} />
+          aria-expanded={downloadOpen}>
+          <Icon name="image_export" size={19}/>
         </button>
         {downloadOpen && (
           <div ref={downloadRef}
-            style={{ position: 'absolute', top: 'calc(100% + 6px)', right: 0, width: 280,
+            style={{ position: 'absolute', top: 'calc(100% + 6px)', right: 0, width: 280, maxHeight:'75dvh',overflowY:'auto',
               background: 'white', borderRadius: 14, padding: 8,
               boxShadow: 'var(--shadow-lg)', border: '1px solid var(--line)', zIndex: 1000 }}>
             <MenuLabel>File type</MenuLabel>
@@ -430,45 +338,30 @@ function ExportOption({ title, desc, icon, onClick, recommended }) {
 }
 
 // ---------- Editor screen ----------
-function EditorScreen({ progressNav, onResize, onBulkCreate, onBack, backLabel }) {
-  const { state, dispatch } = useStore();
-  const proj = activeProject(state);
-
-  // Regenerate thumbnail when the project's element data changes.
-  // Depend on a serialized signature of just the first canvas so this doesn't
-  // re-fire on unrelated state updates (like our own thumbnail update).
-  const thumbSig = React.useMemo(()=>proj ? sigForThumb(proj.canvases[0]) : '',[proj?.canvases[0]]);
-  mE(() => {
-    if (!proj) return;
-    let cancelled=false;
-    const t = setTimeout(async () => {
-      try {
-        const p = activeProject(state);
-        const c = p?.canvases[0];
-        if (!c) return;
-        const blob = c.elements.some(hasTextAppearance)?await rasterizeDesign(c,'image/jpeg',.4,.72):await rasterizeSVG(canvasToSVG(c),c.w,c.h,'image/jpeg',.72,.4);
-        if (!blob||cancelled) return;
-        const url = await blobToDataURL(blob);
-        if(!cancelled)dispatch({ type: 'update-project-thumbnail', id: p.id, thumbnail: url });
-      } catch (e) { /* ignore thumbnail errors */ }
-    }, 1500);
-    return () => {cancelled=true;clearTimeout(t);};
-  }, [thumbSig, proj?.id]);
-
+function WideKeyboard({dismiss,fit}) {
+  const {state,dispatch}=useStore();
   // Keyboard
   mE(() => {
     const onKey = (e) => {
-      if (isTypingInInput(e)) return;
+      if (e.defaultPrevented || isTypingInInput(e) || e.target.closest?.('select,dialog,.modal-back,[role=dialog]') || document.querySelector('dialog[open],.modal-back')) return;
       const meta = e.metaKey || e.ctrlKey;
       const canvas = activeCanvas(state);
       if (!canvas) return;
+      const editable=canvas.elements.filter(el=>!el.locked&&!el.hidden);
+      const ids=editable.filter(el=>state.selection.includes(el.id)).map(el=>el.id);
+      if(meta && ['+','=','-','0'].includes(e.key)){
+        e.preventDefault();
+        if(e.key==='0') fit();
+        else dispatch({type:'set-zoom',zoom:clamp(state.zoom*(e.key==='-'?1/1.2:1.2),.05,4)});
+        return;
+      }
       if (meta && e.key === 'z' && !e.shiftKey) { e.preventDefault(); dispatch({ type: 'undo' }); return; }
       if (meta && (e.key === 'y' || (e.shiftKey && (e.key === 'z' || e.key === 'Z')))) { e.preventDefault(); dispatch({ type: 'redo' }); return; }
-      if (meta && e.key === 'd' && state.selection.length) { e.preventDefault(); dispatch({ type: 'duplicate-elements', ids: state.selection }); return; }
-      if (meta && e.key === 'a') { e.preventDefault(); dispatch({ type: 'set-selection', ids: canvas.elements.map(el => el.id) }); return; }
+      if (meta && e.key === 'd' && ids.length) { e.preventDefault(); dispatch({ type: 'duplicate-elements', ids }); return; }
+      if (meta && e.key === 'a') { e.preventDefault(); dispatch({ type: 'set-selection', ids: editable.map(el => el.id) }); return; }
       if (state.selection.length && (e.key === ']' || e.key === '[')) {
         e.preventDefault();
-        const id = state.selection[0];
+        const id = ids[0];
         const idx = canvas.elements.findIndex(el => el.id === id);
         if (idx < 0) return;
         const to = e.key === ']'
@@ -476,39 +369,23 @@ function EditorScreen({ progressNav, onResize, onBulkCreate, onBack, backLabel }
           : (meta ? 0 : Math.max(idx - 1, 0));
         dispatch({ type: 'reorder-element', id, to }); return;
       }
-      if ((e.key === 'Backspace' || e.key === 'Delete') && state.selection.length) {
-        e.preventDefault(); dispatch({ type: 'delete-elements', ids: state.selection }); return;
+      if ((e.key === 'Backspace' || e.key === 'Delete') && ids.length) {
+        e.preventDefault(); dispatch({ type: 'delete-elements', ids }); return;
       }
-      if (e.key === 'Escape') { dispatch({ type: 'set-selection', ids: [] }); return; }
+      if (e.key === 'Escape') { dismiss(); return; }
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) && state.selection.length) {
         e.preventDefault();
         const step = e.shiftKey ? 20 : 2;
         const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
         const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
-        canvas.elements.filter(el => state.selection.includes(el.id)).forEach(el => {
-          dispatch({ type: 'update-element', id: el.id, patch: { x: el.x + dx, y: el.y + dy } });
-        });
+        dispatch({type:'update-elements-batch',updates:editable.filter(el=>ids.includes(el.id))
+          .map(el=>({id:el.id,patch:{x:el.x+dx,y:el.y+dy}}))});
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [state, dispatch]);
-
-  return (
-    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
-      <TopBar onResize={onResize} onBulkCreate={onBulkCreate} onBack={onBack} backLabel={backLabel} />
-      {progressNav}
-      <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
-        <LeftRail />
-        <LeftPanel />
-        <div style={{flex:1,minWidth:0,display:'flex',flexDirection:'column'}}>
-          <CanvasArea />
-          <SimpleSlideStrip />
-        </div>
-        <RightPanel />
-      </div>
-    </div>
-  );
+  }, [state, dispatch, dismiss, fit]);
+  return null;
 }
 
 // A stable string signature of a canvas's user-visible content (for thumbnail effect dep).
