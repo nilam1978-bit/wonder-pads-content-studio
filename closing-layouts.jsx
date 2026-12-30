@@ -230,6 +230,7 @@ function starterSlideLayoutCanvas(canvas, brand, layout, {keepWords=false} = {})
 // Start from the template itself. Copy only authored words when explicitly requested.
 // Register only verified full-resolution exports, keyed by template ID.
 const originalCtaImages = {
+  save: 'closing-art/save.webp',
   "see-you-at-market": "closing-art/see-you-at-market.webp",
   "question": "closing-art/question.webp",
   "helpful": "closing-art/helpful.webp",
@@ -244,7 +245,10 @@ const originalCtaImages = {
   "ask-me": "closing-art/ask-me.webp",
   "share-guide": "closing-art/share-guide.webp"
 };
-function originalCta(id){return Object.hasOwn(originalCtaImages,id)?originalCtaImages[id]:null;}
+function originalCta(id){
+  // Older cover pairs still request the retired print CTA.
+  if(id==='find-your-print')id='favourite-print';
+  return Object.hasOwn(originalCtaImages,id)?originalCtaImages[id]:null;}
 function templatePreview(canvas,brand,layout,useText=false){
   if(originalCta(layout.id))useText=false;
   const elements=useText?canvas.elements.filter(el=>el.type==='text'&&!el.hidden&&!el.locked&&
@@ -403,7 +407,8 @@ function SlideLayoutsPanel({ canvas, mode, onApplied, allowPairs = false }) {
 // Master coordinates are in Canva's 1080 × 1350 design space.
 // Each item becomes a normal editable layer, with no remote Canva dependency.
 function studioMasterChoices(kind, existing) {
-  const masters=STUDIO_MASTERS.filter(m=>m.kind===kind);
+  const masters=STUDIO_MASTERS.filter(m=>m.kind===kind&&m.id!=='find-your-print');
+  existing=existing.filter(item=>item.id!=='find-your-print');
   const originals=new Map(existing.map(item=>[item.id,item]));
   return [...masters.map(m=>({...originals.get(m.id),id:m.id,name:m.name,studioMaster:true})),
     ...existing.filter(item=>!masters.some(m=>m.id===item.id))];
