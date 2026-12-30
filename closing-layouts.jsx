@@ -230,6 +230,7 @@ function starterSlideLayoutCanvas(canvas, brand, layout, {keepWords=false} = {})
 // Start from the template itself. Copy only authored words when explicitly requested.
 // Register only verified full-resolution exports, keyed by template ID.
 const originalCtaImages = {
+  'helpful-phone': 'closing-art/helpful-phone.webp',
   save: 'closing-art/save.webp',
   "see-you-at-market": "closing-art/see-you-at-market.webp",
   "question": "closing-art/question.webp",
@@ -557,6 +558,7 @@ const STUDIO_MASTERS = [
   {"id": "booth", "name": "See you there!", "kind": "cta", "bg": "#fff9fc", "rects": [[86, 1210, 908, 2, "#78265f", 0]], "pics": [["logo", 856, 60, 146, 146], ["watercolor-pop-up-booth", 240, 375, 600, 600]], "words": [["eyebrow", "POP-UP MARKET", 86, 111, 745, 34, 27, "Montserrat", "#78265f", "left", false, true], ["heading", "See you there!", 86, 236, 908, 109, 101, "Instrument Serif", "#78265f", "center", true, false], ["body", "Come say hello at my booth.", 86, 1027, 908, 54, 43, "Montserrat", "#78265f", "center", false, false], ["instagram", "@ecoclothpad", 86, 1246, 435, 40, 32, "Montserrat", "#78265f", "left", false, false], ["website", "wonder-pads.com", 545, 1246, 449, 40, 32, "Montserrat", "#78265f", "right", false, false]]},
   {"id": "save", "name": "Save for later", "kind": "cta", "bg": "#f8e9f4", "rects": [[68, 102, 944, 1145, "#fffdfd", 48], [258, 922, 564, 110, "#f2d4e8", 55]], "pics": [["wp-social-blush-floral-save-bookmark", 415, 192, 250, 250]], "words": [["heading", "Save this\nfor later", 140, 472, 800, 240, 105, "DM Serif Display", "#303247", "center", false, false], ["body", "Keep this handy for your next cycle.", 90, 751, 900, 45, 41, "Montserrat", "#303247", "center", false, false], ["action", "Save this post", 326, 948, 469, 53, 48, "Montserrat", "#592f50", "center", false, true], ["instagram", "@ecoclothpad", 90, 1150, 900, 40, 36, "Montserrat", "#303247", "center", false, true]]},
   {"id": "question", "name": "Question", "kind": "cta", "bg": "#fbf8ee", "rects": [[223, 775, 635, 162, "#592f50", 80]], "pics": [["watercolor-comment", 310, 108, 460, 330]], "words": [["instagram", "@ecoclothpad", 437, 1138, 242, 48, 40, "Montserrat", "#592f50", "center", false, true], ["heading", "What do you think?", 134, 464, 811, 222, 97, "DM Serif Display", "#592f50", "center", false, true], ["body", "I’d love to hear what works for you.", 90, 1012, 900, 45, 41, "Montserrat", "#592f50", "center", false, false], ["action", "Tell me in the comments", 255, 834, 570, 49, 41, "Montserrat", "#f2d4e8", "center", false, true]]},
+  {id:'helpful-phone',name:'Helpful · Phone & sewing tag',kind:'cta',bg:'#c4d1b7',rects:[],pics:[],words:[]},
   {"id": "helpful", "name": "Helpful", "kind": "cta", "bg": "#dce5ef", "rects": [[95, 35, 890, 1090, "#fffdf9", 300]], "pics": [["wp-recovered-follow-like-share-phone", 250, 55, 580, 488]], "words": [["heading", "Found this\nhelpful?", 261, 563, 558, 224, 98, "DM Serif Display", "#303247", "center", false, true], ["body", "Follow for more cloth pad tips from my sewing table.", 150, 802, 780, 130, 39, "Montserrat", "#303247", "center", false, false], ["instagram", "@ecoclothpad", 419, 1029, 242, 48, 40, "Montserrat", "#303247", "center", false, true], ["website", "Wonder-pads.com", 434, 1207, 389, 72, 60, "Montserrat", "#592f50", "center", false, true]]},
   {"id": "engage", "name": "Engagement", "kind": "cta", "bg": "#fcf8fc", "rects": [[388, 435, 324, 138, "#dcc0df", 69], [342, 602, 373, 120, "#b6808a", 60], [348, 759, 415, 138, "#dae6d6", 69], [409, 936, 263, 120, "#e0e9ef", 60]], "pics": [["wp-social-like-heart-simple", 405, 455, 80, 80], ["wp-social-share-paper-plane-simple", 590, 615, 80, 80], ["wp-social-comment-bubble-simple", 365, 780, 80, 80], ["wp-social-save-bookmark-simple", 567, 954, 80, 80]], "words": [["body", "A little support goes a long way.", 187, 284, 706, 67, 55, "Montserrat", "#303247", "left", false, false], ["action", "Like", 566, 453, 131, 80, 67, "Montserrat", "#303247", "left", false, false], ["action", "Share", 366, 626, 184, 80, 67, "Montserrat", "#303247", "left", false, true], ["action", "Comment", 488, 789, 289, 80, 67, "Montserrat", "#303247", "left", false, true], ["action", "Save", 425, 961, 115, 69, 58, "Montserrat", "#303247", "left", false, true], ["heading", "Enjoying my content?", 60, 108, 960, 125, 104, "DM Serif Display", "#303247", "left", false, true]]},
   {"id": "made-for-you", "name": "Made for you, with love", "kind": "cta", "bg": "#f8e4ef", "rects": [[-240, -240, 590, 590, "#e6d3e6", 80], [745, 1030, 640, 640, "#dae6d6", 80], [105, 106, 870, 1125, "#fffdf9", 48], [290, 1010, 500, 119, "#f8e4ef", 59]], "pics": [["watercolor-thank-you", 340, 150, 400, 390]], "words": [["heading", "Made for you,\nwith love", 132, 551, 816, 205, 93, "DM Serif Display", "#303247", "center", false, true], ["body", "Thank you for supporting my little\nsewing shop.", 140, 823, 800, 84, 38, "Montserrat", "#303247", "center", false, false], ["instagram", "@ecoclothpad", 90, 1046, 900, 38, 35, "Montserrat", "#303247", "center", false, true]]},
@@ -573,6 +575,8 @@ const STUDIO_MASTERS = [
 // Regions in the original 1080 x 1350 Canva exports. Always render from
 // the source WebP so multiple edits never accumulate compression or tint.
 const ctaPrints={
+  'helpful-phone':['c4d1b7','254631',[325,235,762,490,'fffdf9','254631','fixed'],
+    [482,618,880,667,'fffdf9','293d28','fixed']],
   'ask-me':['78265f','fffafc',[202,246,883,473],[251,1023,812,1075]],
   'wash-day':['dee5d5','31513c',[123,237,958,356],[260,955,819,1020]],
   'pick-print':['fffafc','31513c',[239,238,837,360],[115,951,966,1024]],
@@ -656,6 +660,8 @@ function ctaTint(data,id,background,colour,auto=false){
       if(id==='pick-print'&&x>=86&&x<693&&y>=366&&y<926)continue;
       if(id==='question'&&Math.hypot(Math.max(0,Math.abs(x-556)-90),Math.max(0,Math.abs(y-276)-61))<59)continue;
       if(id==='helpful'&&((x-258)**2+(y-284)**2<69**2))continue;
+      // Only the sage surround is editable, not green details in the illustrations.
+      if(id==='helpful-phone'&&(r!==196||g!==209||b!==183))continue;
       let ref=original,range=standard?18:10;
       if(id==='see-you-at-market'&&y>628&&y<1192&&x>145&&x<935)continue;
       
