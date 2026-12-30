@@ -645,6 +645,20 @@
   .mobile-photo-size-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%;min-width:0;max-width:100%;overflow:hidden;}
   .mobile-photo-size-controls .mobile-control-card{flex:1 1 100%;width:100%;min-width:0;max-width:100%;}
   .mobile-photo-size-controls .mobile-control-card input[type=range]{min-width:0;}
+.cta-paint{display:flex;gap:8px;align-items:center;padding:6px;min-width:0;width:100%;box-sizing:border-box;background:#fffbfd;color:#48243c;border-radius:12px}
+.cta-paint img{width:clamp(46px,20%,100px);height:auto;aspect-ratio:4/5;border-radius:5px;border:1px solid #ecdfe7}
+.cta-paint-tools{flex:1;min-width:0;display:grid;gap:4px}
+.cta-paint-row,.cta-paint-row label,.cta-paint-row>div,.cta-paint-actions{display:flex;gap:5px;align-items:center}
+.cta-paint-row label{font-size:11px;font-weight:600;justify-content:space-between;flex:0 0 105px}
+.cta-paint-row input{width:30px;height:30px;border:none;background:none;padding:0;cursor:pointer}
+.cta-paint-row>div,.cta-paint-actions{overflow-x:auto;scrollbar-width:thin;min-width:0;padding:3px}
+.cta-paint-row button,.cta-paint-actions button{flex:none;cursor:pointer;border:1px solid #decfd9;border-radius:16px;background:#fff;color:inherit;font-family:inherit;font-weight:600;white-space:nowrap}
+.cta-paint-row button{width:27px;height:27px;min-width:27px;padding:0}
+.cta-paint-actions button{padding:7px 8px;font-size:11px}
+.cta-paint button[aria-pressed=true]{outline:2px solid #78265f;outline-offset:1px}
+.cta-paint-actions button:last-child{color:white;background:#78265f}
+.cta-paint-actions button:disabled{opacity:.45;cursor:default}
+.cta-paint-actions{flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -658,7 +672,7 @@
     // ONE version number for every app file. Change it each time you upload new files,
     // so phones and browsers fetch the fresh copies instead of reusing old ones.
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
-      const APP_VERSION = '2026-12-30-hybrid-art-v2';
+      const APP_VERSION = '2026-12-30-cta-colours-v1';
     document.write('<link rel="stylesheet" href="content-workspace.css?v=' + APP_VERSION + '">');
     document.write('<link rel="stylesheet" href="mobile-ribbon.css?v=' + APP_VERSION + '">');
     // Files load in this order. The data file is plain JavaScript; the rest are React (.jsx).

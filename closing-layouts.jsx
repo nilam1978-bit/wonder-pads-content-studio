@@ -398,6 +398,7 @@ function SlideLayoutsPanel({ canvas, mode, onApplied, allowPairs = false }) {
       <button type="button" aria-pressed={closingTab==='layouts'} onClick={()=>setClosingTab('layouts')}>Layouts</button>
       <button type="button" aria-pressed={closingTab==='presets'} onClick={()=>setClosingTab('presets')}>Text presets</button>
     </div>
+    {closingTab==='layouts'&&!selected&&<CtaColours canvas={canvas} project={project}/>}
     {closingTab === 'layouts' ? layoutPicker :
       <CtaTextPresetsPanel key={canvas.id} canvas={canvas} onApplied={onApplied}/>}
   </>;
@@ -568,3 +569,203 @@ const STUDIO_MASTERS = [
   {"id": "fabrics", "name": "NEW FABRICS", "kind": "hook", "bg": "#dde5d5", "rects": [[86, 1210, 908, 2, "#31513c", 0]], "pics": [["logo", 831, 36, 218, 218], ["floral-cotton-print-fabric-swatch-fan", 336, 500, 408, 408]], "words": [["eyebrow", "NEW FABRICS", 86, 111, 745, 34, 27, "Montserrat", "#31513c", "left", false, true], ["heading", "Fresh prints\nfor custom pads", 86, 236, 908, 218, 101, "Instrument Serif", "#31513c", "center", true, false], ["body", "Choose your fabric at wonder-pads.com", 86, 965, 908, 54, 43, "Montserrat", "#31513c", "center", false, false], ["instagram", "@ecoclothpad", 86, 1246, 435, 40, 32, "Montserrat", "#31513c", "left", false, false], ["website", "wonder-pads.com", 545, 1246, 449, 40, 32, "Montserrat", "#31513c", "right", false, false]]},
   {"id": "stock", "name": "READY STOCK", "kind": "hook", "bg": "#fff9fc", "rects": [[86, 1210, 908, 2, "#78265f", 0]], "pics": [["logo", 831, 36, 218, 218], ["watercolor-ready-stock", 245, 363, 586, 586]], "words": [["eyebrow", "READY STOCK", 86, 111, 745, 34, 27, "Montserrat", "#78265f", "left", false, true], ["heading", "Ready to ship", 86, 236, 908, 109, 101, "Instrument Serif", "#78265f", "center", true, false], ["body", "See available sizes at wonder-pads.com", 86, 965, 908, 54, 43, "Montserrat", "#78265f", "center", false, false], ["instagram", "@ecoclothpad", 86, 1246, 435, 40, 32, "Montserrat", "#78265f", "left", false, false], ["website", "wonder-pads.com", 545, 1246, 449, 40, 32, "Montserrat", "#78265f", "right", false, false]]}
 ];
+
+// Regions in the original 1080 x 1350 Canva exports. Always render from
+// the source WebP so multiple edits never accumulate compression or tint.
+const ctaPrints={
+  'ask-me':['78265f','fffafc',[202,246,883,473],[251,1023,812,1075]],
+  'wash-day':['dee5d5','31513c',[123,237,958,356],[260,955,819,1020]],
+  'pick-print':['fffafc','31513c',[239,238,837,360],[115,951,966,1024]],
+  'share-guide':['fffafc','78265f',[215,255,866,512],[254,972,826,1050]],
+  'favourite-print':['dee5d5','31513c',[224,236,860,462],[241,954,841,1025]],
+  'new-to-cloth':['f8e6ee','361929',[189,234,894,372],[144,954,935,1026]],
+  handmade:['f8e6ee','78265f',[331,236,749,365],[105,990,976,1061]],
+  booth:['fffafc','78265f',[275,234,811,365],[245,1014,836,1083]],
+  save:['f8e9f3','303247',[289,468,791,724,'fffdfe'],[217,742,857,816,'fffdfe'],
+    [427,1135,665,1204,'fffdfe'],[404,930,793,1025,'f5d6e7','58304e','badge']],
+  question:['fbf8ee','582e4e',[258,478,824,681,'f7f0e5','582e4e','paper'],
+    [216,1000,860,1074],[415,1127,672,1195],[396,822,848,891,'582e4e','f5d6e7','badge']],
+  helpful:['f6ebda','303247',[297,564,783,800],[301,804,785,950],[346,1016,729,1093],
+    [432,1206,826,1280,'e3d4ca','582e4e','paper']],
+  engage:['fcf9fc','303247',[127,115,904,236],[168,277,906,370],
+    [557,458,684,541,'dbc1dc','303247','badge'],[354,625,552,710,'b57d88','303247','badge'],
+    [484,775,752,877,'dbe6d6','303247','badge'],[415,951,548,1034,'e3eaee','303247','badge'],
+    [206,1207,490,1268,'8f425c','fffafc','badge'],[693,1207,970,1268,'8f425c','fffafc','badge']],
+  'made-for-you':['f8e4ef','303247',[207,111,863,188,'ffffff','303247','fixed'],[90,1260,988,1332],
+    [350,1037,726,1120,'582e4e','fffafc','badge']],
+  'see-you-at-market':['e7dceb','303247',[241,648,836,767,'cec2ca','303247','paper'],
+    [214,790,866,853,'cec2ca','303247','paper'],[359,1030,722,1110,'cec2ca','303247','paper']]
+};
+function ctaRgb(hex){
+  const n=parseInt(hex.replace('#',''),16);
+  return [n>>16,(n>>8)&255,n&255];
+}
+function ctaContrast(bg){
+  const [r,g,b]=ctaRgb(bg).map(x=>x<=10?x/3294.6:((x/255+.055)/1.055)**2.4);
+  return .2126*r+.7152*g+.0722*b>.19?'#321c30':'#fffafc';
+}
+function ctaTint(data,id,background,colour,auto=false){
+  const [base,ink,...zones]=ctaPrints[id];
+  const standard=['ask-me','wash-day','pick-print','share-guide','favourite-print','new-to-cloth','handmade','booth'].includes(id);
+  if(standard)zones.push([66,97,790,162],[70,1200,1011,1299]);
+  const bg=background&&ctaRgb(background), fg=colour&&ctaRgb(colour);
+  const original=ctaRgb(base);
+  const clamp=v=>Math.max(0,Math.min(1,v));
+  const bands=zones.map(([x,y,x2,y2,b=base,t=ink,kind])=>{
+    const paper=ctaRgb(b),text=ctaRgb(t);
+    const luma=a=>(a[0]+2*a[1]+a[2])/4;
+    const diff=luma(text)-luma(paper);
+    return {x,y,x2,y2,kind,paper,text,diff,light:luma(paper),target:(kind==='badge'||kind==='paper'||kind==='fixed')&&auto?ctaRgb(ctaContrast(b)):fg};
+  });
+  for(let y=0;y<1350;y++){
+    const row=bands.filter(z=>y>=z.y&&y<z.y2);
+    for(let x=0;x<1080;x++){
+      const i=(1080*y+x)*4;
+      const r=data[i],g=data[i+1],b=data[i+2];
+      let z;
+      for(const entry of row)if(x>=entry.x&&x<entry.x2){z=entry;break;}
+      if(z){
+        const lum=(r+2*g+b)/4;
+        const raw=(lum-z.light)/z.diff;
+        const floor=z.kind==='paper'?.26:z.kind==='badge'?.12:.035;
+        const alpha=clamp((raw-floor)/(0.96-floor));
+        const target=z.target||z.text;
+        for(let c=0;c<3;c++){
+          if(z.kind&&z.kind!=='fixed'){
+            if(fg)data[i+c]+=alpha*(target[c]-z.text[c]);
+            if(bg&&id==='helpful'&&z.kind==='paper'&&alpha===0){
+              const d=Math.max(Math.abs(r-original[0]),Math.abs(g-original[1]),Math.abs(b-original[2]));
+              data[i+c]+=clamp((10-d)/5)*(bg[c]-original[c]);
+            }
+          }else{
+            if(!bg||z.kind==='fixed'){
+              if(fg)data[i+c]+=alpha*(target[c]-z.text[c]);
+              continue;
+            }
+            const surface=bg;
+            data[i+c]=surface[c]+alpha*(target[c]-surface[c]);
+          }
+        }
+        continue;
+      }
+      if(!bg)continue;
+      // Preserve the logo, white illustration panels and decorative cards.
+      if(standard&&(x-929)**2+(y-133)**2<73**2)continue;
+      if(id==='handmade'&&x>=236&&x<=844&&y>=371&&y<=980)continue;
+      if(id==='booth'&&x>=240&&x<=840&&y>=375&&y<=978&&Math.hypot(Math.max(0,Math.abs(x-540)-237),Math.max(0,Math.abs(y-676)-238))<63)continue;
+      if(id==='pick-print'&&x>=86&&x<693&&y>=366&&y<926)continue;
+      if(id==='question'&&Math.hypot(Math.max(0,Math.abs(x-556)-90),Math.max(0,Math.abs(y-276)-61))<59)continue;
+      if(id==='helpful'&&((x-258)**2+(y-284)**2<69**2))continue;
+      let ref=original,range=standard?18:10;
+      if(id==='see-you-at-market'&&y>628&&y<1192&&x>145&&x<935)continue;
+      
+      if(id==='save'&&Math.hypot(Math.max(0,Math.abs(x-540)-384),Math.max(0,Math.abs(y-669)-479))<88){
+        if(Math.hypot(Math.max(0,Math.abs(x-540)-224),y-975)<53)continue;
+        
+        ref=[255,253,254];
+      }
+      if(id==='made-for-you'&&x>105&&x<975&&y>106&&y<1232&&Math.hypot(Math.max(0,Math.abs(x-540)-341),Math.max(0,Math.abs(y-669)-469))<94)continue;
+      const dist=Math.max(Math.abs(r-ref[0]),Math.abs(g-ref[1]),Math.abs(b-ref[2]));
+      const a=clamp((range-dist)/(range-5));
+      if(!a)continue;
+      for(let c=0;c<3;c++)data[i+c]+=a*(bg[c]-ref[c]);
+    }
+  }
+}
+function ctaArtwork(canvas){
+  return canvas.elements.find(el=>el.type==='image'&&!el.hidden&&
+    Object.values(originalCtaImages).includes(el.ctaSource||el.src));
+}
+function ctaMatch(project,canvas){
+  const slides=project.canvases.filter(c=>c.id!==canvas.id&&!ctaArtwork(c));
+  for(const c of [...slides].reverse()){
+    const bg=c.bg?.value;
+    if(c.bg?.type!=='color'||!/^#[0-9a-f]{6}$/i.test(bg))continue;
+    const text=c.elements.find(e=>e.type==='text'&&!e.hidden&&!e.fromBrand&&/^#[0-9a-f]{6}$/i.test(e.color));
+    return {bg,ink:text?.color||ctaContrast(bg),auto:!text,match:true};
+  }
+  return null;
+}
+function ctaColourPatch(src,draft,url){
+  return draft.reset?{src,ctaSource:undefined,ctaColours:undefined}:
+    {src:url,ctaSource:src,ctaColours:draft};
+}
+function CtaColours({canvas,project}){
+  const {dispatch,state}=useStore();
+  const art=ctaArtwork(canvas);
+  if(!art)return null;
+  return <CtaColourPicker key={canvas.id+art.id} canvas={canvas} art={art} project={project}
+    brand={state.brand} dispatch={dispatch}/>;
+}
+function CtaColourPicker({canvas,art,project,brand,dispatch}){
+  const src=art.ctaSource||art.src;
+  const id=src.split('/').pop().replace('.webp','');
+  const [paper,print]=ctaPrints[id];
+  const [draft,setDraft]=React.useState(null);
+  const [preview,setPreview]=React.useState(null);
+  const [error,setError]=React.useState(false);
+  const settings=draft||art.ctaColours||{bg:'#'+paper,ink:'#'+print,auto:true};
+  const {bg,ink,auto}=settings;
+  const match=ctaMatch(project,canvas);
+  React.useEffect(()=>{
+    if(!draft||draft.reset)return;
+    let cancelled=false;
+    const image=new Image();
+    const timer=setTimeout(()=>{
+      image.onload=()=>{
+        if(cancelled)return;
+        try{
+          const surface=document.createElement('canvas');
+          surface.width=1080;surface.height=1350;
+          const ctx=surface.getContext('2d');
+          ctx.drawImage(image,0,0,1080,1350);
+          const pixels=ctx.getImageData(0,0,1080,1350);
+          ctaTint(pixels.data,id,draft.bg==='#'+paper?null:draft.bg,draft.ink,draft.auto||draft.match);
+          ctx.putImageData(pixels,0,0);
+          const url=surface.toDataURL('image/webp',.96);
+          if(url==='data:,')throw Error('Encoding failed');
+          setPreview({draft,url});
+        }catch{setError(true);}
+      };
+      image.onerror=()=>{if(!cancelled)setError(true);};
+      image.src=src;
+    },100);
+    return ()=>{cancelled=true;clearTimeout(timer);};
+  },[draft,src,id,paper]);
+  function choose(value){setError(false);setDraft(value);}
+  const ready=!!draft&&(draft.reset||preview?.draft===draft);
+  function apply(){
+    if(!ready)return;
+    const next=ctaColourPatch(src,draft,preview?.url);
+    dispatch({type:'update-canvas',id:canvas.id,patch:{
+      elements:canvas.elements.map(e=>e.id===art.id?{...e,...next}:e),
+      bg:{type:'color',value:bg}
+    }});
+    setDraft(null);setPreview(null);
+  }
+  const palette=[...new Set(['#f8e6ee','#dee5d5','#fff9ee','#78265f','#31513c','#361929','#ffffff',
+    ...(brand.colors||[]).filter(c=>/^#[0-9a-f]{6}$/i.test(c))])];
+  function row(label,value,change){
+    return <div className="cta-paint-row">
+      <label>{label}<input type="color" value={value} onChange={e=>change(e.target.value)}/></label>
+      <div>{palette.map(c=><button type="button" key={c} aria-label={label+' '+c}
+        aria-pressed={c.toLowerCase()===value.toLowerCase()} style={{backgroundColor:c}}
+        onClick={()=>change(c)}/>)}</div>
+    </div>;
+  }
+  return <section className="cta-paint" aria-label="CTA colours">
+    <img alt="CTA colour preview" src={draft?.reset?src:draft&&preview?preview.url:art.src}/>
+    <div className="cta-paint-tools">
+      {row('Background',bg,value=>choose({bg:value,ink:auto?ctaContrast(value):ink,auto}))}
+      {row('Text',ink,value=>choose({bg,ink:value,auto:false}))}
+      <div className="cta-paint-actions">
+        <button type="button" aria-pressed={auto} onClick={()=>choose({bg,ink:ctaContrast(bg),auto:true})}>Auto</button>
+        {match&&<button type="button" onClick={()=>choose(match)}>Match carousel</button>}
+        <button type="button" onClick={()=>choose({bg:'#'+paper,ink:'#'+print,auto:true,reset:true})}>Original</button>
+        <button type="button" disabled={!ready} onClick={apply}>Apply</button>
+      </div>
+      {draft&&!draft.reset&&!auto&&ctaContrast(bg)===ctaContrast(ink)&&<small>Low contrast? Try Auto.</small>}
+      {error&&<small role="alert">Couldn’t load the original. Try again online.</small>}
+    </div>
+  </section>;
+}
