@@ -811,6 +811,8 @@ function reducer(state, action) {
       return { ...state, view:'home', activeProjectId: null, past: [], future: [], selection: [] };
 
     // ---------- Project CRUD ----------
+    case 'add-prepared-qa-drafts':
+      return typeof window.addPreparedQaDrafts === 'function' ? window.addPreparedQaDrafts(state) : state;
     case 'create-project':
     case 'create-projects': {
       const projects = action.projects || [action.project || newProject(action.name, action.preset, action.seedElements)];
@@ -1578,6 +1580,7 @@ const defaultCarousel = () => ({
 const initialState = () => ({
   view: 'home',                 // 'home' | 'editor' | 'carousel' | 'repurpose' | 'launch' | 'history'
   projects: [],
+  preparedQaDrafts20261230: false,
     contentDraft: null,
     contentDrafts: [],
   templates: [],
@@ -1688,6 +1691,12 @@ function StoreProvider({ children }) {
         if (!saved.savedBackgrounds) saved.savedBackgrounds = [];
         if(typeof refreshWonderBrandCopy==='function')refreshWonderBrandCopy(saved);
         refreshStockHookLogos(saved);
+        // Seed this batch only after reading the existing workspace. Persist it
+        // through the normal versioned save path, never by restoring a backup.
+        if (typeof window.addPreparedQaDrafts === 'function') {
+          const prepared = window.addPreparedQaDrafts(saved, true);
+          if (prepared !== saved) { saved = prepared; migrate.current = true; }
+        }
         // A tab that reloads while editing resumes its saved design.
         let openDesign;
         try { openDesign = sessionStorage.getItem(OPEN_DESIGN_KEY); } catch {}
@@ -1782,7 +1791,7 @@ function StoreProvider({ children }) {
     clearTimeout(timer.current);
     timer.current = setTimeout(flush, 250);
   }, [
-    ready, flush, state.projects, state.templates,
+    ready, flush, state.projects, state.preparedQaDrafts20261230, state.templates,
     state.brand, state.vocab, state.copyBlocks, state.products, state.launchAngles,
     state.repurposeIdeas, state.savedRepurpose, state.savedLaunches, state.calendar,
     state.savedBackgrounds, state.carousel, state.uploads, state.contentDraft, state.contentDrafts,
