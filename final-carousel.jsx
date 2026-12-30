@@ -41,7 +41,7 @@ const CAROUSEL_STYLE_PAIRS = [
   {id:'popup',name:'Pop-up & events',description:'Oversized cream lettering on deep leafy green, with a pink invitation strip.',bg:'#4F6B53',ink:'#FFF9FC',accent:'#F0CEE7',accentInk:'#2A1F2A',floral:true,look:'question',kit:{label:'POP-UP',cover:{title:'Come say hello',body:'Wonder Pads is popping up near you.'},cta:'visit'}},
 ];
 const CAROUSEL_CTA_CHOICES = {
-  generic:{title:'A little more comfort, your way.',body:'Follow @ecoclothpad for more cloth pad tips.\nShare this with a friend who might find it helpful.\n\nExplore ready-to-ship pads and fabrics:\nwonder-pads.com\n\nNeed help choosing? Message me, I’m happy to help.',icon:'chat',label:'Stay connected'},
+  generic:{title:'Found this helpful?', body:'Follow @ecoclothpad for more cloth pad tips.',icon:'chat',label:'Stay connected'},
   save:{title:'Save this for later',body:'Keep these tips handy for when you need them.',icon:'bookmark',label:'Save'},
   share:{title:'Share this with a friend',body:'Pass this on to someone who would find it helpful.',icon:'share',label:'Share'},
   follow:{title:'Follow for cloth pad tips',body:'Practical tips and handmade updates for your flow.',icon:'user_plus',label:'Follow'},

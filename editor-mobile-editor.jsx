@@ -1273,7 +1273,9 @@ function isMobileClosingSlide(canvas,project){
 }
 
 function mobileLayoutChoices(tab,kind,canvas,project){
-  const all=[...MOBILE_EVERYDAY_LAYOUTS,...(kind==='cta'?[...CLOSING_LAYOUTS,...OCCASION_CLOSINGS]:kind==='hook'?OCCASION_COVERS:[])];
+  const all=kind==='content'?MOBILE_EVERYDAY_LAYOUTS:kind==='hook'
+    ?studioMasterChoices('hook',OCCASION_COVERS)
+    :studioMasterChoices('cta',[...CLOSING_LAYOUTS,...OCCASION_CLOSINGS]);
   if(tab==='all')return all;
   const words=canvas.elements.filter(e=>isContentText(e)&&!e.hidden);
   const title=words.find(e=>slideFontRole(e,canvas)==='heading')||words[0];
@@ -1287,7 +1289,7 @@ function mobileLayoutChoices(tab,kind,canvas,project){
 
 function MobileLayoutThumbnail({canvas,brand,layout,kind,palette}){
   const preview=React.useMemo(()=>{
-    if(!layout.look)return renderLayoutPreview(canvas,brand,layout,{keepWords:true});
+    if(!layout.look)return templatePreview(canvas,brand,layout);
     const sample=canvas.elements.some(el=>isContentText(el)&&!el.hidden&&!el.qaCoverBadge)
       ? canvas
       : {...canvas,elements:[...canvas.elements,newElement('text',{__role:'heading',textStyle:'h1',text:'Your heading'})]};
@@ -1303,28 +1305,42 @@ function MobileSlideLayout({canvas,project,onClose}){
   const closing=isMobileClosingSlide(canvas,project);
   const cover=!closing&&canvas.slideKind!=='content'&&canvas.id===project.canvases[0].id;
   const kind=closing?'cta':cover?'hook':'content';
+  const [pending,setPending]=meS(null);
   const choices=mobileLayoutChoices(tab,kind,canvas,project);
   const colours=CONTENT_LOOKS.filter(look=>look.id!=='blank');
   const chosenColour=colours.find(look=>look.id===canvas.colourLookId);
   const activeLayout=canvas.mobileLayoutId||canvas.occasionLayoutId||canvas.closingLayoutId;
-  const recolour=(slide,look)=>applySlideBackground(slide,{
-    replace:true,bg:{type:'color',value:look.bg},ink:look.ink,lookId:look.id,
-  });
-  function apply(layout){
+  function apply(layout,useText=false){
     const preview=layout.look
       ? renderExistingContentLayout(canvas,state.brand,layout,kind,chosenColour)
-      : renderLayoutPreview(canvas,state.brand,layout,{keepWords:true});
+      : templatePreview(canvas,state.brand,layout,useText);
     if(!preview){setError(true);return;}
     const topic=kitTopics(state.brand).find(t=>t.id===canvas.topicId);
-    const styled=topic?topicSlide(preview,topic,kind):!layout.look&&chosenColour?recolour(preview,chosenColour):preview;
+    const styled=layout.look&&topic?topicSlide(preview,topic,kind):preview;
     dispatch({type:'update-canvas',id:canvas.id,patch:{
       bg:styled.bg,elements:styled.elements,contentLook:styled.contentLook,
-      mobileLayoutId:layout.id,colourLookId:chosenColour?.id??null,
+      mobileLayoutId:layout.id,colourLookId:layout.look?(chosenColour?.id??null):null,
       occasionLayoutId:styled.occasionLayoutId,closingLayoutId:styled.closingLayoutId,
     }});
     dispatch({type:'set-selection',ids:[]});
     setError(false);
+    setPending(null);
   }
+  if(pending)return <div className="mobile-ribbon-context mobile-design-context">
+    <MobileDesignPicker title="Preview" onClose={onClose} headerChoices={
+      <button type="button" className="mobile-ribbon-tool" onClick={()=>setPending(null)}>← Layouts</button>}>
+      <div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:16}}>
+        <div style={{width:'min(38vw, 17vh)',aspectRatio:canvas.w+'/'+canvas.h}}>
+          <MobileLayoutThumbnail canvas={canvas} brand={state.brand} layout={pending} kind={kind}/>
+        </div>
+        <div style={{display:'grid',gap:8}}>
+          <button type="button" className="btn btn-primary" onClick={()=>apply(pending)}>Use original</button>
+          {!originalCta(pending.id)&&<button type="button" className="btn btn-tonal" onClick={()=>apply(pending,true)}>{kind==='hook'&&pending.studioMaster?'Use my hook':'Use my text'}</button>}
+        </div>
+      </div>
+      {error&&<p role="alert">Could not apply this layout.</p>}
+    </MobileDesignPicker>
+  </div>;
   return <div className="mobile-ribbon-context mobile-design-context">
     <MobileDesignPicker title="Layout" onClose={onClose} headerChoices={
       <div className="mobile-style-drawer-tabs" role="group" aria-label="Layout category">
@@ -1334,7 +1350,7 @@ function MobileSlideLayout({canvas,project,onClose}){
       <div className="mobile-layout-rail" key={canvas.id+tab} aria-label="Layout thumbnails">
         {choices.map(layout=><button type="button" key={layout.id} className="mobile-layout-thumb"
           aria-label={layout.shortName||layout.name} title={layout.shortName||layout.name}
-          aria-pressed={activeLayout===layout.id} onClick={()=>apply(layout)}>
+          aria-pressed={activeLayout===layout.id} onClick={()=>{setError(false);if(kind==='content')apply(layout);else setPending(layout);}}>
           <MobileLayoutThumbnail canvas={canvas} brand={state.brand} layout={layout} kind={kind} palette={chosenColour}/>
         </button>)}
       </div>
@@ -1437,7 +1453,8 @@ function MobileSlideTextFonts() {
 
 function MobileSlideBackground({ canvas, project, onClose }) {
   const { state, dispatch } = useStore();
-  const [mode,setMode] = meS(null);
+  const cta=ctaArtwork(canvas);
+  const [mode,setMode] = meS(cta?'cta':null);
   const [allSlides,setAllSlides] = meS(false);
   const file = meR(null), uploadVersion = meR(0);
   meE(()=>()=>{uploadVersion.current++;},[]);
@@ -1469,7 +1486,8 @@ function MobileSlideBackground({ canvas, project, onClose }) {
     !florals.some(look=>look.background===bg.bg.value) && (bg.bg.type==='image')===(mode==='images'));
   const choices = [['fill','Fill'],['images','Image'],['looks','Slide looks'],['floral','Floral backgrounds']];
   return <div className="mobile-ribbon-context mobile-design-context">
-    {mode && <MobileDesignPicker key={mode} title={choices.find(([id])=>id===mode)[1]} onClose={()=>setMode(null)}>
+    {mode==='cta'&&cta&&<MobileDesignPicker title="CTA colours" onClose={onClose}><CtaColours canvas={canvas} project={project}/></MobileDesignPicker>}
+    {mode && mode!=='cta' && <MobileDesignPicker key={mode} title={choices.find(([id])=>id===mode)[1]} onClose={()=>setMode(null)}>
     <div className="mobile-design-panel">
     {mode==='images' ? <>
       <button type="button" className="btn btn-tonal" onClick={()=>file.current.click()}>Upload background image</button>
@@ -1504,6 +1522,7 @@ function MobileSlideBackground({ canvas, project, onClose }) {
     </div>
     </MobileDesignPicker>}
     <MobileRibbon label="Background tools" end={<MobileRibbonClose onClose={onClose} label="Close BG"/>}>
+      {cta&&<button type="button" className="mobile-ribbon-tool" aria-expanded={mode==='cta'} onClick={()=>setMode('cta')}>CTA colours</button>}
       <SlideScopeChip allSlides={allSlides} onToggle={()=>setAllSlides(value=>!value)} disabled={project.canvases.length<2}/>
       {choices.map(([id,label])=><button type="button" key={id} className="mobile-ribbon-tool"
         aria-expanded={mode===id} onClick={()=>setMode(value=>value===id ? null : id)}>{label}</button>)}
