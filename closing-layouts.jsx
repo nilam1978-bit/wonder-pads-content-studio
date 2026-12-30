@@ -230,6 +230,11 @@ function starterSlideLayoutCanvas(canvas, brand, layout, {keepWords=false} = {})
 // Start from the template itself. Copy only authored words when explicitly requested.
 // Register only verified full-resolution exports, keyed by template ID.
 const originalCtaImages = {
+  "see-you-at-market": "closing-art/see-you-at-market.webp",
+  "question": "closing-art/question.webp",
+  "helpful": "closing-art/helpful.webp",
+  "made-for-you": "closing-art/made-for-you.webp",
+  "engage": "closing-art/engage.webp",
   "new-to-cloth": "closing-art/new-to-cloth.webp",
   "favourite-print": "closing-art/favourite-print.webp",
   "pick-print": "closing-art/pick-print.webp",
@@ -247,6 +252,8 @@ function templatePreview(canvas,brand,layout,useText=false){
     !el.endpointDecoration&&!el.engagementAction&&(!el.closingPart||el.closingPart==='words')&&
     !['swipe','number','counter','engagementLabel','handles','handle','website','instagram'].includes(el.__role)&&
     el.text?.trim()).map(el=>({...el,closingSample:undefined})):[];
+  if(layout.id==='market-day'||layout.id==='market-invite')
+    elements.push(...canvas.elements.filter(el=>el.closingPart==='event'&&!el.hidden));
   return renderLayoutPreview({...canvas,elements,bg:{type:'color',value:layout.bg||'#ffffff'},
     colourLookId:null,topicId:null},brand,layout,{keepWords:useText});
 }
@@ -402,7 +409,62 @@ function studioMasterChoices(kind, existing) {
     ...existing.filter(item=>!masters.some(m=>m.id===item.id))];
 }
 
+// Coordinates are in the original 1080 x 1350 Canva page.
+// Only cover the printed headline when the user requests editable wording.
+const studioCoverArt = {
+  'large-text':['#dee5d5',150,370,780,336,130,'Chewy'],
+  editorial:['#fffafc',45,340,945,420,170,'Instrument Serif','left',true],
+  statement:['#78265f',80,290,920,500,138,'Josefin Sans','left'],
+  framed:['#f8e6ee',65,280,950,480,137,'Libre Baskerville'],
+  'order-note':['#fffafc',275,245,530,118,100,'Instrument Serif','center',true],
+  dispatch:['#f8e6ee',300,238,480,135,102,'Instrument Serif','center',true],
+  stock:['#fffafc',269,240,520,134,102,'Instrument Serif','center',true],
+  fabrics:['#dee5d5',222,240,613,238,101,'Instrument Serif','center',true],
+  'market-invite':['#fffaee',279,333,550,217,94,'DM Serif Display'],
+  'market-day':['#fef9ed',164,395,738,129,117,'Instrument Serif','center',true]
+};
+function studioCoverCanvas(canvas,master,keepWords,generated){
+  const [fill,x,y,w,h,size,font,align='center',italic=false]=studioCoverArt[master.id];
+  const elements=[];
+  const art=(type,opts)=>elements.push(newElement(type,{studioMaster:true,closingPart:'decoration',...opts}));
+  art('image',{src:'cover-art/'+master.id+'.webp',x:0,y:0,w:1080,h:1350,locked:true});
+  const mask=(x,y,w,h,fill)=>art('rect',{x,y,w,h,fill,radius:0,locked:true});
+  function field(role,text,x,y,w,h,fontSize,fontFamily,color,align,italic=false,bold=false){
+    const el=newElement('text',{text,x,y,w,h,fontSize,fontFamily,color,align,italic,
+      fontWeight:bold?700:400,lineHeight:1.06,letterSpacing:0,__role:role,
+      studioMaster:true,closingPart:role==='heading'?'words':'event'});
+    while(el.fontSize>12&&textLayout(el).height>h)el.fontSize--;
+    el.h=textLayout(el).height;
+    el.y+=(h-el.h)/2;
+    elements.push(el);
+  }
+  if(keepWords||generated){
+    const words=canvas.elements.filter(e=>e.type==='text'&&!e.hidden&&!e.locked&&!e.fromBrand&&
+      !e.endpointDecoration&&(!e.closingPart||e.closingPart==='words')&&e.text?.trim()&&
+      !['eyebrow','number','counter','swipe','website','instagram','handle'].includes(e.__role));
+    const hook=words.find(e=>e.__role==='heading')||words[0];
+    const sample=master.words.find(row=>row[0]==='heading');
+    mask(x,y,w,h,fill);
+    field('heading',hook?.text||sample[1],x+8,y,w-16,h,size,font,sample[8],align,italic);
+  }
+  if(master.id==='market-day'){
+    mask(221,281,490,60,'#dae6d7');
+    mask(94,880,145,68,fill);
+  }
+  for(const [role,sample,fx,fy,fw,fh,fs,family,ink,alignment,slant,bold] of master.words){
+    if(!role.startsWith('event'))continue;
+    const previous=canvas.elements.find(e=>e.closingPart==='event'&&e.__role===role);
+    field(role,previous?.text||sample,fx,fy,master.id==='market-invite'?385:fw,fh,fs,
+      master.id==='market-day'?'Libre Baskerville':family,ink,alignment,slant,bold);
+  }
+  return {...canvas,bg:{type:'color',value:master.bg},mobileLayoutId:master.id,
+    closingLayoutId:null,occasionLayoutId:master.id,
+    elements:resizeSlideToFit({w:1080,h:1350,elements},canvas).elements};
+}
+
 function studioMasterCanvas(canvas,brand,master,{keepWords=false,generated=false}={}) {
+  if(master.kind==='hook'&&Object.hasOwn(studioCoverArt,master.id)&&!generated)
+    return studioCoverCanvas(canvas,master,keepWords,generated);
   const src=master.kind==='cta'&&originalCta(master.id);
   if(src){
     const scale=Math.min(canvas.w/1080,canvas.h/1350);
