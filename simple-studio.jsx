@@ -432,34 +432,3 @@ function SimpleStudioHome() {
     <StudioDock current={section} change={setSection}/>
   </div>;
 }
-
-function SimpleSlideStrip() {
-  const {state,dispatch}=useStore(), p=activeProject(state);
-  const index=p.canvases.findIndex(c=>c.id===p.activeCanvasId);
-  const rail=React.useRef(null),drag=React.useRef(null);
-  const [collapsed,setCollapsed]=React.useState(false);
-  React.useLayoutEffect(()=>{
-    rail.current?.querySelector('[aria-current=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
-  },[index,collapsed,p.canvases.length]);
-  const select=i=>dispatch({type:'set-active-canvas',id:p.canvases[i].id});
-  const toggle=<button className="icon-btn" aria-label={collapsed?'Show thumbnails':'Hide thumbnails'} onClick={()=>setCollapsed(!collapsed)}>
-    <Icon name={collapsed?'chevron_u':'chevron_dn'} size={16}/></button>;
-  return <nav className="wide-strip" aria-label="Slides">
-    {toggle}
-    <button className="icon-btn" aria-label="Previous slide" disabled={index<=0} onClick={()=>select(index-1)}>‹</button>
-    <div ref={rail}>{!collapsed&&p.canvases.map((c,i)=>
-      <button key={c.id} className="wide-thumb" draggable aria-label={'Slide '+(i+1)} aria-current={i===index}
-        onDragStart={e=>{drag.current=c.id;e.dataTransfer.setData('text/plain',c.id);e.dataTransfer.effectAllowed='move';}}
-        onDragOver={e=>{if(drag.current)e.preventDefault();}} onDragEnd={()=>drag.current=null}
-        onDrop={e=>{
-          e.preventDefault();
-          const from=p.canvases.findIndex(page=>page.id===drag.current);
-          if(from>=0&&from!==i)dispatch({type:'reorder-canvas',from,to:i});
-          drag.current=null;
-        }} onClick={()=>select(i)}>
-        <MiniPreview canvas={c} maxW={48} maxH={44}/><span>{i+1}</span>
-      </button>)}</div>
-    <button className="icon-btn" aria-label="Next slide" disabled={index>=p.canvases.length-1} onClick={()=>select(index+1)}>›</button>
-    <AddSlideMenu/>
-  </nav>;
-}

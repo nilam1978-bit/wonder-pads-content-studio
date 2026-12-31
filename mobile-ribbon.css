@@ -564,7 +564,7 @@
 .studio-wide .wide-main-tools button[aria-expanded=true] {background:var(--plum);color:white}
 .studio-wide :is(.wide-main-tools,.wide-panel,.wide-slide-actions,.wide-header) button:not(:disabled):not([aria-expanded=true]):hover {background:#f2ddeb;color:#602044}
 .studio-wide button:focus-visible {outline:2px solid var(--plum);outline-offset:-2px}
-.wide-workspace {display:flex;flex:1;min-height:0;position:relative}
+.wide-workspace {order:1;display:flex;flex:1;min-height:0;position:relative}
 .studio-wide [data-mobile-stage].checker {background:#f4edf2!important}
 .studio-wide .wide-panel {width:clamp(310px,28vw,480px);min-width:0;display:flex;flex-direction:column;padding:12px;background:white;box-sizing:border-box;overflow:auto;border-inline:1px solid var(--edge)}
 .studio-wide .wide-assets:has([data-expanded=true]) {width:min(52vw,820px)}
@@ -583,21 +583,22 @@
 .wide-inspector .mobile-layer-list {overflow-y:auto;min-height:0}
 .studio-wide .wide-context {min-height:46px;border-top:1px solid var(--edge)}
 .studio-wide .wide-context:empty {display:none}
-.studio-wide .wide-context .mobile-ribbon-context {bottom:0;border:0;box-shadow:none;border-radius:0}
+/* Keep the phone dock on the bottom. Wide tool panels open below their controls. */
+.studio-wide .wide-context .mobile-ribbon-context {position:relative;bottom:auto;border:0;box-shadow:none;border-radius:0}
 .wide-context .mobile-ribbon-context>.mobile-ribbon {height:46px;max-width:1440px;margin:auto}
 .wide-context .mobile-ribbon-context .mobile-ribbon-items {margin-inline:auto;width:max-content}
 .wide-context .mobile-ribbon-context .mobile-ribbon-tool {font-size:12px}
 .wide-context .mobile-ribbon-scroll {scrollbar-width:thin}
 .wide-context .mobile-ribbon-scroll::-webkit-scrollbar {display:block;height:4px}
-.studio-wide .wide-context .mobile-ribbon-panel {max-width:min(920px,96vw);margin:auto}
+.studio-wide .wide-context .mobile-ribbon-panel,
+.studio-wide .wide-context .compact-word-editor {
+  top:calc(100% + 4px);bottom:auto;max-width:min(920px,96vw);margin:auto;
+  max-height:min(56dvh,calc(var(--studio-viewport-height,100dvh) - 164px));overflow-y:auto;
+}
+.studio-wide .wide-context:has(> .mobile-ribbon-context > .mobile-ribbon-panel:only-child) {min-height:0}
 .wide-slide-actions {height:46px;justify-content:center}
 .wide-slide-actions button {background:var(--paper);font-weight:600;color:var(--plum);display:flex;align-items:center;gap:4px;font-size:12px;padding:9px 14px;border-radius:9px}
 .studio-wide .mobile-pages-workspace .mobile-pages-grid {grid-template-columns:repeat(auto-fill,minmax(165px,1fr))}
-.wide-strip {display:flex;align-items:center;background:var(--paper);border-top:1px solid var(--edge);padding:5px 12px;gap:6px}
-.wide-strip>div:first-of-type {flex:1;display:flex;gap:6px;overflow:auto;scrollbar-width:thin}
-.wide-strip .wide-thumb {display:flex;align-items:center;justify-content:center;gap:6px;border:2px solid transparent;background:#f6edf3;color:#714965;padding:3px 7px;border-radius:8px;font-size:12px;min-width:72px}
-.wide-strip .wide-thumb[aria-current=true] {border-color:var(--plum);background:white}
-.wide-strip .wide-thumb>* {pointer-events:none}
 @media(max-width:950px){
   .wide-name button span+span,.wide-name>div,.wide-name>span,.wide-preview span {display:none!important}
   .studio-wide .wide-header {padding:0 5px!important;gap:2px!important}
@@ -607,7 +608,6 @@
 }
 @media(max-height:620px){
   .studio-wide .wide-header,.studio-wide .wide-main-tools>.mobile-ribbon {height:42px!important}
-  .wide-strip {padding:2px 8px}
 }
 .studio-wide {--shadow-lg:0 6px 23px rgba(64,29,52,.13),0 1px 3px rgba(64,29,52,.1)}
 .studio-wide [data-mobile-stage]>div:has(>[data-canvas-bg]) {background:white}

@@ -197,7 +197,7 @@ function MobileEditor({ wide=false, onExit, exitLabel, onPreview, onSource, onRe
     const outside=event=>{
       if(event.touches?.length>1)return;
       if(wide&&['style','icons','images','shapes','frames','brand'].includes(openSheet)&&event.target.closest?.('[data-mobile-stage]'))return;
-      if(wide&&event.target.closest?.('.wide-header,.wide-panel,.wide-main-tools,.wide-slides,.wide-strip'))return;
+      if(wide&&event.target.closest?.('.wide-header,.wide-panel,.wide-main-tools,.wide-slide-actions'))return;
       const target=event.target;
       // Only actual controls are inside. Blank dock padding must also dismiss.
       if(target.closest?.('.matching-style,.mobile-ribbon,.mobile-ribbon-panel,.mobile-elements-library,.compact-word-editor,dialog,.sheet-back,.mobile-ribbon-backdrop'))return;
@@ -319,7 +319,7 @@ function MobileEditor({ wide=false, onExit, exitLabel, onPreview, onSource, onRe
       </aside>}
       {/* Canvas area */}
       <div ref={canvasHost} style={{ flex: 1, minHeight: 0, position: 'relative' }}>
-        {openSheet==='pages'?<MobilePagesOverview inline onClose={closeSheet}/>:<MobileCanvasArea wide={wide} wordPreview={wordDraft?.id===wordPreview?.id?wordPreview:null} showActions={!wordDraft&&!openSheet&&!activeTray} fadePreview={draft?.colourChosen ? draft.element : null} fitRequest={fitRequest} onSwipe={openSheet ? undefined : swipeSlide} editingId={editingId} setEditingId={setEditingId}
+        {openSheet==='pages'?<MobilePagesOverview wide={wide} inline onClose={closeSheet}/>:<MobileCanvasArea wide={wide} wordPreview={wordDraft?.id===wordPreview?.id?wordPreview:null} showActions={!wordDraft&&!openSheet&&!activeTray} fadePreview={draft?.colourChosen ? draft.element : null} fitRequest={fitRequest} onSwipe={openSheet ? undefined : swipeSlide} editingId={editingId} setEditingId={setEditingId}
           showTransformHandles={!activeTray && !openSheet&&!multiSelecting&&state.selection.length<2} multiSelecting={multiSelecting} onToggleSelection={toggleSelected}
           onOverview={!openSheet && !multiSelecting ? () => openTool('pages') : undefined}
           onEditWords={beginEdit} onBackground={()=>{if(!multiSelecting)clearSelection();}} />}
@@ -379,7 +379,6 @@ function MobileEditor({ wide=false, onExit, exitLabel, onPreview, onSource, onRe
           <button onClick={()=>openTool('properties')}>Size &amp; details</button>
         </div>}
       </div>
-      {wide&&openSheet!=='pages'&&<SimpleSlideStrip/>}
 
       {!wide&&openSheet==='brand'&&<MobileLibraryDrawer title="Brand" compact onClose={closeSheet}>
         <BrandPanel key={canvas.id} compact onClose={closeSheet} onEditKit={()=>setOpenSheet('edit-kit')}/>
@@ -544,7 +543,6 @@ function MobileCanvasArea({ wide=false, wordPreview, showActions, fadePreview, f
     observer.observe(stage);
     return () => observer.disconnect();
   }, [canvas?.id]);
-  const startDataRef = meR(null);
   const gestureRef = meR(null);
   const endElementGesture = meR(null);
   const endPinch = meR(null);
@@ -660,10 +658,58 @@ function MobileCanvasArea({ wide=false, wordPreview, showActions, fadePreview, f
     prevZoom.current = state.zoom;
   }, [state.zoom]);
 
-  // Element interactions
+  // Follow just the initiating input stream. A touch can also generate pointer events.
+  // Coalesce movement to one update per frame and flush the last sample before Undo.
+  const trackTransform = (start, original, calculate) => {
+    const touch = !!start.touches;
+    const id = touch ? start.touches[0].identifier : start.pointerId;
+    const snapshot = activeProject(state);
+    const events = touch ? ['touchmove','touchend','touchcancel'] : ['pointermove','pointerup','pointercancel'];
+    let frame = null, pending = null, changed = false;
+    const flush = () => {
+      frame = null;
+      if (!pending) return;
+      const patch = calculate(pending);
+      pending = null;
+      if (!patch) return;
+      const different = Object.keys(patch).some(key => patch[key] !== original[key]);
+      if (!changed && !different) return;
+      changed = different;
+      dispatch({type:'update-element', id:original.id, transient:true, patch});
+    };
+    const move = event => {
+      const point = touch ? Array.from(event.touches).find(t => t.identifier === id)
+        : event.pointerId === id ? event : null;
+      if (!point) return;
+      if (event.cancelable) event.preventDefault();
+      pending = point;
+      if (frame === null) frame = requestAnimationFrame(flush);
+    };
+    const finish = event => {
+      if (event && event.type !== 'blur' && (touch
+        ? !Array.from(event.changedTouches).some(t => t.identifier === id)
+        : event.pointerId !== id)) return;
+      window.removeEventListener(events[0], move);
+      window.removeEventListener(events[1], finish);
+      window.removeEventListener(events[2], finish);
+      window.removeEventListener('blur', finish);
+      endElementGesture.current = null;
+      if (frame !== null) cancelAnimationFrame(frame);
+      flush();
+      setGuides([]);
+      if (changed) dispatch({type:'commit-transient', snapshot});
+    };
+    endElementGesture.current = finish;
+    window.addEventListener(events[0], move, {passive:false});
+    window.addEventListener(events[1], finish);
+    window.addEventListener(events[2], finish);
+    window.addEventListener('blur', finish);
+  };
+
   const startElementDrag = (e, elId) => {
     if (e.touches && e.touches.length > 1) return; // ignore multi-touch on element
     if (editingRef.current === elId) return; // let the finger place the cursor inside the text
+    if (endElementGesture.current || gestureRef.current || (e.touches && e.touches.length !== 1)) return;
     e.stopPropagation();
     const el = canvas.elements.find(x => x.id === elId);
     if (el?.locked) return;
@@ -677,26 +723,13 @@ function MobileCanvasArea({ wide=false, wordPreview, showActions, fadePreview, f
     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
     const clientY = e.touches ? e.touches[0].clientY : e.clientY;
 
-    startDataRef.current = {
-      startX: clientX, startY: clientY,
-      origEls: [{ ...el }],
-      canvasSnapshot: activeProject(state),
-      moved: false,
-    };
-
-    const move = (ev) => {
-      if (!startDataRef.current) return;
-      const cx = ev.touches ? ev.touches[0].clientX : ev.clientX;
-      const cy = ev.touches ? ev.touches[0].clientY : ev.clientY;
-      const dx = (cx - startDataRef.current.startX) / state.zoom;
-      const dy = (cy - startDataRef.current.startY) / state.zoom;
-      // A real drag needs ~8 screen pixels of finger travel, so a normal tap never nudges the item.
-      if (!startDataRef.current.moved && Math.hypot(cx - startDataRef.current.startX, cy - startDataRef.current.startY) > 8) {
-        startDataRef.current.moved = true;
-      }
-      if (!startDataRef.current.moved) return;
-
-      const orig = startDataRef.current.origEls[0];
+    let moved = false;
+    trackTransform(e, el, point => {
+      if (!moved && Math.hypot(point.clientX-clientX, point.clientY-clientY) <= 8) return;
+      moved = true;
+      const dx = (point.clientX-clientX) / state.zoom;
+      const dy = (point.clientY-clientY) / state.zoom;
+      const orig = el;
       const proposedX = orig.x + dx;
       const proposedY = orig.y + dy;
       const dragBox = {
@@ -704,44 +737,20 @@ function MobileCanvasArea({ wide=false, wordPreview, showActions, fadePreview, f
         cx: proposedX + orig.w / 2, cy: proposedY + orig.h / 2,
       };
       const others = canvas.elements
-        .filter(x => x.id !== elId)
+        .filter(x => x.id !== elId && !x.hidden)
         .map(x => ({ l: x.x, t: x.y, r: x.x + x.w, b: x.y + x.h,
           cx: x.x + x.w / 2, cy: x.y + x.h / 2 }));
       const canvasBox = { l: 0, t: 0, r: canvas.w, b: canvas.h,
         cx: canvas.w / 2, cy: canvas.h / 2 };
       const snap = computeSnapGuides(dragBox, others, canvasBox, 10 / state.zoom);
       setGuides(snap.guides);
-      dispatch({ type: 'update-element', id: orig.id, transient: true,
-        patch: { x: orig.x + dx + snap.dx, y: orig.y + dy + snap.dy } });
-    };
-
-    const up = () => {
-      endElementGesture.current = null;
-      setGuides([]);
-      const sd = startDataRef.current;
-      if (sd?.moved) {
-        dispatch({ type: 'commit-transient', snapshot: sd.canvasSnapshot });
-      }
-      startDataRef.current = null;
-      window.removeEventListener('touchmove', move);
-      window.removeEventListener('touchend', up);
-      window.removeEventListener('touchcancel', up);
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
-    };
-
-    endElementGesture.current = up;
-    window.addEventListener('touchmove', move, { passive: false });
-    window.addEventListener('touchend', up);
-    window.addEventListener('touchcancel', up);
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
+      return {x:orig.x + dx + snap.dx, y:orig.y + dy + snap.dy};
+    });
   };
 
   const startResize = (e, elId, handleKey) => {
     e.preventDefault();
+    if (endElementGesture.current || gestureRef.current || (e.touches && e.touches.length !== 1)) return;
     e.stopPropagation();
     const el = canvas.elements.find(x => x.id === elId);
     if (!el || el.locked) return;
@@ -750,12 +759,9 @@ function MobileCanvasArea({ wide=false, wordPreview, showActions, fadePreview, f
     const startData = {
       startX: clientX, startY: clientY,
       orig: { ...el },
-      canvasSnapshot: activeProject(state),
       handle: handleKey,
     };
-    const move = (ev) => {
-      const cx = ev.touches ? ev.touches[0].clientX : ev.clientX;
-      const cy = ev.touches ? ev.touches[0].clientY : ev.clientY;
+    trackTransform(e, el, ({clientX:cx, clientY:cy}) => {
       const dx = (cx - startData.startX) / state.zoom;
       const dy = (cy - startData.startY) / state.zoom;
       const h = startData.handle;
@@ -783,29 +789,13 @@ function MobileCanvasArea({ wide=false, wordPreview, showActions, fadePreview, f
         patch.y = h.includes('n') ? startData.orig.y + startData.orig.h - patch.h : startData.orig.y;
         patch.fontSize = (startData.orig.fontSize || 24) * factor;
       }
-      dispatch({ type: 'update-element', id: elId, transient: true, patch });
-    };
-    const up = () => {
-      endElementGesture.current = null;
-      dispatch({ type: 'commit-transient', snapshot: startData.canvasSnapshot });
-      window.removeEventListener('touchmove', move);
-      window.removeEventListener('touchend', up);
-      window.removeEventListener('touchcancel', up);
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
-    };
-    endElementGesture.current = up;
-    window.addEventListener('touchmove', move, { passive: false });
-    window.addEventListener('touchend', up);
-    window.addEventListener('touchcancel', up);
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
+      return patch;
+    });
   };
 
   const startRotate = (e, elId) => {
     e.preventDefault();
+    if (endElementGesture.current || gestureRef.current || (e.touches && e.touches.length !== 1)) return;
     e.stopPropagation();
     const el = canvas.elements.find(x => x.id === elId);
     if (!el || el.locked) return;
@@ -817,34 +807,13 @@ function MobileCanvasArea({ wide=false, wordPreview, showActions, fadePreview, f
     const startData = {
       startAngle,
       startRotation: el.rot || 0,
-      canvasSnapshot: activeProject(state),
     };
-    const move = (ev) => {
-      const p = ev.touches ? ev.touches[0] : ev;
-      if (!p) return;
-      if (ev.cancelable) ev.preventDefault();
+    trackTransform(e, el, p => {
       const angle = Math.atan2(p.clientY - centerY, p.clientX - centerX) * 180 / Math.PI;
       let rotation = startData.startRotation + angle - startData.startAngle;
-      if (ev.shiftKey) rotation = Math.round(rotation / 15) * 15;
-      dispatch({ type: 'update-element', id: elId, transient: true, patch: { rot: rotation } });
-    };
-    const up = () => {
-      endElementGesture.current = null;
-      dispatch({ type: 'commit-transient', snapshot: startData.canvasSnapshot });
-      window.removeEventListener('touchmove', move);
-      window.removeEventListener('touchend', up);
-      window.removeEventListener('touchcancel', up);
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
-    };
-    endElementGesture.current = up;
-    window.addEventListener('touchmove', move, { passive: false });
-    window.addEventListener('touchend', up);
-    window.addEventListener('touchcancel', up);
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
+      if (p.shiftKey) rotation = Math.round(rotation / 15) * 15;
+      return {rot:rotation};
+    });
   };
 
   // Stage-level touch (pinch zoom, pan, tap-empty to deselect)
@@ -1292,7 +1261,7 @@ function MobileLibraryDrawer({title,compact=false,verticalArt=false,onClose,onDi
     // Keep asset search independent of the ribbon throughout that transition.
     const searching=compact&&field?.type==='search'&&!!ref.current?.contains(field);
     const keyboard=searching||(typing&&!!ref.current?.contains(field)&&window.innerHeight-height>100);
-    const ribbon=(document.querySelector('.mobile-ribbon-context')||document.querySelector('.wide-strip')||document.querySelector('.mobile-ribbon-dock'))?.getBoundingClientRect().top??top+height;
+    const ribbon=document.querySelector('.studio-wide') ? top+height : (document.querySelector('.mobile-ribbon-context')||document.querySelector('.mobile-ribbon-dock'))?.getBoundingClientRect().top??top+height;
     // Typing gets the space above the keyboard, independent of the moving canvas/ribbon.
     const anchor=keyboard?top+height-8:Math.min(top+height-8,Math.max(top+Math.min(100,height-16),ribbon-6));
     return {height,top,left,anchor,keyboard,searching,panelWidth:Math.min(576,width-(width<640?16:0)),panelLeft:left+(width-Math.min(576,width-(width<640?16:0)))/2,maxHeight:keyboard?Math.max(0,height-16):Math.max(0,Math.min(height*.56,anchor-top-8))};
@@ -2050,12 +2019,13 @@ function PositionTool({ el }) {
   </>;
 }
 
-function MobilePagesOverview({ onClose, inline=false }) {
+function MobilePagesOverview({ onClose, inline=false, wide=false }) {
   const { state, dispatch } = useStore();
   const project = activeProject(state);
   const dialog = meR(null);
   const [menuId, setMenuId] = meS(null);
   const [adding, setAdding] = meS(false);
+  const draggedPage = meR(null);
   const [menuAnchor,setMenuAnchor]=meS({left:8,top:8});
 
   meE(() => {
@@ -2077,14 +2047,29 @@ function MobilePagesOverview({ onClose, inline=false }) {
     onCancel={e => { e.preventDefault(); onClose(); }}>
     <header className="safe-top">
       <h2 id="mobile-pages-title">Slides</h2>
-      {!inline && <button className="icon-btn" aria-label="Close slides" onClick={onClose}><Icon name="x" size={20} /></button>}
+      {(!inline||wide) && <button className="icon-btn" aria-label="Close slides" onClick={onClose}><Icon name="x" size={20} /></button>}
     </header>
     <div className="mobile-pages-grid" onScroll={()=>setMenuId(null)}>
       {project.canvases.map((page, index) => {
         const active = page.id === project.activeCanvasId;
         const menuOpen = menuId === page.id;
         return <section key={page.id} className="mobile-page-tile">
-          <button className="mobile-page-preview" aria-label={`Open slide ${index + 1}`}
+          <button className="mobile-page-preview" draggable={wide}
+            onDragStart={event=>{
+              draggedPage.current=page.id;
+              event.dataTransfer.setData('text/plain',page.id);
+              event.dataTransfer.effectAllowed='move';
+            }}
+            onDragEnd={()=>{draggedPage.current=null;}}
+            onDragOver={event=>{if(draggedPage.current)event.preventDefault();}}
+            onDrop={event=>{
+              const from=project.canvases.findIndex(c=>c.id===draggedPage.current);
+              draggedPage.current=null;
+              if(from<0)return;
+              event.preventDefault();
+              if(from!==index)run({type:'reorder-canvas',from,to:index});
+            }}
+            aria-label={`Open slide ${index + 1}`}
             aria-current={active ? 'page' : undefined} onClick={() => {
               dispatch({ type: 'set-active-canvas', id: page.id });
               onClose();
