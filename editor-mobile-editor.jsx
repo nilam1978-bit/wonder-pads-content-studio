@@ -1583,6 +1583,15 @@ function MobileSlideBackground({ canvas, project, onClose }) {
   const { state, dispatch } = useStore();
   const cta=ctaArtwork(canvas);
   const [mode,setMode] = meS(cta?'cta':null);
+  const cover=coverFill(project,canvas);
+  const showingCta=mode==='cta'||mode==='cta-cover';
+  function matchCover(){
+    // Never extend a cover match to unrelated slides, even after a bulk edit.
+    setAllSlides(false);
+    if(cta){setMode('cta-cover');return;}
+    dispatch({type:'set-slide-background',canvasId:canvas.id,allSlides:false,
+      bg:{type:'color',value:cover},replace:true});
+  }
   const [allSlides,setAllSlides] = meS(false);
   const file = meR(null), uploadVersion = meR(0);
   meE(()=>()=>{uploadVersion.current++;},[]);
@@ -1614,8 +1623,8 @@ function MobileSlideBackground({ canvas, project, onClose }) {
     !florals.some(look=>look.background===bg.bg.value) && (bg.bg.type==='image')===(mode==='images'));
   const choices = [['fill','Fill'],['images','Image'],['looks','Slide looks'],['floral','Floral backgrounds']];
   return <div className="mobile-ribbon-context mobile-design-context">
-    {mode==='cta'&&cta&&<MobileDesignPicker title="CTA colours" onClose={onClose}><CtaColours canvas={canvas} project={project}/></MobileDesignPicker>}
-    {mode && mode!=='cta' && <MobileDesignPicker key={mode} title={choices.find(([id])=>id===mode)[1]} onClose={()=>setMode(null)}>
+    {showingCta&&cta&&<MobileDesignPicker title="CTA colours" onClose={onClose}><CtaColours canvas={canvas} project={project} startWithCover={mode==='cta-cover'}/></MobileDesignPicker>}
+    {mode && !showingCta && <MobileDesignPicker key={mode} title={choices.find(([id])=>id===mode)[1]} onClose={()=>setMode(null)}>
     <div className="mobile-design-panel">
     {mode==='images' ? <>
       <button type="button" className="btn btn-tonal" onClick={()=>file.current.click()}>Upload background image</button>
@@ -1633,6 +1642,9 @@ function MobileSlideBackground({ canvas, project, onClose }) {
         <img src={look.background} alt="" loading="lazy"/><span>{look.name}</span>
       </button>)}
     </div> : <>
+      {cover&&<button type="button" className="btn btn-tonal" onClick={matchCover}>
+        <span aria-hidden="true" className="mobile-ribbon-swatch" style={{background:cover}}/> Match cover
+      </button>}
       <div className="mobile-bg-swatches" role="group" aria-label="Background fills">
         {colors.map(c=>swatch('color',c,'Background colour '+c))}
         {GRADIENTS.map((g,i)=>swatch('gradient',g,'Background gradient '+(i+1)))}
@@ -1650,7 +1662,7 @@ function MobileSlideBackground({ canvas, project, onClose }) {
     </div>
     </MobileDesignPicker>}
     <MobileRibbon label="Background tools" end={<MobileRibbonClose onClose={onClose} label="Close BG"/>}>
-      {cta&&<button type="button" className="mobile-ribbon-tool" aria-expanded={mode==='cta'} onClick={()=>setMode('cta')}>CTA colours</button>}
+      {cta&&<button type="button" className="mobile-ribbon-tool" aria-expanded={showingCta} onClick={()=>setMode('cta')}>CTA colours</button>}
       <SlideScopeChip allSlides={allSlides} onToggle={()=>setAllSlides(value=>!value)} disabled={project.canvases.length<2}/>
       {choices.map(([id,label])=><button type="button" key={id} className="mobile-ribbon-tool"
         aria-expanded={mode===id} onClick={()=>setMode(value=>value===id ? null : id)}>{label}</button>)}
