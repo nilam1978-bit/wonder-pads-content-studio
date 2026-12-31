@@ -284,6 +284,9 @@ function middleRows(copy,count){
 }
 
 function middleTemplateCanvas(canvas,layout,words){
+  if(layout.id==='middle-steps'){
+    try{return stepPages(canvas,words)[0];}catch{/* Keep the thumbnail available for oversized text. */}
+  }
   const elements=[];
   const add=(type,props)=>elements.push(newElement(type,props));
   const rect=(y,x=86,w=908,h=2,fill=layout.ink)=>add('rect',{x,y,w,h,fill,radius:0,contentDecoration:true});

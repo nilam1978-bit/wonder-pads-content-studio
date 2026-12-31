@@ -130,9 +130,9 @@ function contentDraftFromPost(post) {
   return {...prepared,appliedSource:prepared.source,slides:contentCarouselSlides(prepared.slides,prepared.settings)};
 }
 function renderDraftPages(draft,brand){
-  return draft.slides.map((slide,i)=>renderContentSlide(slide,draft.settings,brand,{
+  return draft.slides.map((slide,i)=>generatedSteps(renderContentSlide(slide,draft.settings,brand,{
     slideNumber:i+1,totalSlides:draft.slides.length,qaCoverBadge:i===0&&draft.qaCoverBadge,
-  }));
+  }),slide,draft.settings,brand));
 }
 // Open prepared library content with its default layout, without an intermediate picker.
 function contentProjectFromDraft(draft,brand){
