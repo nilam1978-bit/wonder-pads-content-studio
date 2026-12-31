@@ -639,3 +639,21 @@
 .studio-symbols .mobile-icon-search {position:sticky;top:0;background:white;z-index:1}
 .asset-gallery .illustration-collections button:first-child {font-weight:700}
 .studio-more-art {padding:4px;background:#f8eaf4;color:#78265f;font-size:12px;font-weight:650}
+
+/* iPad only, including Safari with a desktop user agent. */
+.studio-ipad .text-tools .mobile-ribbon-items {gap:2px}
+.studio-ipad .text-tools .mobile-ribbon-items button:has(.mobile-ribbon-font){width:96px}
+.studio-ipad .text-tools .mobile-ribbon-items .mobile-ribbon-tool{padding-inline:5px;font-size:12px}
+.studio-ipad .text-tools .mobile-ribbon-divider{margin:0}
+@media(min-width:640px){
+  .studio-ipad .wide-context .text-tools .compact-controls:has([aria-label="Text size"]){
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 14px;padding:6px 10px;
+  }
+  .studio-ipad .text-tools .compact-controls .mobile-library-scroll{grid-column:1/-1}
+  .studio-ipad .text-tools .mobile-control-card{grid-template-columns:65px minmax(0,1fr)}
+}
+.slide-split{width:min(440px,92vw);max-height:76dvh;overflow:auto;padding:16px;border:1px solid #dfc5d3;border-radius:16px;color:#482437}
+.slide-split label{display:flex;gap:10px;align-items:center;min-height:44px;padding:6px;overflow-wrap:anywhere;border-bottom:1px solid #eee}
+.slide-split input{accent-color:#78265f}
+.slide-split textarea{width:100%;font-size:16px}
+.slide-split footer{display:flex;justify-content:flex-end;gap:8px;position:sticky;bottom:0;background:white;padding:8px}

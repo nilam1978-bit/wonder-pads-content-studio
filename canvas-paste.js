@@ -154,6 +154,13 @@ function CanvasPasteProvider({enabled,children}){
       const snapshot=latest.current,project=activeProject(snapshot),canvas=activeCanvas(snapshot);
       if(project?.id!==request.destination.projectId||canvas?.id!==request.destination.canvasId)return;
       const internal=payload.files?.length?null:internalElements(payload);
+      if(!internal?.length&&!payload.files?.length&&payload.text&&!canvas.elements.length){
+        const words=[{text:payload.text,x:0,y:0}];
+        if(stepCopy(words).explicit){
+          applySteps(dispatch,project,canvas,stepPages(canvas,words));
+          return;
+        }
+      }
       const prepared=Array.isArray(internal)&&internal.length?{elements:internal.map(el=>({...el,id:uid(),x:el.x+20,y:el.y+20})),uploads:[]}:
         await prepareCanvasPaste(payload,canvas,snapshot.brand);
       if(token!==sequence.current)return;

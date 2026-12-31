@@ -889,6 +889,16 @@ function reducer(state, action) {
     }
 
     // ---------- Canvas within active project ----------
+    case 'replace-slide-range': {
+      const project=activeProject(state);
+      const index=project?.canvases.findIndex(c=>c.id===action.id);
+      if(!project||project.id!==action.projectId||index<0||!action.pages.length||index+action.count>project.canvases.length)return state;
+      const canvases=project.canvases.slice();
+      canvases.splice(index,action.count,...action.pages);
+      const next=activeProjectMutate(p=>({...p,canvases,activeCanvasId:action.pages[action.focus].id,
+        projectType:canvases.length>1?'carousel':'post'}));
+      return {...next,selection:[]};
+    }
     case 'update-canvas':
       return activeProjectMutate(proj => {
         const c = proj.canvases.find(c => c.id === action.id);

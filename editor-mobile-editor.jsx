@@ -278,7 +278,7 @@ function MobileEditor({ wide=false, onExit, exitLabel, onPreview, onSource, onRe
   const activeTray = primaryEl && (!primaryEl.locked || tray === 'position') && trayToolsFor(primaryEl).includes(tray) ? tray : null;
 
   return (
-    <div className={wide?'studio-phone-editor studio-wide':'studio-phone-editor'} style={{
+    <div className={(wide?'studio-phone-editor studio-wide':'studio-phone-editor')+(isStudioIPad?' studio-ipad':'')} style={{
       height: 'var(--studio-viewport-height, 100dvh)', width: '100%', overflow: 'hidden',
       display: 'flex', flexDirection: 'column',
       background: 'var(--pink-100)',
@@ -1427,6 +1427,13 @@ function MobileSlideLayout({canvas,project,onClose}){
   const chosenColour=colours.find(look=>look.id===canvas.colourLookId);
   const activeLayout=canvas.mobileLayoutId||canvas.occasionLayoutId||canvas.closingLayoutId;
   function apply(layout,useText=false){
+    if(layout.id==='middle-steps'){
+      const words=useText?canvas.elements.filter(e=>isContentText(e)&&!e.hidden&&!e.locked&&e.text?.trim()):[];
+      try{
+        if(applySteps(dispatch,project,canvas,stepPages(canvas,words)))setPending(null);
+      }catch(error){alert(error.message);}
+      return;
+    }
     const preview=layout.saved?resizeSlideToFit(structuredClone(layout.saved),canvas):layout.look
       ? renderExistingContentLayout(canvas,state.brand,layout,renderKind,chosenColour)
       : templatePreview(canvas,state.brand,layout,useText);
@@ -1793,9 +1800,10 @@ function MobileSelectionTools({ el, activeTool, onTool, allSlides=false, onLayer
   return <>
     {el.type!=='text'&&el.type!=='color-fade'&&<MobileIconAction label="Duplicate element" icon="duplicate" onClick={()=>dispatch({type:'duplicate-elements',ids:[el.id]})}/>}
     {el.type==='text'?<>
+      {el.pointId&&<PointTools el={el}/>}
       <MobileIconAction label="Edit words" icon="edit" disabled={locked} onClick={()=>onTool('words')}/>{divider}
       {tool('Font: '+el.fontFamily,'font',<span className="mobile-ribbon-font">{el.fontFamily}</span>)}
-      <button className={chip+' mobile-ribbon-icon'} aria-label="Font size" title="Font size" aria-expanded={activeTool==='size'} disabled={locked} onClick={()=>onTool('size')}><MobileTextSizeGlyph/></button>
+      <button className={chip+' mobile-ribbon-icon'} aria-label="Font size" title="Font size" aria-expanded={activeTool==='size'} disabled={locked} onClick={()=>onTool('size')}>{isStudioIPad?Math.round(el.fontSize):<MobileTextSizeGlyph/>}</button>
       <button className={chip+' mobile-ribbon-icon mobile-text-colour-tool'} aria-label="Text colour" aria-expanded={activeTool==='colour'} disabled={locked} onClick={()=>onTool('colour')}><MobileTextColourGlyph color={el.color}/></button>
       {divider}
       <button className={chip+' mobile-ribbon-icon'} aria-label="Bold" aria-pressed={isBoldText(el)} disabled={locked||!boldWeightFor(el.fontFamily)} onClick={()=>change(toggleBoldPatch(el))}><b>B</b></button>
@@ -2032,6 +2040,13 @@ function MobilePagesOverview({ onClose, inline=false, wide=false }) {
   const [menuId, setMenuId] = meS(null);
   const [adding, setAdding] = meS(false);
   const draggedPage = meR(null);
+  const [split,setSplit]=meS(null);
+  const merge=index=>{
+    const first=project.canvases[index],last=project.canvases[index+1];
+    const page=mergePages(first,last);
+    if(page)replaceSlides(dispatch,project,first,[page],2);
+    setMenuId(null);
+  };
   const [menuAnchor,setMenuAnchor]=meS({left:8,top:8});
 
   meE(() => {
@@ -2047,7 +2062,7 @@ function MobilePagesOverview({ onClose, inline=false, wide=false }) {
     setMenuId(null);
   };
 
-  meE(()=>{if(!inline)return;const escape=event=>{if(event.key==='Escape'){event.stopPropagation();if(menuId)setMenuId(null);else onClose();}};document.addEventListener('keydown',escape);return()=>document.removeEventListener('keydown',escape);},[inline,menuId,onClose]);
+  meE(()=>{if(!inline||split)return;const escape=event=>{if(event.key==='Escape'){event.stopPropagation();if(menuId)setMenuId(null);else onClose();}};document.addEventListener('keydown',escape);return()=>document.removeEventListener('keydown',escape);},[inline,menuId,onClose,split]);
   const Surface=inline?'section':'dialog';
   return <Surface ref={dialog} className={'mobile-pages-overview'+(inline?' mobile-pages-workspace':'')} aria-labelledby="mobile-pages-title" role={inline?'region':undefined} onPointerDown={event=>{if(!event.target.closest('.mobile-page-actions,.mobile-page-caption button'))setMenuId(null);}}
     onCancel={e => { e.preventDefault(); onClose(); }}>
@@ -2055,6 +2070,10 @@ function MobilePagesOverview({ onClose, inline=false, wide=false }) {
       <h2 id="mobile-pages-title">Slides</h2>
       {(!inline||wide) && <button className="icon-btn" aria-label="Close slides" onClick={onClose}><Icon name="x" size={20} /></button>}
     </header>
+    {split&&<SplitSlideDialog page={split} close={()=>setSplit(null)} done={pages=>{
+      replaceSlides(dispatch,project,split,pages,1,1);
+      setSplit(null);
+    }}/>}
     <div className="mobile-pages-grid" onScroll={()=>setMenuId(null)}>
       {project.canvases.map((page, index) => {
         const active = page.id === project.activeCanvasId;
@@ -2093,6 +2112,9 @@ function MobilePagesOverview({ onClose, inline=false, wide=false }) {
             <button onClick={() => run({ type: 'duplicate-canvas', id: page.id })}><Icon name="duplicate" size={16}/>Duplicate slide</button>
             <button disabled={index === 0} onClick={() => run({ type: 'reorder-canvas', from: index, to: index - 1 })}><Icon name="arrow_up" size={16}/>Move earlier</button>
             <button disabled={index === project.canvases.length - 1} onClick={() => run({ type: 'reorder-canvas', from: index, to: index + 1 })}><Icon name="arrow_down" size={16}/>Move later</button>
+            <button disabled={!index} onClick={()=>merge(index-1)}>Merge with previous</button>
+            <button disabled={index===project.canvases.length-1} onClick={()=>merge(index)}>Merge with next</button>
+            <button disabled={!canSplitPage(page)} onClick={()=>{setMenuId(null);setSplit(page);}}>Split slide</button>
             <button className="mobile-slide-clear" disabled={page.elements.length === 0} onClick={() => {
               if (confirm('Remove all elements on this slide?')) run({ type: 'update-canvas', id: page.id, patch: { elements: [] } });
             }}><Icon name="x" size={16}/>Clear slide</button>

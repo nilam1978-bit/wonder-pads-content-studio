@@ -64,6 +64,11 @@ function CompactTextEditor({el,onDone,preview,setPreview}){
   const finish=()=>{commit();onDone();};
   return React.createElement('section',{className:'compact-word-editor','aria-label':'Edit text controls',onKeyDown:event=>{event.stopPropagation();if(event.key==='Escape'){event.preventDefault();mode?reset():finish();}}},
     h('header',null,h('strong',null,'Edit text'),
+      canEdit&&!mode&&!el.pointId&&button('Split here',()=>{
+        const at=field.current.selectionStart;
+        if(!splitAtCaret(state,dispatch,el,at))warn('Place the cursor between words first.');
+        else onDone();
+      },{onMouseDown:e=>e.preventDefault()}),
       canEdit&&button('✧ AI Edit',()=>reset(mode?'':'actions'),{className:'word-ai-toggle','aria-expanded':!!mode}),
       !['review','busy'].includes(mode)&&button('Done',finish,{className:'btn btn-primary',style:{marginLeft:'auto'},onMouseDown:event=>event.preventDefault()})),
     controls,error&&h('small',{role:'alert'},error),
