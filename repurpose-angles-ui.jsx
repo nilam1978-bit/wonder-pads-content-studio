@@ -279,12 +279,9 @@ function RepurposeScreen({embedded}={}) {
     {pickingPost && <RepurposeLibraryPicker onClose={() => setPickingPost(false)} onPick={choosePost}/>}
     <main className="simple-content"><div className="simple-inner rp-angle-main">
       <RewriteStyles/>
-      <section className="rewrite-card">
-        <header><strong>Your words</strong>
-          <button disabled={!!busy} onClick={()=>setPickingPost(true)}>From Library</button>
-          <button disabled={!!busy||(!source&&!versions.length)} onClick={newIdea}>New</button>
-        </header>
-        <textarea aria-label="Your words" rows={3} placeholder="Paste or type your text…" value={source} disabled={!!busy} onChange={e=>patch({source:e.target.value})}/>
+      <section className="rewrite-card rewrite-source">
+        <RewriteInput key={ideaId} onPick={()=>setPickingPost(true)} onNew={newIdea}
+          canReset={!!source||!!versions.length} value={source} busy={!!busy} onChange={source=>patch({source})}/>
         <strong>Rewrite as</strong>
         <div className="rewrite-tones">{Object.entries(REPURPOSE_ANGLES).map(([id,tone])=>
           <button key={id} disabled={!!busy} aria-pressed={angles.includes(id)} onClick={()=>toggleAngle(id)}>{tone.label}</button>)}</div>
@@ -299,6 +296,24 @@ function RepurposeScreen({embedded}={}) {
   </div>;
 }
 
+function RewriteInput({value,busy,onChange,onPick,onNew,canReset}){
+  const [expanded,setExpanded]=React.useState(false);
+  return <>
+    <header><strong>Your words</strong>
+      <button type="button" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}
+        onMouseDown={e=>e.preventDefault()}>{expanded?'Collapse':'Expand'}</button>
+      <button disabled={busy} onClick={onPick}>From Library</button>
+      <button disabled={busy||!canReset} onClick={onNew}>New</button>
+    </header>
+    <div className="rewrite-field" data-expanded={expanded}>
+      {/* Measure wrapped lines on older Safari too. Keep the final empty line after Enter. */}
+      <div className="rewrite-measure" aria-hidden="true">{value+' '}</div>
+      <textarea aria-label="Your words" placeholder="Paste or type your text…" value={value}
+        disabled={busy} onChange={e=>onChange(e.target.value)}/>
+    </div>
+  </>;
+}
+
 function RewriteStyles(){
   return (      <style>{`
         .rp-angle-main .rewrite-card{padding:12px;border-radius:16px;background:white;border:1px solid #efd8e7;min-width:0;display:grid;gap:8px;color:#53203e}
@@ -306,6 +321,15 @@ function RewriteStyles(){
         .rewrite-card header strong{flex:1;overflow-wrap:anywhere;font-size:14px}
         .rewrite-card button{border:1px solid #ead1e2;border-radius:10px;min-height:38px;padding:5px 8px;background:white;color:#76265b;font-weight:600;font-size:13px}
         .rewrite-card header button{min-width:36px;display:grid;place-items:center}
+        .rp-angle-main .rewrite-source{background:transparent;padding:0;border:0;grid-template-columns:minmax(0,1fr)}
+        .rewrite-source header{flex-wrap:wrap}
+        .rewrite-source header strong{min-width:82px}
+        .rewrite-field{position:relative;min-height:200px;max-height:max(200px,42vh);max-height:max(200px,42dvh);overflow:hidden}
+        .rewrite-field[data-expanded=true]{height:70vh;height:70dvh;max-height:none}
+        .rewrite-field .rewrite-measure,.rewrite-field textarea{box-sizing:border-box;width:100%;border:1px solid transparent;padding:12px;font:16px/1.45 Montserrat,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere}
+        .rewrite-field .rewrite-measure{visibility:hidden;pointer-events:none;user-select:none}
+        .rewrite-field textarea{position:absolute;inset:0;height:100%;resize:none;border-color:#ddc5d6;border-radius:12px}
+        .rewrite-field:focus-within{box-shadow:0 0 0 2px #78265f;border-radius:12px}
         .rewrite-card footer button{flex:1;background:#fcf1f8}
         .rewrite-card p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.5;margin:0;color:#372534}
         .rewrite-tones{flex-wrap:wrap}
