@@ -1353,10 +1353,6 @@ function MobileDesignPicker({ title, onClose, headerChoices, children }) {
   </section>;
 }
 
-function mobileSlideLooks(){
-  return CONTENT_LOOKS.filter(look=>look.id!=='blank'&&!look.background);
-}
-
 const MOBILE_EVERYDAY_LAYOUTS=[...MIDDLE_TEMPLATES,...KIT_COVERS];
 
 function isMobileClosingSlide(canvas,project){
@@ -1621,7 +1617,7 @@ function MobileSlideBackground({ canvas, project, onClose }) {
   const uploads = [...new Set(state.uploads||[])].filter(src=>!florals.some(look=>look.background===src));
   const saved = (state.savedBackgrounds||[]).filter(bg=>bg.kind==='bg-only' &&
     !florals.some(look=>look.background===bg.bg.value) && (bg.bg.type==='image')===(mode==='images'));
-  const choices = [['fill','Fill'],['images','Image'],['looks','Slide looks'],['floral','Floral backgrounds']];
+  const choices = [['fill','Fill'],['images','Image'],['floral','Floral backgrounds']];
   return <div className="mobile-ribbon-context mobile-design-context">
     {showingCta&&cta&&<MobileDesignPicker title="CTA colours" onClose={onClose}><CtaColours canvas={canvas} project={project} startWithCover={mode==='cta-cover'}/></MobileDesignPicker>}
     {mode && !showingCta && <MobileDesignPicker key={mode} title={choices.find(([id])=>id===mode)[1]} onClose={()=>setMode(null)}>
@@ -1630,13 +1626,7 @@ function MobileSlideBackground({ canvas, project, onClose }) {
       <button type="button" className="btn btn-tonal" onClick={()=>file.current.click()}>Upload background image</button>
       <input ref={file} hidden type="file" accept="image/*" aria-label="Background image file" onChange={upload}/>
       <div className="mobile-bg-image-grid">{uploads.map((src,i)=>swatch('image',src,'Use background image '+(i+1)))}</div>
-    </> : mode==='looks' ? <div className="studio-colour-grid" aria-label="Slide looks">
-      {mobileSlideLooks().map(look=><button type="button" key={look.id} className="mobile-slide-style"
-        aria-pressed={canvas.colourLookId===look.id} style={{background:look.bg,color:look.ink}}
-        onClick={()=>dispatch({type:'set-slide-background',canvasId:canvas.id,allSlides,bg:{type:'color',value:look.bg},ink:look.ink,lookId:look.id})}>
-        <strong>{look.name}</strong>
-      </button>)}
-    </div> : mode==='floral' ? <div className="mobile-floral-grid" aria-label="Wonder Pads floral backgrounds">
+    </> : mode==='floral' ? <div className="mobile-floral-grid" aria-label="Wonder Pads floral backgrounds">
       {florals.map(look=><button type="button" key={look.id} className="mobile-floral-choice"
         aria-pressed={canvas.bg?.type==='image' && canvas.bg.value===look.background} onClick={()=>choose('image',look.background)}>
         <img src={look.background} alt="" loading="lazy"/><span>{look.name}</span>
