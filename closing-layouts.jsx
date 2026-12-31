@@ -250,6 +250,98 @@ function originalCta(id){
   // Keep the legacy image registry for colour edits on previously saved posts.
   return id==='helpful-phone' ? originalCtaImages[id] : null;
 }
+// Canva Content 4×5. Keep these separate from cover presets and closing slides.
+const MIDDLE_TEMPLATES=[
+  {id:'middle-education',name:'Educational',middle:true,bg:'#dde5d5',ink:'#31513c',
+    label:'CLOTH PAD GUIDE / 01',title:'Cotton side up',
+    copy:'The soft cotton topper sits against your skin.\nThe backing rests on your underwear.',
+    art:'wp-original-check-comfort-and-pad-placement'},
+  {id:'middle-steps',name:'Steps',middle:true,bg:'#fff9fc',ink:'#78265f',
+    label:'GETTING STARTED / 02',title:'Check the fit',
+    rows:[['Place','Lay the pad along your underwear.'],['Snap','Wrap the wings underneath and fasten.'],
+      ['Adjust','Walk a few steps. Shift the pad if needed.']]},
+  {id:'middle-explanation',name:'Explanation',middle:true,bg:'#f8e6ef',ink:'#361929',
+    label:'PAD CARE / 03',title:'Dry first,\nthen store',
+    copy:'The outside can feel dry while the\nmiddle is still damp. Give the thickest\npart a gentle squeeze before you fold.',
+    art:'floral-cute-floral-cloth-pad-drying-rack'},
+  {id:'middle-compare',name:'Compare',middle:true,bg:'#fff9fc',ink:'#31513c',
+    label:'THE FIT GUIDE / 04',title:'Length or width?',
+    rows:[['Length','How far the pad reaches from front to back.'],
+      ['Width','How much space the pad takes up across\nyour underwear.']]}
+];
+
+function middleRows(copy,count){
+  // Group complete lines or sentences in order. Never truncate extra points.
+  let lines=copy.split(/\n+/).filter(Boolean);
+  if(lines.length<count)lines=lines.flatMap(line=>line.split(/(?<=[.!?])\s+/));
+  return Array.from({length:count},(_,i)=>{
+    const group=lines.splice(0,Math.ceil(lines.length/(count-i)));
+    const label=group[0]?.match(/^(.{1,28}:)\s+(.+)$/);
+    if(label)return [label[1],[label[2],...group.slice(1)].join('\n')];
+    if(group.length>1&&group[0].length<25&&!/[.!?]$/.test(group[0]))return [group.shift(),group.join('\n')];
+    return ['',group.join('\n')];
+  });
+}
+
+function middleTemplateCanvas(canvas,layout,words){
+  const elements=[];
+  const add=(type,props)=>elements.push(newElement(type,props));
+  const rect=(y,x=86,w=908,h=2,fill=layout.ink)=>add('rect',{x,y,w,h,fill,radius:0,contentDecoration:true});
+  const text=(role,value,x,y,w,maxHeight,fontSize,fontFamily='Josefin Sans',style={})=>{
+    if(!value)return;
+    const el=newElement('text',{__role:role,text:value,x,y,w,fontSize,fontFamily,
+      color:layout.ink,align:'left',lineHeight:1.26,...style});
+    if(textLayout(el).height>maxHeight)el.fontSize=fitTextSize(el,maxHeight);
+    el.h=textLayout(el).height;
+    elements.push(el);
+  };
+  const label=words.find(e=>slideFontRole(e,canvas)==='eyebrow');
+  const content=words.filter(e=>e!==label).sort((a,b)=>a.y-b.y||a.x-b.x);
+  const heading=content.find(e=>slideFontRole(e,canvas)==='heading')||content[0];
+  const copy=content.filter(e=>e!==heading).map(e=>e.text).join('\n');
+  const custom=!!content.length;
+  const title=heading?.text||layout.title;
+  const body=custom?copy:layout.copy;
+  const serif={italic:true,lineHeight:1.08};
+  const bold={fontWeight:700,lineHeight:1.08};
+  add('image',{src:'assets/layouts/logo-small.webp',x:856,y:60,w:146,h:146,radius:73,role:'logo',fromBrand:true});
+  text('eyebrow',custom?label?.text:layout.label,86,107,745,100,27,'Montserrat',{...bold,letterSpacing:3});
+  if(layout.art){
+    const side=layout.id==='middle-explanation';
+    // Give longer educational copy more space above a smaller illustration.
+    const longCopy=!side&&custom&&(body.length>100||body.split('\n').length>2);
+    const size=side?398:longCopy?300:498;
+    text('heading',title,86,side?261:257,side?506:908,side?420:185,side?112:110,'Instrument Serif',serif);
+    add('image',{src:'assets/stickers/'+layout.art+'.webp',stickerId:layout.art,
+      x:side?592:(1080-size)/2,y:side?267:1126-size,w:size,h:size,imageFit:'contain',contentDecoration:true});
+    text('body',body,86,side?734:456,908,side?450:longCopy?350:166,side?48:43);
+  }else{
+    const steps=layout.id==='middle-steps';
+    text('heading',title,86,steps?265:263,908,180,steps?98:97,'DM Serif Display',{lineHeight:1.08});
+    const rows=custom?middleRows(copy,layout.rows.length):layout.rows;
+    rows.forEach(([name,detail],i)=>{
+      if(steps){
+        const y=458+222*i;
+        rect(y);
+        text('number','0'+(i+1),86,y+26,100,100,62,'Instrument Serif',serif);
+        text('sub',name,220,y+26,765,73,45,'Montserrat',bold);
+        text('body',detail,220,y+(name?103:30),765,name?110:177,36);
+      }else{
+        const y=480+337*i;
+        rect(y,75,930,295,i?'#f8e6ef':'#dde5d5');
+        text('sub',name,125,y+36,820,90,56,'Montserrat',bold);
+        text('body',detail,125,y+(name?132:40),830,name?150:220,38);
+      }
+    });
+  }
+  rect(1210);
+  text('instagram','@ecoclothpad',86,1242,435,60,32,'Josefin Sans',{fromBrand:true,brandSlot:'instagram'});
+  text('website','wonder-pads.com',545,1242,449,60,32,'Josefin Sans',{align:'right',fromBrand:true,brandSlot:'website'});
+  return resizeSlideToFit({...canvas,w:1080,h:1350,bg:{type:'color',value:layout.bg},elements,
+    occasionLayoutId:null,closingLayoutId:null,mobileLayoutId:layout.id},canvas);
+}
+Object.assign(window,{MIDDLE_TEMPLATES});
+
 function templatePreview(canvas,brand,layout,useText=false){
   if(originalCta(layout.id))useText=false;
   const elements=useText?canvas.elements.filter(el=>el.type==='text'&&!el.hidden&&!el.locked&&
@@ -257,6 +349,7 @@ function templatePreview(canvas,brand,layout,useText=false){
     !el.endpointDecoration&&!el.engagementAction&&(!el.closingPart||el.closingPart==='words')&&
     !['swipe','number','counter','engagementLabel','handles','handle','website','instagram'].includes(el.__role)&&
     el.text?.trim()).map(el=>({...el,closingSample:undefined})):[];
+  if(layout.middle)return middleTemplateCanvas(canvas,layout,elements);
   if(layout.id==='market-day'||layout.id==='market-invite')
     elements.push(...canvas.elements.filter(el=>el.closingPart==='event'&&!el.hidden));
   return renderLayoutPreview({...canvas,elements,bg:{type:'color',value:layout.bg||'#ffffff'},

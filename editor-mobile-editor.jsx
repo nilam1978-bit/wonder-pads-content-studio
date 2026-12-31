@@ -1357,7 +1357,7 @@ function mobileSlideLooks(){
   return CONTENT_LOOKS.filter(look=>look.id!=='blank'&&!look.background);
 }
 
-const MOBILE_EVERYDAY_LAYOUTS=KIT_COVERS;
+const MOBILE_EVERYDAY_LAYOUTS=[...MIDDLE_TEMPLATES,...KIT_COVERS];
 
 function isMobileClosingSlide(canvas,project){
   return !!canvas&&(canvas.slideKind==='cta'||canvas.standardCta||
@@ -1374,6 +1374,12 @@ function mobileLayoutChoices(tab,kind,canvas,project){
   const title=words.find(e=>slideFontRole(e,canvas)==='heading')||words[0];
   const heading=title?.text||'';
   const body=words.filter(e=>e!==title).map(e=>e.text).join('\n');
+  if(kind==='content'){
+    const first=/\b(vs|versus|compare|difference|or)\b/i.test(heading)?'middle-compare'
+      :/\bsteps?\b|(?:^|\n)\s*(?:\d+[.)]|[-•])\s/i.test(heading+'\n'+body)?'middle-steps'
+      :body.length>100?'middle-explanation':'middle-education';
+    return [...MIDDLE_TEMPLATES].sort((a,b)=>Number(b.id===first)-Number(a.id===first));
+  }
   const settings=project.contentWorkspaceSettings||{};
   const hints=libraryLayoutHints({title:kind==='hook'?heading:project.name});
   const ids=rankedLayouts(kind,heading,body,{...hints,...settings,topicId:canvas.topicId||settings.topicId||hints.topicId});
