@@ -247,9 +247,9 @@ const originalCtaImages = {
   "share-guide": "closing-art/share-guide.webp"
 };
 function originalCta(id){
-  // Older cover pairs still request the retired print CTA.
-  if(id==='find-your-print')id='favourite-print';
-  return Object.hasOwn(originalCtaImages,id)?originalCtaImages[id]:null;}
+  // Keep the legacy image registry for colour edits on previously saved posts.
+  return id==='helpful-phone' ? originalCtaImages[id] : null;
+}
 function templatePreview(canvas,brand,layout,useText=false){
   if(originalCta(layout.id))useText=false;
   const elements=useText?canvas.elements.filter(el=>el.type==='text'&&!el.hidden&&!el.locked&&
@@ -265,7 +265,8 @@ function templatePreview(canvas,brand,layout,useText=false){
 
 function renderLayoutPreview(canvas, brand, layout, options) {
   try {
-    const master=STUDIO_MASTERS.find(m=>m.id===layout.id);
+    const id=layout.id==='find-your-print'?'favourite-print':layout.id;
+    const master=STUDIO_MASTERS.find(m=>m.id===id);
     if(master)return studioMasterCanvas(canvas,brand,master,options);
     return (layout.starter ? starterSlideLayoutCanvas : layout.kind ? occasionLayoutCanvas : closingLayoutCanvas)(canvas, brand, layout, options);
   } catch (error) {
@@ -409,69 +410,14 @@ function SlideLayoutsPanel({ canvas, mode, onApplied, allowPairs = false }) {
 // Master coordinates are in Canva's 1080 × 1350 design space.
 // Each item becomes a normal editable layer, with no remote Canva dependency.
 function studioMasterChoices(kind, existing) {
-  const masters=STUDIO_MASTERS.filter(m=>m.kind===kind&&m.id!=='find-your-print');
+  const masters=STUDIO_MASTERS.filter(m=>m.kind===kind);
   existing=existing.filter(item=>item.id!=='find-your-print');
   const originals=new Map(existing.map(item=>[item.id,item]));
   return [...masters.map(m=>({...originals.get(m.id),id:m.id,name:m.name,studioMaster:true})),
     ...existing.filter(item=>!masters.some(m=>m.id===item.id))];
 }
 
-// Coordinates are in the original 1080 x 1350 Canva page.
-// Only cover the printed headline when the user requests editable wording.
-const studioCoverArt = {
-  'large-text':['#dee5d5',150,370,780,336,130,'Chewy'],
-  editorial:['#fffafc',45,340,945,420,170,'Instrument Serif','left',true],
-  statement:['#78265f',80,290,920,500,138,'Josefin Sans','left'],
-  framed:['#f8e6ee',65,280,950,480,137,'Libre Baskerville'],
-  'order-note':['#fffafc',275,245,530,118,100,'Instrument Serif','center',true],
-  dispatch:['#f8e6ee',300,238,480,135,102,'Instrument Serif','center',true],
-  stock:['#fffafc',269,240,520,134,102,'Instrument Serif','center',true],
-  fabrics:['#dee5d5',222,240,613,238,101,'Instrument Serif','center',true],
-  'market-invite':['#fffaee',279,333,550,217,94,'DM Serif Display'],
-  'market-day':['#fef9ed',164,395,738,129,117,'Instrument Serif','center',true]
-};
-function studioCoverCanvas(canvas,master,keepWords,generated){
-  const [fill,x,y,w,h,size,font,align='center',italic=false]=studioCoverArt[master.id];
-  const elements=[];
-  const art=(type,opts)=>elements.push(newElement(type,{studioMaster:true,closingPart:'decoration',...opts}));
-  art('image',{src:'cover-art/'+master.id+'.webp',x:0,y:0,w:1080,h:1350,locked:true});
-  const mask=(x,y,w,h,fill)=>art('rect',{x,y,w,h,fill,radius:0,locked:true});
-  function field(role,text,x,y,w,h,fontSize,fontFamily,color,align,italic=false,bold=false){
-    const el=newElement('text',{text,x,y,w,h,fontSize,fontFamily,color,align,italic,
-      fontWeight:bold?700:400,lineHeight:1.06,letterSpacing:0,__role:role,
-      studioMaster:true,closingPart:role==='heading'?'words':'event'});
-    while(el.fontSize>12&&textLayout(el).height>h)el.fontSize--;
-    el.h=textLayout(el).height;
-    el.y+=(h-el.h)/2;
-    elements.push(el);
-  }
-  if(keepWords||generated){
-    const words=canvas.elements.filter(e=>e.type==='text'&&!e.hidden&&!e.locked&&!e.fromBrand&&
-      !e.endpointDecoration&&(!e.closingPart||e.closingPart==='words')&&e.text?.trim()&&
-      !['eyebrow','number','counter','swipe','website','instagram','handle'].includes(e.__role));
-    const hook=words.find(e=>e.__role==='heading')||words[0];
-    const sample=master.words.find(row=>row[0]==='heading');
-    mask(x,y,w,h,fill);
-    field('heading',hook?.text||sample[1],x+8,y,w-16,h,size,font,sample[8],align,italic);
-  }
-  if(master.id==='market-day'){
-    mask(221,281,490,60,'#dae6d7');
-    mask(94,880,145,68,fill);
-  }
-  for(const [role,sample,fx,fy,fw,fh,fs,family,ink,alignment,slant,bold] of master.words){
-    if(!role.startsWith('event'))continue;
-    const previous=canvas.elements.find(e=>e.closingPart==='event'&&e.__role===role);
-    field(role,previous?.text||sample,fx,fy,master.id==='market-invite'?385:fw,fh,fs,
-      master.id==='market-day'?'Libre Baskerville':family,ink,alignment,slant,bold);
-  }
-  return {...canvas,bg:{type:'color',value:master.bg},mobileLayoutId:master.id,
-    closingLayoutId:null,occasionLayoutId:master.id,
-    elements:resizeSlideToFit({w:1080,h:1350,elements},canvas).elements};
-}
-
 function studioMasterCanvas(canvas,brand,master,{keepWords=false,generated=false}={}) {
-  if(master.kind==='hook'&&Object.hasOwn(studioCoverArt,master.id)&&!generated)
-    return studioCoverCanvas(canvas,master,keepWords,generated);
   const src=master.kind==='cta'&&originalCta(master.id);
   if(src){
     const scale=Math.min(canvas.w/1080,canvas.h/1350);
@@ -498,23 +444,24 @@ function studioMasterCanvas(canvas,brand,master,{keepWords=false,generated=false
   const heading=words.find(e=>e!==eyebrow&&slideFontRole(e,canvas)==='heading')||words.find(e=>e!==eyebrow);
   const body=words.filter(e=>e!==heading&&e!==eyebrow);
   const badge=retained.some(e=>e.qaCoverBadge);
-  for(const [x,y,w,h,fill,radius] of master.rects)add('rect',{x,y,w,h,fill,radius});
-  for(const [id,x,y,w,h] of master.pics){
-    if(id==='logo'){
-      if(brand.logo)add('image',{x,y,w,h,src:brand.logo,role:'logo',radius:9999,fromBrand:true});
-      continue;
-    }
-    const item=FLORAL_STICKERS.find(a=>a.id===id);
-    if(!item)continue;
-    const width=Math.min(w,h*item.width/item.height);
-    add('image',illustrationPatch(item,x+(w-width)/2,y+(h-width*item.height/item.width)/2,width));
-  }
+  const drawRect=([x,y,w,h,fill,radius,style])=>add('rect',{x,y,w,h,fill,radius,...style});
+  const drawPicture=([asset,x,y,w,h,rot=0,radius=0])=>{
+    const logo=asset==='logo'||asset==='logo-small';
+    add('image',{x,y,w,h,rot,radius,src:'assets/layouts/'+asset+'.webp',
+      imageFit:asset==='logo'?'contain':'cover',name:asset,
+      ...(logo?{role:'logo',fromBrand:true}:{})});
+  };
+  const behind=master.behind||0;
+  master.pics.slice(0,behind).forEach(drawPicture);
+  master.rects.forEach(drawRect);
+  master.pics.slice(behind).forEach(drawPicture);
+  master.overlay?.forEach(drawRect);
   const slots=new Set(master.words.map(row=>row[0]));
   if(!hookOnly&&eyebrow&&!slots.has('eyebrow'))retained.push(eyebrow);
   const rows=!hookOnly&&master.id==='market-invite'&&body.length
     ? [...master.words,['body','',114,557,466,123,36,'Montserrat','#31513c','left',false,false]]
     : master.words;
-  for(const [role,sample,x,y,w,h,size,fontFamily,color,align,italic,bold] of rows){
+  for(const [role,sample,x,y,w,h,size,fontFamily,color,align,italic,bold,rot=0] of rows){
     const eventField=['eventDate','eventTime','eventVenue'].includes(role);
     const editable=['heading','body','eyebrow'].includes(role);
     const contact=['website','instagram'].includes(role);
@@ -525,13 +472,14 @@ function studioMasterCanvas(canvas,brand,master,{keepWords=false,generated=false
     const extra=role==='body'&&sources.length&&master.pics.length===1&&master.pics[0][0]==='logo'?Math.max(0,1170-y-h):0;
     const available=(h+extra)/list.length;
     list.forEach((source,index)=>{
-      const text=source?.text||(contact&&brand.handles?.find(entry=>entry.platform===role)?.value)||sample;
+      const event=eventField&&canvas.elements.find(e=>e.closingPart==='event'&&e.__role===role&&!e.hidden);
+      const text=event?.text??(source?.text||(contact&&brand.handles?.find(entry=>entry.platform===role)?.value)||sample);
       const el=newElement('text',{...source,text,x,y:y+index*available,w,h:available,fontFamily,fontSize:size,
-        fontWeight:bold?700:400,color,align,italic,lineHeight:1.1,letterSpacing:0,rot:0,
+        fontWeight:bold?700:400,color,align,italic,lineHeight:1.08,letterSpacing:0,rot,
         __role:source?.__role||role,studioMaster:true,closingPart:eventField?'event':editable?'words':contact?'handle':'action',
         closingSample:source?undefined:sample,endpointDecoration:!editable&&!eventField,
         ...(contact?{fromBrand:true,brandSlot:role}:{})});
-      while(el.fontSize>12&&textLayout(el).height>available+3)el.fontSize--;
+      if(textLayout(el).height>available+3)el.fontSize=Math.max(12,fitTextSize(el,available+3));
       el.h=textLayout(el).height;
       el.y+=Math.max(0,(h/list.length-el.h)/2);
       elements.push(el);
@@ -543,33 +491,563 @@ function studioMasterCanvas(canvas,brand,master,{keepWords=false,generated=false
     elements:[...retained.filter(e=>!e.qaCoverBadge),...fitted,...retained.filter(e=>e.qaCoverBadge)]};
 }
 
+// 1080 × 1350. Pictures use [asset, x, y, width, height, rotation?, radius?].
+// Text uses [role, copy, x, y, width, height, size, family, colour, alignment, italic, bold, rotation?].
 const STUDIO_MASTERS = [
-  {"id": "large-text", "name": "Large text", "kind": "hook", "bg": "#dde5d5", "rects": [[86, 1210, 908, 2, "#31513c", 0]], "pics": [["logo", 856, 60, 146, 146]], "words": [["eyebrow", "CLOTH PAD GUIDE", 86, 111, 745, 34, 27, "Montserrat", "#31513c", "left", false, true], ["heading", "Which side goes\nagainst your skin?", 86, 318, 908, 238, 110, "Instrument Serif", "#31513c", "center", true, false], ["body", "A simple guide to wearing\nyour first cloth pad.", 86, 795, 908, 126, 50, "Montserrat", "#31513c", "center", false, false], ["instagram", "@ecoclothpad", 86, 1246, 435, 40, 32, "Montserrat", "#31513c", "left", false, false], ["website", "wonder-pads.com", 545, 1246, 449, 40, 32, "Montserrat", "#31513c", "right", false, false]]},
-  {"id": "editorial", "name": "Editorial", "kind": "hook", "bg": "#fff9fc", "rects": [[86, 1210, 908, 2, "#78265f", 0]], "pics": [["logo", 856, 60, 146, 146]], "words": [["eyebrow", "FROM MY SEWING TABLE", 86, 111, 745, 34, 27, "Montserrat", "#78265f", "left", false, true], ["heading", "Why I make\npads to order", 86, 275, 883, 331, 145, "Instrument Serif", "#78265f", "left", true, false], ["body", "Two people can wear the same size\nand still want a different fit.", 86, 675, 908, 118, 47, "Montserrat", "#78265f", "left", false, false], ["instagram", "@ecoclothpad", 86, 1246, 435, 40, 32, "Montserrat", "#78265f", "left", false, false], ["website", "wonder-pads.com", 545, 1246, 449, 40, 32, "Montserrat", "#78265f", "right", false, false]]},
-  {"id": "statement", "name": "Statement", "kind": "hook", "bg": "#78265f", "rects": [[86, 1210, 908, 2, "#fff9fc", 0]], "pics": [["logo", 856, 60, 146, 146]], "words": [["eyebrow", "Q&A / FIT", 86, 111, 745, 34, 27, "Montserrat", "#fff9fc", "left", false, true], ["heading", "Longer pads.\nMore coverage.\nBetter fit?", 86, 335, 908, 352, 105, "Instrument Serif", "#fff9fc", "left", true, false], ["body", "What actually keeps a pad in place?", 86, 831, 777, 56, 47, "Montserrat", "#fff9fc", "left", false, false], ["instagram", "@ecoclothpad", 86, 1246, 435, 40, 32, "Montserrat", "#fff9fc", "left", false, false], ["website", "wonder-pads.com", 545, 1246, 449, 40, 32, "Montserrat", "#fff9fc", "right", false, false]]},
-  {"id": "framed", "name": "Framed", "kind": "hook", "bg": "#f8e6ef", "rects": [[32, 32, 1016, 3, "#78265f", 0], [32, 1315, 1016, 3, "#78265f", 0], [32, 32, 3, 1286, "#78265f", 0], [1045, 32, 3, 1286, "#78265f", 0], [86, 1210, 908, 2, "#361929", 0]], "pics": [["logo", 856, 60, 146, 146]], "words": [["eyebrow", "THE FIT GUIDE", 86, 111, 745, 34, 27, "Montserrat", "#361929", "left", false, true], ["heading", "Your pace.\nYour period.\nYour choice.", 86, 275, 908, 460, 142, "Instrument Serif", "#361929", "center", true, false], ["body", "Handmade in Singapore", 86, 908, 908, 53, 42, "Montserrat", "#361929", "center", false, false], ["instagram", "@ecoclothpad", 86, 1246, 435, 40, 32, "Montserrat", "#361929", "left", false, false], ["website", "wonder-pads.com", 545, 1246, 449, 40, 32, "Montserrat", "#361929", "right", false, false]]},
-  {"id": "wash-day", "name": "Save this for wash day", "kind": "cta", "bg": "#dde5d5", "rects": [[86, 1210, 908, 2, "#31513c", 0]], "pics": [["logo", 856, 60, 146, 146], ["wp-recovered-period-wash-schedule-calendar", 215, 374, 650, 555]], "words": [["eyebrow", "PAD CARE", 86, 111, 745, 34, 27, "Montserrat", "#31513c", "left", false, true], ["heading", "Save this for wash day", 74, 238, 932, 121, 101, "Instrument Serif", "#31513c", "center", true, false], ["body", "Keep the care steps handy.", 86, 965, 908, 54, 43, "Montserrat", "#31513c", "center", false, false], ["instagram", "@ecoclothpad", 86, 1246, 435, 40, 32, "Montserrat", "#31513c", "left", false, false], ["website", "wonder-pads.com", 545, 1246, 449, 40, 32, "Montserrat", "#31513c", "right", false, false]]},
-  {"id": "ask-me", "name": "What would you like to ask me?", "kind": "cta", "bg": "#78265f", "rects": [[86, 1210, 908, 2, "#fff9fc", 0]], "pics": [["logo", 856, 60, 146, 146], ["wp-social-question-mark-bubble-botanical", 240, 515, 600, 480]], "words": [["eyebrow", "Q&A", 86, 111, 745, 34, 27, "Montserrat", "#fff9fc", "left", false, true], ["heading", "What would you\nlike to ask me?", 86, 242, 908, 253, 112, "Instrument Serif", "#fff9fc", "center", true, false], ["body", "Leave your question below.", 70, 1025, 908, 54, 43, "Montserrat", "#fff9fc", "center", false, false], ["instagram", "@ecoclothpad", 86, 1246, 435, 40, 32, "Montserrat", "#fff9fc", "left", false, false], ["website", "wonder-pads.com", 545, 1246, 449, 40, 32, "Montserrat", "#fff9fc", "right", false, false]]},
-  {"id": "new-to-cloth", "name": "New to cloth pads?", "kind": "cta", "bg": "#f8e6ef", "rects": [[86, 1210, 908, 2, "#361929", 0]], "pics": [["logo", 856, 60, 146, 146], ["floral-stack-of-cloth-pads-corrected-shapes", 200, 367, 680, 570]], "words": [["eyebrow", "CLOTH PAD GUIDE", 86, 111, 745, 34, 27, "Montserrat", "#361929", "left", false, true], ["heading", "New to cloth pads?", 86, 236, 908, 109, 101, "Instrument Serif", "#361929", "center", true, false], ["body", "Follow @ecoclothpad for practical tips.", 86, 965, 908, 54, 43, "Montserrat", "#361929", "center", false, false], ["instagram", "@ecoclothpad", 86, 1246, 435, 40, 32, "Montserrat", "#361929", "left", false, false], ["website", "wonder-pads.com", 545, 1246, 449, 40, 32, "Montserrat", "#361929", "right", false, false]]},
-  {"id": "share-guide", "name": "Know someone trying cloth?", "kind": "cta", "bg": "#fff9fc", "rects": [[86, 1210, 908, 2, "#78265f", 0]], "pics": [["logo", 856, 60, 146, 146], ["watercolor-share", 245, 520, 590, 445]], "words": [["eyebrow", "STARTING OUT", 86, 111, 745, 34, 27, "Montserrat", "#78265f", "left", false, true], ["heading", "Know someone\ntrying cloth?", 86, 258, 908, 242, 112, "Instrument Serif", "#78265f", "center", true, false], ["body", "Share this guide with them.", 86, 989, 908, 54, 43, "Montserrat", "#78265f", "center", false, false], ["instagram", "@ecoclothpad", 86, 1246, 435, 40, 32, "Montserrat", "#78265f", "left", false, false], ["website", "wonder-pads.com", 545, 1246, 449, 40, 32, "Montserrat", "#78265f", "right", false, false]]},
-  {"id": "pick-print", "name": "Pick your print", "kind": "cta", "bg": "#fff9fc", "rects": [[86, 1210, 908, 2, "#31513c", 0]], "pics": [["logo", 856, 60, 146, 146], ["wp-original-pastel-handmade-sewing-machine-scene", 86, 360, 590, 570], ["floral-cotton-print-fabric-swatch-fan", 685, 540, 263, 263]], "words": [["eyebrow", "FROM MY SEWING TABLE", 86, 111, 745, 34, 27, "Montserrat", "#31513c", "left", false, true], ["heading", "Pick your print", 86, 236, 908, 109, 101, "Instrument Serif", "#31513c", "center", true, false], ["body", "Explore the collection at wonder-pads.com", 86, 965, 908, 54, 43, "Montserrat", "#31513c", "center", false, false], ["instagram", "@ecoclothpad", 86, 1246, 435, 40, 32, "Montserrat", "#31513c", "left", false, false], ["website", "wonder-pads.com", 545, 1246, 449, 40, 32, "Montserrat", "#31513c", "right", false, false]]},
-  {"id": "handmade", "name": "Thank you", "kind": "cta", "bg": "#f8e6ef", "rects": [[86, 1210, 908, 2, "#78265f", 0]], "pics": [["logo", 856, 60, 146, 146], ["watercolor-thank-you", 240, 365, 600, 610]], "words": [["eyebrow", "HANDMADE IN SINGAPORE", 86, 111, 745, 34, 27, "Montserrat", "#78265f", "left", false, true], ["heading", "Thank you", 86, 236, 908, 109, 101, "Instrument Serif", "#78265f", "center", true, false], ["body", "Your order keeps my sewing machine busy.", 86, 1005, 908, 54, 43, "Montserrat", "#78265f", "center", false, false], ["instagram", "@ecoclothpad", 86, 1246, 435, 40, 32, "Montserrat", "#78265f", "left", false, false], ["website", "wonder-pads.com", 545, 1246, 449, 40, 32, "Montserrat", "#78265f", "right", false, false]]},
-  {"id": "favourite-print", "name": "Which print would you pick?", "kind": "cta", "bg": "#dde5d5", "rects": [[86, 1210, 908, 2, "#31513c", 0]], "pics": [["logo", 856, 60, 146, 146], ["floral-cotton-print-fabric-swatch-fan", 210, 473, 660, 465]], "words": [["eyebrow", "CUSTOM ORDERS", 86, 111, 745, 34, 27, "Montserrat", "#31513c", "left", false, true], ["heading", "Which print\nwould you pick?", 86, 236, 908, 218, 101, "Instrument Serif", "#31513c", "center", true, false], ["body", "Tell me your favourite below.", 86, 965, 908, 54, 43, "Montserrat", "#31513c", "center", false, false], ["instagram", "@ecoclothpad", 86, 1246, 435, 40, 32, "Montserrat", "#31513c", "left", false, false], ["website", "wonder-pads.com", 545, 1246, 449, 40, 32, "Montserrat", "#31513c", "right", false, false]]},
-  {"id": "booth", "name": "See you there!", "kind": "cta", "bg": "#fff9fc", "rects": [[86, 1210, 908, 2, "#78265f", 0]], "pics": [["logo", 856, 60, 146, 146], ["watercolor-pop-up-booth", 240, 375, 600, 600]], "words": [["eyebrow", "POP-UP MARKET", 86, 111, 745, 34, 27, "Montserrat", "#78265f", "left", false, true], ["heading", "See you there!", 86, 236, 908, 109, 101, "Instrument Serif", "#78265f", "center", true, false], ["body", "Come say hello at my booth.", 86, 1027, 908, 54, 43, "Montserrat", "#78265f", "center", false, false], ["instagram", "@ecoclothpad", 86, 1246, 435, 40, 32, "Montserrat", "#78265f", "left", false, false], ["website", "wonder-pads.com", 545, 1246, 449, 40, 32, "Montserrat", "#78265f", "right", false, false]]},
-  {"id": "save", "name": "Save for later", "kind": "cta", "bg": "#f8e9f4", "rects": [[68, 102, 944, 1145, "#fffdfd", 48], [258, 922, 564, 110, "#f2d4e8", 55]], "pics": [["wp-social-blush-floral-save-bookmark", 415, 192, 250, 250]], "words": [["heading", "Save this\nfor later", 140, 472, 800, 240, 105, "DM Serif Display", "#303247", "center", false, false], ["body", "Keep this handy for your next cycle.", 90, 751, 900, 45, 41, "Montserrat", "#303247", "center", false, false], ["action", "Save this post", 326, 948, 469, 53, 48, "Montserrat", "#592f50", "center", false, true], ["instagram", "@ecoclothpad", 90, 1150, 900, 40, 36, "Montserrat", "#303247", "center", false, true]]},
-  {"id": "question", "name": "Question", "kind": "cta", "bg": "#fbf8ee", "rects": [[223, 775, 635, 162, "#592f50", 80]], "pics": [["watercolor-comment", 310, 108, 460, 330]], "words": [["instagram", "@ecoclothpad", 437, 1138, 242, 48, 40, "Montserrat", "#592f50", "center", false, true], ["heading", "What do you think?", 134, 464, 811, 222, 97, "DM Serif Display", "#592f50", "center", false, true], ["body", "I’d love to hear what works for you.", 90, 1012, 900, 45, 41, "Montserrat", "#592f50", "center", false, false], ["action", "Tell me in the comments", 255, 834, 570, 49, 41, "Montserrat", "#f2d4e8", "center", false, true]]},
+  {
+    id: "large-text",
+    name: "Large text",
+    kind: "hook",
+    bg: "#dde5d5",
+    rects: [
+      [86,1210,908,2,"#31513c",0]
+    ],
+    pics: [
+      ["logo",808,0,272,272]
+    ],
+    words: [
+      ["eyebrow","CLOTH PAD GUIDE",86,104,745,47,27,"Montserrat","#31513C","left",false,true],
+      ["heading","Which side goes\nagainst your skin?",0,398,1080,298,131,"Chewy","#31513C","center",false,false],
+      ["body","A simple guide to wearing\nyour first cloth pad.",86,786,908,141,50,"Josefin Sans","#31513C","center",false,false],
+      ["instagram","@ecoclothpad",86,1236,435,56,32,"Josefin Sans","#31513C","left",false,false],
+      ["website","wonder-pads.com",545,1236,449,56,32,"Josefin Sans","#31513C","right",false,false]
+    ]
+  },
+  {
+    id: "editorial",
+    name: "Editorial",
+    kind: "hook",
+    bg: "#fff9fc",
+    rects: [
+      [86,1210,908,2,"#78265f",0]
+    ],
+    pics: [
+      ["logo",808,0,272,272]
+    ],
+    words: [
+      ["eyebrow","FROM MY SEWING TABLE",86,104,745,47,27,"Montserrat","#78265F","left",false,true],
+      ["heading","Why I make\npads to order",67,356,908,386,171,"Instrument Serif","#78265F","left",true,false],
+      ["body","Two people can wear the same size\nand still want a different fit.",91,809,908,133,47,"Josefin Sans","#78265F","left",false,false],
+      ["instagram","@ecoclothpad",86,1236,435,56,32,"Josefin Sans","#78265F","left",false,false],
+      ["website","wonder-pads.com",545,1236,449,56,32,"Josefin Sans","#78265F","right",false,false]
+    ]
+  },
+  {
+    id: "statement",
+    name: "Statement",
+    kind: "hook",
+    bg: "#78265f",
+    rects: [
+      [86,1210,908,2,"#fff9fc",0]
+    ],
+    pics: [
+      ["logo",808,0,272,272]
+    ],
+    words: [
+      ["eyebrow","Q&A / FIT",86,104,745,47,27,"Montserrat","#FFF9FC","left",false,true],
+      ["heading","Longer pads.\nMore coverage.\nBetter fit?",86,312,908,485,145,"Caveat","#FFF9FC","left",false,false],
+      ["body","What actually keeps a pad in place?",86,822,777,71,47,"Josefin Sans","#FFF9FC","left",false,false],
+      ["instagram","@ecoclothpad",86,1236,435,56,32,"Josefin Sans","#FFF9FC","left",false,false],
+      ["website","wonder-pads.com",545,1236,449,56,32,"Josefin Sans","#FFF9FC","right",false,false]
+    ]
+  },
+  {
+    id: "framed",
+    name: "Framed",
+    kind: "hook",
+    bg: "#f8e6ef",
+    rects: [
+      [32,32,1016,3,"#78265f",0],
+      [32,1315,1016,3,"#78265f",0],
+      [32,32,3,1286,"#78265f",0],
+      [1045,32,3,1286,"#78265f",0],
+      [86,1210,908,2,"#361929",0]
+    ],
+    pics: [
+      ["logo",808,0,272,272]
+    ],
+    words: [
+      ["eyebrow","THE FIT GUIDE",86,104,745,47,27,"Montserrat","#361929","left",false,true],
+      ["heading","Your pace.\nYour period.\nYour choice.",86,281,908,476,142,"Libre Baskerville","#361929","center",false,false],
+      ["body","Handmade in Singapore",155,885,770,92,64,"Caveat","#361929","center",false,true],
+      ["instagram","@ecoclothpad",86,1236,435,56,32,"Josefin Sans","#361929","left",false,false],
+      ["website","wonder-pads.com",545,1236,449,56,32,"Josefin Sans","#361929","right",false,false]
+    ]
+  },
+  {
+    id: "wash-day",
+    name: "Save this for wash day",
+    kind: "cta",
+    bg: "#dde5d5",
+    rects: [
+      [86,1210,908,2,"#31513c",0]
+    ],
+    pics: [
+      ["wash",216,299,649,649],
+      ["social",54,1075,324,132],
+      ["social-save",853,1075,141,132],
+      ["logo-small",856,60,146,146,0,73]
+    ],
+    words: [
+      ["eyebrow","PAD CARE",86,104,745,47,27,"Montserrat","#31513C","left",false,true],
+      ["heading","Save this for wash day",74,241,932,124,101,"Instrument Serif","#31513C","center",true,false],
+      ["body","Keep the care steps handy.",86,957,908,68,43,"Josefin Sans","#31513C","center",false,false],
+      ["instagram","@ecoclothpad",86,1236,435,56,32,"Josefin Sans","#31513C","left",false,false],
+      ["website","wonder-pads.com",545,1236,449,56,32,"Josefin Sans","#31513C","right",false,false]
+    ]
+  },
+  {
+    id: "ask-me",
+    name: "What would you like to ask me?",
+    kind: "cta",
+    bg: "#78265f",
+    rects: [
+      [86,1210,908,2,"#fff9fc",0]
+    ],
+    pics: [
+      ["question",652,468,235,235,14],
+      ["ask",114,420,599,599,-1],
+      ["social",54,1075,324,132],
+      ["social-save",853,1075,141,132],
+      ["logo-small",856,60,146,146,0,73]
+    ],
+    words: [
+      ["eyebrow","Q&A",86,104,745,47,27,"Montserrat","#FFF9FC","left",false,true],
+      ["heading","What would you\nlike to ask me?",86,247,908,254,112,"Instrument Serif","#FFF9FC","center",true,false],
+      ["body","Leave your question below.",70,1017,908,68,43,"Josefin Sans","#FFF9FC","center",false,false],
+      ["instagram","@ecoclothpad",86,1236,435,56,32,"Josefin Sans","#FFF9FC","left",false,false],
+      ["website","wonder-pads.com",545,1236,449,56,32,"Josefin Sans","#FFF9FC","right",false,false]
+    ]
+  },
+  {
+    id: "new-to-cloth",
+    name: "New to cloth pads?",
+    kind: "cta",
+    bg: "#f8e6ef",
+    rects: [
+      [86,1210,908,2,"#361929",0]
+    ],
+    pics: [
+      ["pads",127,262,825,825],
+      ["social",54,1075,324,132],
+      ["social-save",853,1075,141,132],
+      ["logo-small",856,60,146,146,0,73]
+    ],
+    words: [
+      ["eyebrow","CLOTH PAD GUIDE",86,104,745,47,27,"Montserrat","#361929","left",false,true],
+      ["heading","New to cloth pads?",86,239,908,112,101,"Instrument Serif","#361929","center",true,false],
+      ["body","Follow @ecoclothpad for practical tips.",86,957,908,68,43,"Josefin Sans","#361929","center",false,false],
+      ["instagram","@ecoclothpad",86,1236,435,56,32,"Josefin Sans","#361929","left",false,false],
+      ["website","wonder-pads.com",545,1236,449,56,32,"Josefin Sans","#361929","right",false,false]
+    ]
+  },
+  {
+    id: "share-guide",
+    name: "Know someone trying cloth?",
+    kind: "cta",
+    bg: "#fff9fc",
+    rects: [
+      [86,1210,908,2,"#78265f",0]
+    ],
+    pics: [
+      ["guide",223,408,635,635],
+      ["social",54,1075,324,132],
+      ["social-save",853,1075,141,132],
+      ["logo-small",856,60,146,146,0,73]
+    ],
+    words: [
+      ["eyebrow","STARTING OUT",86,104,745,47,27,"Montserrat","#78265F","left",false,true],
+      ["heading","Know someone\ntrying cloth?",86,263,908,243,112,"Instrument Serif","#78265F","center",true,false],
+      ["body","Share this guide with them.",86,981,908,68,43,"Josefin Sans","#78265F","center",false,false],
+      ["instagram","@ecoclothpad",86,1236,435,56,32,"Josefin Sans","#78265F","left",false,false],
+      ["website","wonder-pads.com",545,1236,449,56,32,"Josefin Sans","#78265F","right",false,false]
+    ]
+  },
+  {
+    id: "pick-print",
+    name: "Pick your print",
+    kind: "cta",
+    bg: "#fff9fc",
+    rects: [
+      [86,1210,908,2,"#31513c",0]
+    ],
+    pics: [
+      ["maker",128,316,608,608],
+      ["swatches",632,689,209,209],
+      ["social",54,1075,324,132],
+      ["social-save",853,1075,141,132],
+      ["logo-small",856,60,146,146,0,73]
+    ],
+    words: [
+      ["eyebrow","FROM MY SEWING TABLE",86,104,745,47,27,"Montserrat","#31513C","left",false,true],
+      ["heading","Pick your print",86,239,908,112,101,"Instrument Serif","#31513C","center",true,false],
+      ["body","Explore the collection at wonder-pads.com",86,957,908,68,43,"Josefin Sans","#31513C","center",false,false],
+      ["instagram","@ecoclothpad",86,1236,435,56,32,"Josefin Sans","#31513C","left",false,false],
+      ["website","wonder-pads.com",545,1236,449,56,32,"Josefin Sans","#31513C","right",false,false]
+    ]
+  },
+  {
+    id: "handmade",
+    name: "Thank you",
+    kind: "cta",
+    bg: "#f8e6ef",
+    rects: [
+      [86,1210,908,2,"#78265f",0]
+    ],
+    pics: [
+      ["thanks",239,374,602,602],
+      ["social",54,1075,324,132],
+      ["social-save",853,1075,141,132],
+      ["logo-small",856,60,146,146,0,73]
+    ],
+    words: [
+      ["eyebrow","HANDMADE IN SINGAPORE",86,104,745,47,27,"Montserrat","#78265F","left",false,true],
+      ["heading","Thank you",86,239,908,112,101,"Instrument Serif","#78265F","center",true,false],
+      ["body","Your order keeps my sewing machine busy.",86,997,908,68,43,"Josefin Sans","#78265F","center",false,false],
+      ["instagram","@ecoclothpad",86,1236,435,56,32,"Josefin Sans","#78265F","left",false,false],
+      ["website","wonder-pads.com",545,1236,449,56,32,"Josefin Sans","#78265F","right",false,false]
+    ]
+  },
+  {
+    id: "favourite-print",
+    name: "Which print would you pick?",
+    kind: "cta",
+    bg: "#dde5d5",
+    rects: [
+      [86,1210,908,2,"#31513c",0]
+    ],
+    pics: [
+      ["folded",191,326,698,698],
+      ["social",54,1075,324,132],
+      ["social-save",853,1075,141,132],
+      ["logo-small",856,60,146,146,0,73]
+    ],
+    words: [
+      ["eyebrow","CUSTOM ORDERS",86,104,745,47,27,"Montserrat","#31513C","left",false,true],
+      ["heading","Which print\nwould you pick?",86,239,908,221,101,"Instrument Serif","#31513C","center",true,false],
+      ["body","Tell me your favourite below.",86,957,908,68,43,"Josefin Sans","#31513C","center",false,false],
+      ["instagram","@ecoclothpad",86,1236,435,56,32,"Josefin Sans","#31513C","left",false,false],
+      ["website","wonder-pads.com",545,1236,449,56,32,"Josefin Sans","#31513C","right",false,false]
+    ]
+  },
+  {
+    id: "booth",
+    name: "See you there!",
+    kind: "cta",
+    bg: "#fff9fc",
+    rects: [
+      [86,1210,908,2,"#78265f",0]
+    ],
+    pics: [
+      ["booth",240,375,600,600],
+      ["social",54,1075,324,132],
+      ["social-save",853,1075,141,132],
+      ["logo-small",856,60,146,146,0,73]
+    ],
+    words: [
+      ["eyebrow","POP-UP MARKET",86,104,745,47,27,"Montserrat","#78265F","left",false,true],
+      ["heading","See you there!",86,239,908,112,101,"Instrument Serif","#78265F","center",true,false],
+      ["body","Come say hello at my booth.",86,1019,908,68,43,"Josefin Sans","#78265F","center",false,false],
+      ["instagram","@ecoclothpad",86,1236,435,56,32,"Josefin Sans","#78265F","left",false,false],
+      ["website","wonder-pads.com",545,1236,449,56,32,"Josefin Sans","#78265F","right",false,false]
+    ]
+  },
+  {
+    id: "save",
+    name: "Save for later",
+    kind: "cta",
+    bg: "#f8e9f4",
+    rects: [
+      [68,102,944,1145,"#fffdfd",100],
+      [258,922,564,110,"#f2d4e8",55],
+      [103,134,879,1086,"transparent",78,{"stroke":"#CE97BB","strokeWidth":3,"dashedStroke":true}]
+    ],
+    pics: [
+      ["plum",-148,-185,493,539],
+      ["pink",695,1106,432,419],
+      ["bookmark",415,192,250,250],
+      ["save",340,940,75,75]
+    ],
+    words: [
+      ["heading","Save this\nfor later",140,466,800,256,105,"Playpen Sans","#303247","center",false,false],
+      ["body","Keep this handy for your next cycle.",90,745,900,61,40,"Times New Roman","#303247","center",false,false],
+      ["action","Save this post",326,942,469,69,48,"Times New Roman","#592f50","center",false,true],
+      ["instagram","@ecoclothpad",90,1144,900,56,36,"Times New Roman","#303247","center",false,true]
+    ],
+    behind: 2
+  },
+  {
+    id: "question",
+    name: "Question",
+    kind: "cta",
+    bg: "#fbf8ee",
+    rects: [
+      [223,775,635,162,"#592f50",80]
+    ],
+    pics: [
+      ["comment",310,108,460,356],
+      ["bubble",247,804,128,116],
+      ["paper",112,392,856,367],
+      ["social",0,1090,375,153],
+      ["social-save",918,1090,162,153]
+    ],
+    words: [
+      ["instagram","@ecoclothpad",437,1132,242,64,40,"Times New Roman","#592f50","center",false,true],
+      ["heading","What do you\nthink?",134,458,811,238,97,"Times New Roman","#592f50","center",false,true],
+      ["body","I’d love to hear what works for you.",90,1006,900,61,41,"Times New Roman","#592f50","center",false,false],
+      ["action","Tell me in the comments",386,825,461,65,41,"Times New Roman","#f2d4e8","center",false,true]
+    ]
+  },
   {id:'helpful-phone',name:'Helpful · Phone & sewing tag',kind:'cta',bg:'#c4d1b7',rects:[],pics:[],words:[]},
-  {"id": "helpful", "name": "Helpful", "kind": "cta", "bg": "#dce5ef", "rects": [[95, 35, 890, 1090, "#fffdf9", 300]], "pics": [["wp-recovered-follow-like-share-phone", 250, 55, 580, 488]], "words": [["heading", "Found this\nhelpful?", 261, 563, 558, 224, 98, "DM Serif Display", "#303247", "center", false, true], ["body", "Follow for more cloth pad tips from my sewing table.", 150, 802, 780, 130, 39, "Montserrat", "#303247", "center", false, false], ["instagram", "@ecoclothpad", 419, 1029, 242, 48, 40, "Montserrat", "#303247", "center", false, true], ["website", "Wonder-pads.com", 434, 1207, 389, 72, 60, "Montserrat", "#592f50", "center", false, true]]},
-  {"id": "engage", "name": "Engagement", "kind": "cta", "bg": "#fcf8fc", "rects": [[388, 435, 324, 138, "#dcc0df", 69], [342, 602, 373, 120, "#b6808a", 60], [348, 759, 415, 138, "#dae6d6", 69], [409, 936, 263, 120, "#e0e9ef", 60]], "pics": [["wp-social-like-heart-simple", 405, 455, 80, 80], ["wp-social-share-paper-plane-simple", 590, 615, 80, 80], ["wp-social-comment-bubble-simple", 365, 780, 80, 80], ["wp-social-save-bookmark-simple", 567, 954, 80, 80]], "words": [["body", "A little support goes a long way.", 187, 284, 706, 67, 55, "Montserrat", "#303247", "left", false, false], ["action", "Like", 566, 453, 131, 80, 67, "Montserrat", "#303247", "left", false, false], ["action", "Share", 366, 626, 184, 80, 67, "Montserrat", "#303247", "left", false, true], ["action", "Comment", 488, 789, 289, 80, 67, "Montserrat", "#303247", "left", false, true], ["action", "Save", 425, 961, 115, 69, 58, "Montserrat", "#303247", "left", false, true], ["heading", "Enjoying my content?", 60, 108, 960, 125, 104, "DM Serif Display", "#303247", "left", false, true]]},
-  {"id": "made-for-you", "name": "Made for you, with love", "kind": "cta", "bg": "#f8e4ef", "rects": [[-240, -240, 590, 590, "#e6d3e6", 80], [745, 1030, 640, 640, "#dae6d6", 80], [105, 106, 870, 1125, "#fffdf9", 48], [290, 1010, 500, 119, "#f8e4ef", 59]], "pics": [["watercolor-thank-you", 340, 150, 400, 390]], "words": [["heading", "Made for you,\nwith love", 132, 551, 816, 205, 93, "DM Serif Display", "#303247", "center", false, true], ["body", "Thank you for supporting my little\nsewing shop.", 140, 823, 800, 84, 38, "Montserrat", "#303247", "center", false, false], ["instagram", "@ecoclothpad", 90, 1046, 900, 38, 35, "Montserrat", "#303247", "center", false, true]]},
-  {"id": "find-your-print", "name": "Which print would you pick?", "kind": "cta", "bg": "#e6eaf2", "rects": [[-240, -240, 590, 590, "#e6d3e6", 80], [745, 1030, 640, 640, "#dae6d6", 80], [105, 106, 870, 1125, "#fffdf9", 48], [290, 1010, 500, 119, "#e6eaf2", 59]], "pics": [["floral-cotton-print-fabric-swatch-fan", 374, 151, 332, 332]], "words": [["heading", "Which print\nwould you pick?", 132, 551, 816, 205, 93, "DM Serif Display", "#303247", "center", false, true], ["body", "Tell me below or browse the prints\nonline.", 140, 823, 800, 84, 38, "Montserrat", "#303247", "center", false, false], ["website", "wonder-pads.com", 90, 1046, 900, 38, 35, "Montserrat", "#303247", "center", false, true]]},
-  {"id": "see-you-at-market", "name": "See you there!", "kind": "cta", "bg": "#e6dbeb", "rects": [[105, 70, 870, 1110, "#fffdf9", 80], [290, 1010, 500, 119, "#e6ebdd", 59]], "pics": [["watercolor-pop-up-booth", 256, 125, 569, 494]], "words": [["heading", "See you there!", 132, 637, 816, 102, 93, "DM Serif Display", "#303247", "center", false, true], ["body", "Save the details or send them to a friend.", 140, 798, 800, 42, 38, "Montserrat", "#303247", "center", false, false], ["instagram", "@ecoclothpad", 290, 1036, 500, 63, 53, "Montserrat", "#303247", "center", false, true]]},
-  {"id": "market-day", "name": "Pop-up market", "kind": "hook", "bg": "#526650", "rects": [[72, 180, 936, 906, "#fff9ee", 48], [126, 268, 828, 86, "#dae6d6", 48], [86, 1049, 295, 196, "#f2d6e4", 80], [102, 1056, 263, 2, "#8b927f", 0], [392, 1047, 295, 196, "#e7e9da", 80], [408, 1056, 263, 2, "#8b927f", 0], [698, 1047, 295, 196, "#e6dbeb", 80], [714, 1056, 263, 2, "#8b927f", 0]], "pics": [["watercolor-pop-up-booth", 556, 500, 440, 525], ["logo", 40, 25, 130, 130]], "words": [["instagram", "@ecoclothpad", 454, 66, 554, 54, 49, "Montserrat", "#fff9ee", "right", false, true], ["eventDate", "Date -", 149, 290, 379, 42, 35, "Montserrat", "#374836", "center", false, true], ["eventTime", "Time -", 552, 290, 379, 42, 35, "Montserrat", "#374836", "center", false, true], ["heading", "Save the date", 102, 389, 870, 146, 133, "DM Serif Display", "#303247", "center", true, false], ["body", "Come say hello and see the pads in person.", 105, 595, 434, 248, 74, "Montserrat", "#303247", "left", false, true], ["eventVenue", "Venue", 108, 889, 430, 51, 43, "Montserrat", "#303247", "left", false, false], ["action", "Prints", 92, 1142, 278, 56, 80, "Montserrat", "#000000", "center", false, false], ["action", "Browse", 94, 1080, 284, 56, 67, "Montserrat", "#000000", "center", false, false], ["action", "About it", 396, 1142, 278, 56, 80, "Montserrat", "#000000", "center", false, false], ["action", "Ask", 395, 1080, 284, 56, 67, "Montserrat", "#000000", "center", false, false], ["action", "Hello", 700, 1142, 278, 56, 80, "Montserrat", "#000000", "center", false, false], ["action", "Say", 688, 1080, 284, 56, 67, "Montserrat", "#000000", "center", false, false]]},
-  {"id": "order-note", "name": "CUSTOM ORDERS", "kind": "hook", "bg": "#fff9fc", "rects": [[86, 1210, 908, 2, "#78265f", 0]], "pics": [["logo", 831, 45, 203, 203], ["watercolor-thank-you", 247, 363, 587, 576]], "words": [["eyebrow", "CUSTOM ORDERS", 86, 111, 745, 34, 27, "Montserrat", "#78265f", "left", false, true], ["heading", "Made for you", 86, 236, 908, 109, 101, "Instrument Serif", "#78265f", "center", true, false], ["body", "Thank you for choosing handmade.", 86, 965, 908, 54, 43, "Montserrat", "#78265f", "center", false, false], ["instagram", "@ecoclothpad", 86, 1246, 435, 40, 32, "Montserrat", "#78265f", "left", false, false], ["website", "wonder-pads.com", 545, 1246, 449, 40, 32, "Montserrat", "#78265f", "right", false, false]]},
-  {"id": "dispatch", "name": "ORDER UPDATE", "kind": "hook", "bg": "#f8e6ef", "rects": [[86, 1210, 908, 2, "#361929", 0]], "pics": [["logo", 831, 32, 230, 230], ["delivery-scooter", 214, 365, 653, 610]], "words": [["eyebrow", "ORDER UPDATE", 86, 111, 745, 34, 27, "Montserrat", "#361929", "left", false, true], ["heading", "On its way", 86, 236, 908, 109, 101, "Instrument Serif", "#361929", "center", true, false], ["body", "Your parcel is heading out today.", 86, 1005, 908, 54, 43, "Montserrat", "#361929", "center", false, false], ["instagram", "@ecoclothpad", 86, 1246, 435, 40, 32, "Montserrat", "#361929", "left", false, false], ["website", "wonder-pads.com", 545, 1246, 449, 40, 32, "Montserrat", "#361929", "right", false, false]]},
-  {"id": "market-invite", "name": "Market", "kind": "hook", "bg": "#31513c", "rects": [[68, 257, 944, 803, "#fffaee", 48], [86, 1210, 908, 2, "#fff9fc", 0]], "pics": [["logo", 836, 32, 225, 225], ["watercolor-pop-up-booth", 590, 543, 406, 490]], "words": [["eyebrow", "WONDER PADS / POP-UP", 86, 111, 745, 34, 27, "Montserrat", "#fff9fc", "left", false, true], ["heading", "Meet me at\nthe market", 86, 330, 908, 220, 102, "DM Serif Display", "#31513c", "center", false, false], ["action", "DATE & TIME", 136, 699, 450, 35, 28, "Montserrat", "#31513c", "left", false, true], ["eventDate", "[Day]", 136, 745, 450, 51, 40, "Montserrat", "#31513c", "left", false, false], ["eventTime", "[Time]", 136, 805, 450, 51, 40, "Montserrat", "#31513c", "left", false, false], ["action", "VENUE", 136, 886, 450, 35, 28, "Montserrat", "#31513c", "left", false, true], ["eventVenue", "[Venue and booth]", 136, 946, 450, 49, 39, "Montserrat", "#31513c", "left", false, false], ["instagram", "@ecoclothpad", 86, 1246, 435, 40, 32, "Montserrat", "#fff9fc", "left", false, false], ["website", "wonder-pads.com", 545, 1246, 449, 40, 32, "Montserrat", "#fff9fc", "right", false, false]]},
-  {"id": "fabrics", "name": "NEW FABRICS", "kind": "hook", "bg": "#dde5d5", "rects": [[86, 1210, 908, 2, "#31513c", 0]], "pics": [["logo", 831, 36, 218, 218], ["floral-cotton-print-fabric-swatch-fan", 336, 500, 408, 408]], "words": [["eyebrow", "NEW FABRICS", 86, 111, 745, 34, 27, "Montserrat", "#31513c", "left", false, true], ["heading", "Fresh prints\nfor custom pads", 86, 236, 908, 218, 101, "Instrument Serif", "#31513c", "center", true, false], ["body", "Choose your fabric at wonder-pads.com", 86, 965, 908, 54, 43, "Montserrat", "#31513c", "center", false, false], ["instagram", "@ecoclothpad", 86, 1246, 435, 40, 32, "Montserrat", "#31513c", "left", false, false], ["website", "wonder-pads.com", 545, 1246, 449, 40, 32, "Montserrat", "#31513c", "right", false, false]]},
-  {"id": "stock", "name": "READY STOCK", "kind": "hook", "bg": "#fff9fc", "rects": [[86, 1210, 908, 2, "#78265f", 0]], "pics": [["logo", 831, 36, 218, 218], ["watercolor-ready-stock", 245, 363, 586, 586]], "words": [["eyebrow", "READY STOCK", 86, 111, 745, 34, 27, "Montserrat", "#78265f", "left", false, true], ["heading", "Ready to ship", 86, 236, 908, 109, 101, "Instrument Serif", "#78265f", "center", true, false], ["body", "See available sizes at wonder-pads.com", 86, 965, 908, 54, 43, "Montserrat", "#78265f", "center", false, false], ["instagram", "@ecoclothpad", 86, 1246, 435, 40, 32, "Montserrat", "#78265f", "left", false, false], ["website", "wonder-pads.com", 545, 1246, 449, 40, 32, "Montserrat", "#78265f", "right", false, false]]}
+  {
+    id: "helpful",
+    name: "Helpful",
+    kind: "cta",
+    bg: "#f6ead9",
+    rects: [],
+    pics: [
+      ["night",0,38,1080,1323],
+      ["social",0,1170,382,156],
+      ["social-save",935,1170,165,156]
+    ],
+    words: [
+      ["heading","Found this\nhelpful?",261,557,558,240,98,"Times New Roman","#303247","center",false,true],
+      ["body","Follow for more cloth pad tips from my sewing table.",353,800,374,146,39,"Times New Roman","#303247","center",false,false],
+      ["instagram","@ecoclothpad",419,1023,242,64,40,"Times New Roman","#303247","center",false,true],
+      ["website","Wonder-pads.com",434,1201,389,88,60,"Caveat","#592f50","center",false,true]
+    ]
+  },
+  {
+    id: "engage",
+    name: "Engagement",
+    kind: "cta",
+    bg: "#fcf8fc",
+    rects: [
+      [388,435,324,138,"#dcc0df",69],
+      [342,602,373,120,"#b6808a",60],
+      [348,759,415,138,"#dae6d6",69],
+      [409,936,263,120,"#e0e9ef",60],
+      [147,1199,366,78,"#8f425c",39],
+      [620,1194,384,78,"#8f425c",39]
+    ],
+    pics: [
+      ["heart",382,407,184,184],
+      ["share",524,568,188,188],
+      ["comment",332,741,179,179],
+      ["ribbon",531,931,129,129],
+      ["flowers",0,1060,290,290],
+      ["flowers",790,0,290,290,180]
+    ],
+    words: [
+      ["body","A little support goes a long way.",187,284,706,67,55,"Kalam","#303247","center",false,true],
+      ["action","Like",566,453,131,80,54,"Kalam","#303247","center",false,true],
+      ["action","Share",366,626,184,80,54,"Kalam","#303247","center",false,true],
+      ["action","Comment",488,789,289,80,54,"Kalam","#303247","center",false,true],
+      ["action","Save",425,961,115,69,54,"Kalam","#303247","center",false,true],
+      ["heading","Enjoying my content?",60,108,960,125,104,"Caveat","#303247","center",false,true],
+      ["instagram","@ecoclothpad",152,1200,356,74,44,"Josefin Sans","#ffffff","center",false,false],
+      ["website","wonder-pads.com",625,1195,374,74,40,"Josefin Sans","#ffffff","center",false,false]
+    ]
+  },
+  {
+    id: "made-for-you",
+    name: "Made for you, with love",
+    kind: "cta",
+    bg: "#f8e4ef",
+    rects: [
+      [-240,-240,590,590,"#e6d3e6",295],
+      [745,1030,640,640,"#dae6d6",320]
+    ],
+    pics: [
+      ["sewing",105,106,870,1125,0,100]
+    ],
+    words: [
+      ["heading","Made for you, with love",112,110,856,76,52,"Playpen Sans","#303247","center",false,true],
+      ["body","Thank you for supporting my little sewing shop.",30,1255,1020,68,38,"Playpen Sans","#303247","center",false,false],
+      ["instagram","@ecoclothpad",290,1030,500,89,47,"Playpen Sans","#ffffff","center",false,true]
+    ],
+    overlay: [
+      [290,1010,500,119,"#592f50",59]
+    ]
+  },
+  {
+    id: "see-you-at-market",
+    name: "See you there!",
+    kind: "cta",
+    bg: "#e6dbeb",
+    rects: [
+      [-240,-240,650,650,"#f5d6d5",120],
+      [721,982,502,502,"#f2d4e8",251]
+    ],
+    pics: [
+      ["arch",0,15,1080,1310],
+      ["stall",256,125,569,569],
+      ["social",0,1224,341,119],
+      ["social-save",923,1210,125,138]
+    ],
+    words: [
+      ["heading","See you there!",132,631,816,118,93,"Times New Roman","#303247","center",false,true],
+      ["body","Save the details or send them to a friend.",140,792,800,58,38,"Times New Roman","#303247","center",false,false],
+      ["instagram","@ecoclothpad",290,1030,500,79,53,"Times New Roman","#303247","center",false,true]
+    ]
+  },
+  {
+    id: "market-day",
+    name: "Pop-up market",
+    kind: "hook",
+    bg: "#526650",
+    rects: [
+      [72,180,936,906,"#fff9ee",48],
+      [126,268,828,86,"#dae6d6",48],
+      [86,1049,295,196,"#f2d6e4",8],
+      [102,1056,263,2,"#8b927f",0],
+      [392,1047,295,196,"#e7e9da",8],
+      [408,1056,263,2,"#8b927f",0],
+      [698,1047,295,196,"#e6dbeb",8],
+      [714,1056,263,2,"#8b927f",0]
+    ],
+    pics: [
+      ["market",546,379,596,743],
+      ["tape",-5,164,285,61,-32],
+      ["logo",0,0,262,262],
+      ["tape",777,191,285,61,26],
+      ["spiral",215,928,32,257,90],
+      ["spiral",523,928,32,257,90],
+      ["spiral",828,928,32,257,90]
+    ],
+    words: [
+      ["instagram","@ecoclothpad",454,60,554,70,49,"Times New Roman","#fff9ee","right",false,true],
+      ["eventDate","Date -",149,284,379,58,35,"Times New Roman","#374836","center",false,true],
+      ["eventTime","Time -",552,284,379,58,35,"Times New Roman","#374836","center",false,true],
+      ["heading","Save the date",102,383,870,162,133,"Times New Roman","#303247","center",true,false],
+      ["body","Come say hello and see the pads in person.",105,589,434,264,74,"Caveat","#303247","left",false,true],
+      ["eventVenue","Venue",108,883,430,67,43,"Times New Roman","#303247","left",false,false],
+      ["action","Prints",92,1136,278,72,80,"Gochi Hand","#000000","center",false,false,-9.5],
+      ["action","Browse",94,1074,284,72,67,"Gochi Hand","#000000","center",false,false,-9.5],
+      ["action","About it",396,1136,278,72,80,"Gochi Hand","#000000","center",false,false,-9.5],
+      ["action","Ask",395,1074,284,72,67,"Gochi Hand","#000000","center",false,false,-9.5],
+      ["action","Hello",700,1136,278,72,80,"Gochi Hand","#000000","center",false,false,-9.5],
+      ["action","Say",688,1074,284,72,67,"Gochi Hand","#000000","center",false,false,-9.5]
+    ]
+  },
+  {
+    id: "order-note",
+    name: "CUSTOM ORDERS",
+    kind: "hook",
+    bg: "#fff9fc",
+    rects: [
+      [86,1210,908,2,"#78265f",0]
+    ],
+    pics: [
+      ["custom",247,321,587,628],
+      ["pad",115,750,186,186,-23],
+      ["social",54,1075,324,132],
+      ["social-save",853,1075,141,132],
+      ["logo",776,0,304,304]
+    ],
+    words: [
+      ["eyebrow","CUSTOM ORDERS",86,104,745,47,27,"Montserrat","#78265F","left",false,true],
+      ["heading","Made for you",86,239,908,112,101,"Instrument Serif","#78265F","center",true,false],
+      ["body","Thank you for choosing handmade.",86,957,908,68,43,"Josefin Sans","#78265F","center",false,false],
+      ["instagram","@ecoclothpad",86,1236,435,56,32,"Josefin Sans","#78265F","left",false,false],
+      ["website","wonder-pads.com",545,1236,449,56,32,"Josefin Sans","#78265F","right",false,false]
+    ]
+  },
+  {
+    id: "dispatch",
+    name: "ORDER UPDATE",
+    kind: "hook",
+    bg: "#f8e6ef",
+    rects: [
+      [86,1210,908,2,"#361929",0]
+    ],
+    pics: [
+      ["scooter",264,408,552,535],
+      ["social",54,1075,324,132],
+      ["social-save",853,1075,141,132],
+      ["logo",776,0,304,304]
+    ],
+    words: [
+      ["heading","On its way",86,239,908,112,101,"Instrument Serif","#361929","center",true,false],
+      ["eyebrow","ORDER UPDATE",86,104,745,47,27,"Montserrat","#361929","left",false,true],
+      ["body","Your parcel is heading out today.",86,997,908,68,43,"Josefin Sans","#361929","center",false,false],
+      ["instagram","@ecoclothpad",86,1236,435,56,32,"Josefin Sans","#361929","left",false,false],
+      ["website","wonder-pads.com",545,1236,449,56,32,"Josefin Sans","#361929","right",false,false]
+    ]
+  },
+  {
+    id: "market-invite",
+    name: "Market",
+    kind: "hook",
+    bg: "#31513c",
+    rects: [
+      [68,257,944,803,"#fffaee",0],
+      [86,1210,908,2,"#fff9fc",0]
+    ],
+    pics: [
+      ["table",467,505,640,640],
+      ["calendar",-18,183,321,321],
+      ["social",54,1075,324,132],
+      ["social-save",853,1075,141,132],
+      ["logo",776,0,304,304]
+    ],
+    words: [
+      ["eyebrow","WONDER PADS / POP-UP",86,104,745,47,27,"Montserrat","#FFF9FC","left",false,true],
+      ["heading","Meet me at\nthe market",250,333,580,223,102,"DM Serif Display","#31513C","center",false,false],
+      ["action","DATE & TIME",136,692,450,48,28,"Montserrat","#31513C","left",false,true],
+      ["action","VENUE",136,879,450,48,28,"Montserrat","#31513C","left",false,true],
+      ["instagram","@ecoclothpad",86,1236,435,56,32,"Josefin Sans","#FFF9FC","left",false,false],
+      ["website","wonder-pads.com",545,1236,449,56,32,"Josefin Sans","#FFF9FC","right",false,false],
+      ["eventDate","[Day]",136,745,450,51,40,"Montserrat","#31513c","left",false,false],
+      ["eventTime","[Time]",136,805,450,51,40,"Montserrat","#31513c","left",false,false],
+      ["eventVenue","[Venue and booth]",136,946,450,49,39,"Montserrat","#31513c","left",false,false]
+    ]
+  },
+  {
+    id: "fabrics",
+    name: "NEW FABRICS",
+    kind: "hook",
+    bg: "#dde5d5",
+    rects: [
+      [86,1210,908,2,"#31513c",0]
+    ],
+    pics: [
+      ["prints",336,500,408,408],
+      ["social",54,1075,324,132],
+      ["social-save",853,1075,141,132],
+      ["logo",776,0,304,304]
+    ],
+    words: [
+      ["eyebrow","NEW FABRICS",86,104,745,47,27,"Montserrat","#31513C","left",false,true],
+      ["heading","Fresh prints\nfor custom pads",86,239,908,221,101,"Instrument Serif","#31513C","center",true,false],
+      ["body","Choose your fabric at wonder-pads.com",86,957,908,68,43,"Josefin Sans","#31513C","center",false,false],
+      ["instagram","@ecoclothpad",86,1236,435,56,32,"Josefin Sans","#31513C","left",false,false],
+      ["website","wonder-pads.com",545,1236,449,56,32,"Josefin Sans","#31513C","right",false,false]
+    ]
+  },
+  {
+    id: "stock",
+    name: "READY STOCK",
+    kind: "hook",
+    bg: "#fff9fc",
+    rects: [
+      [86,1210,908,2,"#78265f",0]
+    ],
+    pics: [
+      ["cart",187,257,705,705],
+      ["shop",584,588,183,235,-10],
+      ["social",54,1075,324,132],
+      ["social-save",853,1075,141,132],
+      ["logo",776,0,304,304]
+    ],
+    words: [
+      ["heading","Ready to ship",86,239,908,112,101,"Instrument Serif","#78265F","center",true,false],
+      ["eyebrow","READY STOCK",86,104,745,47,27,"Montserrat","#78265F","left",false,true],
+      ["body","See available sizes at wonder-pads.com",86,957,908,68,43,"Josefin Sans","#78265F","center",false,false],
+      ["instagram","@ecoclothpad",86,1236,435,56,32,"Josefin Sans","#78265F","left",false,false],
+      ["website","wonder-pads.com",545,1236,449,56,32,"Josefin Sans","#78265F","right",false,false]
+    ]
+  }
 ];
 
 // Regions in the original 1080 x 1350 Canva exports. Always render from
