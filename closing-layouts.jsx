@@ -1256,6 +1256,16 @@ function ctaArtwork(canvas){
   return canvas.elements.find(el=>el.type==='image'&&!el.hidden&&
     Object.values(originalCtaImages).includes(el.ctaSource||el.src));
 }
+// The first slide is the cover, even after a reorder. Only copy a real fill.
+function coverFill(project,canvas){
+  const cover=project.canvases[0];
+  if(!cover||cover.id===canvas.id)return null;
+  const art=ctaArtwork(cover);
+  const bg=art?.ctaColours?.bg || (cover.bg?.type==='color'&&cover.bg.value);
+  return /^#[0-9a-f]{6}$/i.test(bg)?bg:null;
+}
+window.coverFill=coverFill;
+
 function ctaMatch(project,canvas){
   const slides=project.canvases.filter(c=>c.id!==canvas.id&&!ctaArtwork(c));
   for(const c of [...slides].reverse()){
@@ -1270,21 +1280,23 @@ function ctaColourPatch(src,draft,url){
   return draft.reset?{src,ctaSource:undefined,ctaColours:undefined}:
     {src:url,ctaSource:src,ctaColours:draft};
 }
-function CtaColours({canvas,project}){
+function CtaColours({canvas,project,startWithCover=false}){
   const {dispatch,state}=useStore();
   const art=ctaArtwork(canvas);
   if(!art)return null;
-  return <CtaColourPicker key={canvas.id+art.id} canvas={canvas} art={art} project={project}
+  return <CtaColourPicker startWithCover={startWithCover} key={canvas.id+art.id} canvas={canvas} art={art} project={project}
     brand={state.brand} dispatch={dispatch}/>;
 }
-function CtaColourPicker({canvas,art,project,brand,dispatch}){
+function CtaColourPicker({canvas,art,project,brand,dispatch,startWithCover}){
   const src=art.ctaSource||art.src;
   const id=src.split('/').pop().replace('.webp','');
   const [paper,print]=ctaPrints[id];
-  const [draft,setDraft]=React.useState(null);
+  const cover=coverFill(project,canvas);
+  const original=art.ctaColours||{bg:'#'+paper,ink:'#'+print,auto:true};
+  const [draft,setDraft]=React.useState(()=>startWithCover&&cover?{bg:cover,ink:original.ink,auto:false}:null);
   const [preview,setPreview]=React.useState(null);
   const [error,setError]=React.useState(false);
-  const settings=draft||art.ctaColours||{bg:'#'+paper,ink:'#'+print,auto:true};
+  const settings=draft||original;
   const {bg,ink,auto}=settings;
   const match=ctaMatch(project,canvas);
   React.useEffect(()=>{
@@ -1340,6 +1352,7 @@ function CtaColourPicker({canvas,art,project,brand,dispatch}){
       {row('Text',ink,value=>choose({bg,ink:value,auto:false}))}
       <div className="cta-paint-actions">
         <button type="button" aria-pressed={auto} onClick={()=>choose({bg,ink:ctaContrast(bg),auto:true})}>Auto</button>
+        {cover&&<button type="button" onClick={()=>choose({bg:cover,ink,auto:false})}>Match cover</button>}
         {match&&<button type="button" onClick={()=>choose(match)}>Match carousel</button>}
         <button type="button" onClick={()=>choose({bg:'#'+paper,ink:'#'+print,auto:true,reset:true})}>Original</button>
         <button type="button" disabled={!ready} onClick={apply}>Apply</button>
