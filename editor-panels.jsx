@@ -550,7 +550,13 @@ const CALM_HANDMADE_PRESETS = [
 ];
 
 // ------- Shapes panel -------
+function GallerySearch({label,value,onChange}){
+  return <input type="search" aria-label={label} placeholder={label} value={value}
+    enterKeyHint="search" onChange={e=>onChange(e.target.value)}
+    onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/>;
+}
 function ShapesPanel({onConfigureFade,gallery}={}) {
+  const [shapeQuery,setShapeQuery]=pS('');
   const { state, dispatch } = useStore();
   const canvas = activeCanvas(state);
   const addShape = (type, extra = {}) => {
@@ -581,11 +587,13 @@ function ShapesPanel({onConfigureFade,gallery}={}) {
     })),
   ];
 
+  const shown=shapeQuery.trim()?searchIllustrations(shapeQuery,'',buildIllustrationIndex(shapes)):shapes;
   return (
     <>
-      {gallery?gallery():<><PanelHeader title="Shapes" subtitle="Click to place" /><AddColorFadeButton onConfigure={onConfigureFade}/></>}
-      <div className={gallery?"asset-grid":"shape-preset-grid"} style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
-        {shapes.map(s => (
+      {gallery?gallery({search:<GallerySearch label="Search shapes" value={shapeQuery} onChange={setShapeQuery}/>}):<><PanelHeader title="Shapes"  subtitle="Click to place" /><AddColorFadeButton onConfigure={onConfigureFade}/></>}
+      {!shown.length&&<p>No matching shapes.</p>}
+      <div key={shapeQuery} className={gallery?"asset-grid":"shape-preset-grid"} style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+        {shown.map(s => (
           <button key={s.label} aria-label={s.label} title={s.label} onClick={() => addShape(s.type, s.extra)}
             style={{
               minHeight: 76, background: 'var(--pink-50)', borderRadius: 12,
@@ -612,6 +620,7 @@ function ShapesPanel({onConfigureFade,gallery}={}) {
 function ImagesPanel({gallery,replacement,onReplaced} = {}) {
   const { state, dispatch } = useStore();
   const [recentOnly,setRecentOnly]=pS(false);
+  const [imageQuery,setImageQuery]=pS('');
   const uploads = state.uploads;
   const fileRef = pR(null);
 
@@ -629,7 +638,8 @@ function ImagesPanel({gallery,replacement,onReplaced} = {}) {
             reader.onerror=reader.onabort=reject;
             reader.readAsDataURL(file);
           });
-          dispatch({type:'add-upload',src});
+          dispatch({type:'add-upload',src,name:file.name});
+          setImageQuery('');
         }catch{setReadError(true);}
       }
     }finally{setReading(false);}
@@ -659,11 +669,16 @@ function ImagesPanel({gallery,replacement,onReplaced} = {}) {
     'assets/wpr-logo.png',
   ];
 
-  const images=gallery&&recentOnly?uploads.slice(0,8):[...uploads,...stockImages];
+  const imageItems=React.useMemo(()=>[...uploads,...stockImages].map((src,i)=>({
+    src,id:'photo-'+i,key:'photo-'+i,label:i===uploads.length?'Wonder Pads logo':state.uploadNames?.[i]||'Image '+(i+1)
+  })),[uploads,state.uploadNames]);
+  const images=imageQuery.trim()?searchIllustrations(imageQuery,'',buildIllustrationIndex(imageItems))
+    :gallery&&recentOnly?imageItems.slice(0,Math.min(8,uploads.length)):imageItems;
   return (
     <>
       {gallery?gallery({busy:reading,upload:()=>fileRef.current?.click(),
-        filters:<div className="image-tabs" role="group" aria-label="Image library">
+        search:<GallerySearch label="Search images" value={imageQuery} onChange={setImageQuery}/>,
+        filters:!imageQuery.trim()&&<div className="image-tabs" role="group" aria-label="Image library">
           <button aria-pressed={recentOnly} onClick={()=>setRecentOnly(true)}>Recent</button>
           <button aria-pressed={!recentOnly} onClick={()=>setRecentOnly(false)}>All images</button>
         </div>}):<>
@@ -678,10 +693,10 @@ function ImagesPanel({gallery,replacement,onReplaced} = {}) {
 
       {readError&&<small role="alert">Some images could not be read. Please retry those files.</small>}
       {!gallery&&<SectionLabel>Your library</SectionLabel>}
-      {gallery&&!images.length&&<small>Upload a photo to see it here.</small>}
-      <div key={String(recentOnly)+uploads.length} className={gallery?"asset-grid":undefined} style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-        {images.map((src, i) => (
-          <button key={i} aria-label={`Use image ${i+1}`} onClick={() => addImage(src)}
+      {gallery&&!images.length&&<small>{imageQuery.trim()?'No matching images.':'Upload a photo to see it here.'}</small>}
+      <div key={String(recentOnly)+uploads.length+imageQuery} className={gallery?"asset-grid":undefined} style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+        {images.map(({src,label,key}) => (
+          <button key={key} title={label} aria-label={'Use '+label} onClick={() => addImage(src)}
             style={{
               aspectRatio: '1', borderRadius: 10, overflow: 'hidden',
               background: '#f7f6f5', padding: 0,
@@ -707,7 +722,7 @@ function ImagesPanel({gallery,replacement,onReplaced} = {}) {
 function IconLibraryGrid({onChoose,accent='none',selected}){
   const [category,setCategory]=React.useState('care'),[query,setQuery]=React.useState('');
   const items=category==='care'?CARE_ICON_LIBRARY:ICON_LIBRARY.map(id=>({id,label:id.replaceAll('_',' '),keywords:''}));
-  const matches=items.filter(item=>(item.label+' '+item.keywords).toLowerCase().includes(query.trim().toLowerCase()));
+  const matches=query.trim()?searchIllustrations(query,'',buildIllustrationIndex(items)):items;
   return <><div className="mobile-icon-search">
     <input type="search" className="text-input" aria-label="Search icons" placeholder="Search wash, pad, bucket…" value={query} onChange={e=>setQuery(e.target.value)}/>
     <div style={{display:'flex',gap:6,marginBottom:12}}>{[['care','Cloth pads & care'],['general','General']].map(([id,label])=><button key={id} className="btn btn-tonal" aria-pressed={category===id} onClick={()=>setCategory(id)}>{label}</button>)}</div></div>
@@ -722,23 +737,16 @@ function IconsPanel({compactArt=false, gallery, replacement = null, onReplaced, 
   const canvas = activeCanvas(state);
   const scrollRef=React.useRef(null),topicsRef=React.useRef(null);
   const uploadRef=React.useRef(null);
-  const suggested=React.useMemo(()=>gallery?slideArtwork(canvas?.elements||[]):[],[!!gallery,canvas?.elements]);
   const [topic,setTopic]=React.useState(()=>{
     if(gallery)return '';
-    try{return sessionStorage.getItem('art-topic')||'';}catch{return '';}
+    try{const saved=sessionStorage.getItem('art-topic');return ILLUSTRATION_TOPICS.some(t=>t.id===saved)?saved:'';}catch{return '';}
   });
   const favourites=state.brand.artFavourites||[],recent=state.brand.artRecent||[];
-  // Keep shortcuts stable while adding art. Refresh on the next opening.
-  const [quickTopics]=React.useState(()=>{
-    if(!gallery)return [];
+  // Do not move the other thumbnails away from a user's finger after a tap.
+  const [history]=React.useState(()=>{
     let uses={};
     try{uses=JSON.parse(localStorage.getItem('studio-art-uses')||'{}')||{};}catch{}
-    const scores=new Map(['flowers','washing','engagement'].map((id,i)=>[id,(3-i)/100]));
-    for(const {item,topics} of ILLUSTRATION_INDEX){
-      const weight=Number(uses[item.id])||Number(recent.includes(item.id));
-      if(weight)for(const id of topics)scores.set(id,(scores.get(id)||0)+weight);
-    }
-    return ILLUSTRATION_TOPICS.filter(t=>scores.has(t.id)).sort((a,b)=>scores.get(b.id)-scores.get(a.id)).slice(0,3);
+    return {uses,recent};
   });
   function toggleStar(id){
     const next=favourites.includes(id)?favourites.filter(value=>value!==id):[id,...favourites];
@@ -764,26 +772,24 @@ function IconsPanel({compactArt=false, gallery, replacement = null, onReplaced, 
     }
     return [...bySource.values()];
   },[state.projects,state.templates]);
+  const uploadIndex=React.useMemo(()=>buildIllustrationIndex(uploads),[uploads]);
+  const index=React.useMemo(()=>[...uploadIndex,...ILLUSTRATION_INDEX],[uploadIndex]);
+  const suggested=React.useMemo(()=>slideArtwork(canvas?.elements||[],index),[canvas?.elements,index]);
+  const frequent=React.useMemo(()=>ILLUSTRATION_INDEX.map(e=>e.item)
+    .filter(i=>Number(history.uses[i.id])>0).sort((a,b)=>history.uses[b.id]-history.uses[a.id]).slice(0,32),[history]);
   const matches=React.useMemo(()=>{
-    if(topic==='uploads')return uploads.filter(item=>item.label.toLowerCase().includes(query.trim().toLowerCase()));
     if(topic==='symbols')return [];
-    const searching=!!gallery&&!!query.trim();
-    if(!searching&&topic==='suggested')return suggested;
-    const category=searching||['stars','recent'].includes(topic)?'':topic;
-    const found=new Map();
-    const words=query.trim().toLowerCase();
-    const synonyms=[['wash','laundry','washing','rinse'],['calendar','schedule','reminder'],['pouch','wet bag','storage bag'],['night','sleep','overnight'],['school','backpack'],['sew','sewing','handmade'],['snap','button'],['change','clock','time']];
-    const searches=new Set([words]);
-    for(const group of synonyms){
-      const term=group.find(t=>words.split(' ').includes(t)||words===t);
-      if(term)for(const other of group)searches.add(words.replace(term,other));
+    if(query.trim())return searchIllustrations(query,'',index);
+    if(topic==='uploads')return uploads;
+    if(topic==='suggested')return suggested;
+    if(topic==='frequent')return frequent;
+    if(topic==='recent'||topic==='stars'){
+      const lookup=new Map(ILLUSTRATION_INDEX.map(e=>[e.item.id,e.item]));
+      return (topic==='recent'?recent:favourites).map(id=>lookup.get(id)).filter(Boolean);
     }
-    for(const text of searches)for(const item of searchIllustrations(text,category))found.set(item.id,item);
-    if(searching&&words.length<3)for(const term of artworkCompletions(words))
-      for(const item of searchIllustrations(term))found.set(item.id,item);
-    const order=searching?null:topic==='recent'?recent:topic==='stars'?favourites:null;
-    return order?order.map(id=>found.get(id)).filter(Boolean):[...found.values()];
-  },[query,topic,state.brand.artFavourites,state.brand.artRecent,suggested,uploads]);
+    if(topic)return searchIllustrations('',topic,index);
+    return artShortcuts(index.map(e=>e.item),suggested,history.recent,frequent);
+  },[query,topic,favourites,recent,suggested,uploads,index,frequent,history]);
   // Search the full index but mount only a few rows ahead of the viewport.
   const [limit,setLimit]=React.useState(64);
   const more=()=>setLimit(n=>Math.min(matches.length,n+64));
@@ -797,7 +803,8 @@ function IconsPanel({compactArt=false, gallery, replacement = null, onReplaced, 
   React.useLayoutEffect(()=>{
     setLimit(64);
     const grid=scrollRef.current,row=topicsRef.current;
-    if(!grid||!row)return;
+    if(!row)return;
+    if(!grid){row.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});return;}
     if(gallery){
       grid.scrollLeft=0;grid.scrollTop=0;
       if(query.trim()||!row.querySelector('[aria-pressed=true]'))row.scrollLeft=0;
@@ -938,33 +945,25 @@ function IconsPanel({compactArt=false, gallery, replacement = null, onReplaced, 
     {!gallery&&<PanelHeader title={replacement ? 'Replace artwork' : 'Wonder Pads illustrations'} />}
     <div className={gallery?'asset-search':'mobile-artwork-search'}>
     {gallery?<>
-      {gallery({busy,upload:()=>uploadRef.current?.click(),quick:compactArt&&<div className="art-shortcuts" ref={topicsRef} role="group" aria-label="Quick categories">
-          {[{id:'',label:'All'},{id:'stars',label:'★'},...quickTopics].map(({id,label})=>
-            <button key={id} type="button" aria-label={id==='stars'?'Favourites':label} aria-pressed={!query.trim()&&topic===id}
-              onClick={()=>{setQuery('');setTopic(topic===id&&!query.trim()?'':id);}}>{label}</button>)}
-        </div>,
-        search:topic==='symbols'?<strong>Icons</strong>:<input type="search" enterKeyHint="search" aria-label="Search illustrations" placeholder="Search" value={query} onChange={e=>setQuery(e.target.value)}
-          onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/>})}
+      {gallery({busy,upload:()=>uploadRef.current?.click(),search:topic==='symbols'?<strong>Icons</strong>:<GallerySearch label="Search illustrations" value={query} onChange={setQuery}/>})}
       <input hidden type="file" ref={uploadRef} multiple={!replacement} accept="image/png,image/jpeg,image/webp,image/svg+xml" disabled={busy} onChange={upload}/>
     </>:
     <input type="search" className="text-input" aria-label="Search illustrations" placeholder="Search pad, wash, flower"
       value={query} onChange={e=>setQuery(e.target.value)} style={{marginBottom:12,minHeight:44}}/>
     }
-    {!compactArt&&<div ref={topicsRef} className="illustration-collections" role="group" aria-label="Illustration topics">
-      {gallery&&<button type="button" aria-pressed={!topic&&!query.trim()} onClick={()=>{setQuery('');setTopic('');}}>All ({ILLUSTRATION_INDEX.length})</button>}
-      {gallery&&query.trim()?<>
-        {artworkCompletions(query).map(term=><button type="button" key={term} onClick={()=>setQuery(term)}>{term}</button>)}
-        <button type="button" onClick={()=>setQuery('')}>Clear</button>
-      </>:<>
-      {suggested.length>0&&<button type="button" aria-pressed={topic==='suggested'} onClick={()=>setTopic('suggested')}>Suggested</button>}
-      {!gallery&&<button type="button" aria-pressed={!topic} onClick={()=>setTopic('')}>All</button>}
-      <button type="button" aria-pressed={topic==='stars'} onClick={()=>setTopic('stars')}>★ Favourites</button>
-      <button type="button" aria-pressed={topic==='recent'} onClick={()=>setTopic('recent')}>Recent</button>
-      {gallery&&!replacement&&<button type="button" aria-pressed={topic==='symbols'} onClick={()=>setTopic('symbols')}>Icons</button>}
-      {gallery&&uploads.length>0&&<button type="button" aria-pressed={topic==='uploads'} onClick={()=>setTopic('uploads')}>My art ({uploads.length})</button>}
-      {ILLUSTRATION_TOPICS.map(({id,label})=><button key={id} type="button" aria-pressed={topic===id} onClick={()=>setTopic(id)}>{label}</button>)}
-      </>}
-    </div>}
+    <div ref={topicsRef} className="illustration-collections" role="group" aria-label="Illustration topics"
+      style={query.trim()?{display:'none'}:undefined}>
+      {[
+        {id:'',label:'All'},{id:'stars',label:'★',title:'Favourites'},
+        ...(suggested.length?[{id:'suggested',label:'Suggested'}]:[]),
+        {id:'recent',label:'Recent'},
+        ...(frequent.length?[{id:'frequent',label:'Frequent'}]:[]),
+        ...(uploads.length?[{id:'uploads',label:'My art'}]:[]),
+        ...(gallery&&!replacement?[{id:'symbols',label:'Icons'}]:[]),
+        ...ILLUSTRATION_TOPICS
+      ].map(({id,label,title})=><button key={id} type="button" aria-label={title||label}
+        aria-pressed={topic===id} onClick={()=>setTopic(id)}>{label}</button>)}
+    </div>
 
     {!gallery&&<label className="mobile-artwork-upload" style={{display:'grid',gap:5,marginBottom:12}}>Upload your artwork
       <input type="file" multiple={!replacement} accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={upload} disabled={busy}/>

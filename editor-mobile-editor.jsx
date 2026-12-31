@@ -956,7 +956,7 @@ function MobileCanvasArea({ wide=false, wordPreview, showActions, fadePreview, f
         position: 'absolute',
         left: pan.x, top: pan.y,
         width: canvas.w * state.zoom, height: canvas.h * state.zoom,
-        boxShadow: 'var(--shadow-lg)',
+        boxShadow: '0 3px 16px rgba(78,31,62,.14), 0 1px 3px rgba(78,31,62,.08)',
       }}>
         <div data-canvas-bg
           onPointerDown={e=>{
@@ -1213,15 +1213,16 @@ function MobileAssetGallery({inline=false,tool,onBack,onClose,onConfigureFade}){
     if(dy<0)setExpanded(true);
     else if(origin.top)setExpanded(false);
   };
-  const toolbar=({search,quick,filters,upload,busy,status}={})=><div className="asset-tools">
+  const toolbar=({search,filters,upload,busy,status}={})=><><div className="asset-tools">
     {onBack&&<button type="button" aria-label="Back to Elements" onClick={onBack}><Icon name="arrow_left" size={17}/></button>}
-    {search||filters||<strong>{title}</strong>}
-    {upload&&<button type="button" disabled={busy} className="asset-upload" onClick={upload}>{busy?'Loading…':'+ Upload'}</button>}
-    {quick}
+    {search||<strong>{title}</strong>}
+    {upload&&<button type="button" disabled={busy} className="asset-upload" onClick={upload}
+      aria-label={busy?'Uploading':'Upload '+title.toLowerCase()} title="Upload" aria-busy={busy}>
+      {busy?'…':<Icon name="upload" size={19}/>}</button>}
     {tool!=='frames'&&<button type="button" aria-label={expanded?'Collapse gallery':'Expand gallery'} aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}><Icon name={expanded?'chevron_dn':'chevron_u'} size={16}/></button>}
     <button type="button" aria-label={'Done adding '+title.toLowerCase()} onClick={onClose}><Icon name="check" size={18}/></button>
     {status&&<small key={status} role="status">{status}</small>}
-  </div>;
+  </div>{filters}</>;
   const Container=inline?InlineAssetPanel:MobileLibraryDrawer;
   return <Container title={title} compact verticalArt={tool==='icons'&&expanded} onClose={onClose}>
     <div className="asset-gallery" data-gallery={tool} data-expanded={expanded&&tool!=='frames'}
@@ -1302,7 +1303,7 @@ function MobileLibraryDrawer({title,compact=false,verticalArt=false,onClose,onDi
     const resize=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>setView(previous=>{const next=viewport();return Object.keys(next).every(key=>next[key]===previous[key])?previous:next;}));};
     const dialog=ref.current;
     // Opening Art is for browsing. Only an explicit search tap should type.
-    if(title==='Illustrations')dialog.setAttribute('autofocus','');
+    if(compact)dialog.setAttribute('autofocus','');
     dialog.showModal();resize();
     window.visualViewport?.addEventListener('resize',resize);window.visualViewport?.addEventListener('scroll',resize);window.addEventListener('resize',resize);
     window.addEventListener('scroll',resize);
