@@ -1094,7 +1094,7 @@ function reducer(state, action) {
       const next=activeProjectMutate(proj=>patchCanvas(proj,target.canvasId,{
         elements:proj.canvases.find(c=>c.id===target.canvasId).elements.map(e=>e.id===target.elementId?{...e,src:action.src,cutout:null,...(e.crop?{crop:null}:{})}:e),
       }));
-      return {...next,framePhotoTarget:null,uploads:state.uploads?.includes(action.src)?state.uploads:[action.src,...(state.uploads||[])].slice(0,24)};
+      return {...next,framePhotoTarget:null,...imageSlots(state,state.uploads?.includes(action.src)?state.uploads:[action.src,...(state.uploads||[])].slice(0,24))};
     }
     case 'paste-canvas-elements': {
       const project=state.projects.find(p=>p.id===state.activeProjectId);
@@ -1102,7 +1102,7 @@ function reducer(state, action) {
       const next=activeProjectMutate(proj=>patchCanvas(proj,action.canvasId,{
         elements:[...proj.canvases.find(c=>c.id===action.canvasId).elements,...action.elements],
       }));
-      return {...next,selection:action.elements.map(el=>el.id),uploads:[...new Set([...(action.uploads||[]),...(state.uploads||[])])].slice(0,24)};
+      return {...next,selection:action.elements.map(el=>el.id),...imageSlots(state,[...new Set([...(action.uploads||[]),...(state.uploads||[])])].slice(0,24))};
     }
     case 'add-color-fade': {
       const next=activeProjectMutate(project=>{const canvas=project.canvases.find(c=>c.id===project.activeCanvasId);
@@ -1435,7 +1435,7 @@ function reducer(state, action) {
     case 'set-save-status':
       return { ...state, saveStatus: action.status, saveError: action.error || '', savedAt: action.savedAt ?? state.savedAt };
     case 'add-upload':
-      return { ...state, uploads: [action.src, ...state.uploads.filter(src => src !== action.src)].slice(0, 24) };
+      return { ...state, ...imageSlots(state,[action.src, ...state.uploads.filter(src => src !== action.src)].slice(0,24),action.name) };
 
     default:
       return state;
@@ -1609,6 +1609,13 @@ const initialState = () => ({
   saveError: '',
   savedAt: null,
 });
+
+// Keep the optional filename list aligned with the existing 24 image slots.
+function imageSlots(state,uploads,name){
+  const labels=new Map((state.uploads||[]).map((src,i)=>[src,state.uploadNames?.[i]||'']));
+  if(name)labels.set(uploads[0],name);
+  return {uploads,uploadNames:uploads.map(src=>labels.get(src)||'')};
+}
 
 function studioSnapshot(state) {
   const { past, future, selection, framePhotoTarget, photoCropTarget, photoCutoutTarget, saveStatus, saveError, savedAt, editFailed, loadFailed, ...persist } = state;

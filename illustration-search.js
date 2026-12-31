@@ -45,14 +45,58 @@ function normalizeIllustrationSearch(value) {
     .replace(/['’]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
 }
 
+// Assign related words from the subject only. A style such as Watercolour Wash
+// must never turn every decorative sticker into a laundry result.
+const ART_ASSOCIATIONS=[
+  [/measuring tape|pad size|size lineup|one size|pad length|back coverage|pad width/, 'size sizing length inches measure measurement measuring tape width compare comparison longer shorter coverage fit shifting leaking'],
+  [/underwear|briefs|panty|panties|pad placement/, 'underwear briefs panties panty snug fit placement position wear slipping sliding shifting leaking'],
+  [/wing|snap|fasten/, 'wings snap button fastening secure wrap stay place shifting'],
+  [/absorben|flow levels|pad layers|pad core|droplets over/, 'absorb absorbent absorbency flow heavy layers core capacity leaking'],
+  [/leak|waterproof/, 'leak leaks leaking protection prevent waterproof leakproof barrier'],
+  [/washing machine|wash basin and machine|washer/, 'washing machine washer laundry cleaning clean rinse care maintenance cycle'],
+  [/\b(wash|washing|rins\w*|soak\w*|laundry|bleach|softener)\b/, 'wash washing rinse laundry clean cleaning pad care stains'],
+  [/drying|air dry|clothesline|sunlight/, 'dry drying air sun sunlight laundry care hanging'],
+  [/storage|drawer|wet bag|pouch/, 'storage store organise organize carry wet bag pouch travel'],
+  [/time to change|change reminder|pad change/, 'change changing clock time reminder frequency hours often how often change pads leaking'],
+  [/clock|calendar/, 'time reminder schedule date period tracking'],
+  [/overnight|night sky|sleep|bedtime|night pad/, 'night overnight sleep sleeping bedtime heavy flow protection coverage'],
+  [/school|backpack|first period/, 'school backpack teen teenager daughter first period beginner emergency kit'],
+  [/swatch|fabric|new prints|pattern sample/, 'fabric prints patterns colours colors choices customise customize personality material textile'],
+  [/sewing|sew |thread|stitching|crafting|handmade/, 'sew sewing stitching thread maker handmade custom behind scenes'],
+  [/warning|caution|exclamation|avoid/, 'warning avoid mistake caution dont disadvantages problem wrong alert'],
+  [/confus|question mark|unsure|wondering|faq/, 'confused question unsure doubt help faq wondering ask'],
+  [/stack of (?:floral )?cloth pads|pad stack|stacked cloth pads|how many|pad count/, 'how many pads quantity number stash starter supply count'],
+  [/question mark/, 'how many pads'],
+  [/thank you|gratitude/, 'thanks grateful appreciation support'],
+  [/market|booth|stall|pop up/, 'event bazaar market booth popup visit'],
+  [/parcel|delivery|packing|postage|shipping/, 'delivery shipping dispatch parcel order sent mail'],
+  [/ready stock|ready made/, 'available ready stock rts shop'],
+  [/save this|bookmark/, 'save bookmark later'],
+  [/eco friendly|less waste|reusable/, 'sustainable eco friendly reuse waste environment']
+];
+function artStem(w){
+  if(w.endsWith('ies')&&w.length>4)return w.slice(0,-3)+'y';
+  if(/(ches|shes|xes|sses)$/.test(w))return w.slice(0,-2);
+  return w.length>3&&!/(ss|us|is)$/.test(w)?w.replace(/s$/,''):w;
+}
+// One insertion, deletion, substitution or adjacent transposition.
+function artNear(a,b){
+  if(a.length<4||b.length<4||Math.abs(a.length-b.length)>1)return false;
+  let i=0;
+  while(i<a.length&&a[i]===b[i])i++;
+  if(a.length!==b.length)return a.length>b.length?a.slice(i+1)===b.slice(i):b.slice(i+1)===a.slice(i);
+  return a.slice(i+1)===b.slice(i+1)||(a[i]===b[i+1]&&a[i+1]===b[i]&&a.slice(i+2)===b.slice(i+2));
+}
+
 function buildIllustrationIndex(items) {
   return items.filter(item=>!item.hiddenFromGallery).map(item=>{
-    const styleSuffix = item.label.match(/\s*·\s*(watercolou?r(?: wash)?)$/i);
-    const label = normalizeIllustrationSearch(styleSuffix ? item.label.slice(0,styleSuffix.index) : item.label);
-    const subject = normalizeIllustrationSearch(item.label.split(/\s*·\s*Plush\s*·\s*/i)[0].replace(/\s*·\s*watercolou?r(?: wash)?$/i,''));
+    const name=item.key?artSearchLabel(item.label):item.label;
+    const styleSuffix = name.match(/\s*·\s*(watercolou?r(?: wash)?)$/i);
+    const label = normalizeIllustrationSearch(styleSuffix ? name.slice(0,styleSuffix.index) : name);
+    const subject = normalizeIllustrationSearch(name.split(/\s*·\s*Plush\s*·\s*/i)[0].replace(/\s*·\s*watercolou?r(?: wash)?$/i,''));
     const style = styleSuffix ? normalizeIllustrationSearch(styleSuffix[1]) : /\bwatercolour\b/.test(label) ? 'watercolour' : '';
     const topics = new Set();
-    const aliases = [];
+    const aliases = [normalizeIllustrationSearch(item.keywords||'')];
     for (const topic of ILLUSTRATION_TOPICS) {
       if (item.topics) {
         if (!item.topics.includes(topic.id)) continue;
@@ -66,65 +110,86 @@ function buildIllustrationIndex(items) {
     }
     if (/\b(washing machine|wash basin and machine|washer)\b/.test(subject)) aliases.push('washing machine washer');
     if (/\b(qa|faq)\b/.test(subject)) aliases.push('qa faq questions answers');
-    return {item,label,style,topics,labelWords:new Set(label.split(' ')),words:new Set([label,...aliases].join(' ').split(' '))};
+    for(const [pattern,tags] of ART_ASSOCIATIONS)if(pattern.test(subject+' '+aliases[0]))aliases.push(tags);
+    const tokens=value=>new Set(value.split(' ').filter(Boolean).flatMap(w=>[w,artStem(w)]));
+    return {item,label,canonical:label.split(' ').map(artStem).join(' '),style,topics,subjectWords:tokens(subject),labelWords:tokens(label),words:tokens([label,...aliases].join(' '))};
   });
 }
 
 const ILLUSTRATION_INDEX = buildIllustrationIndex(FLORAL_STICKERS);
 
-function searchIllustrations(query, topic='') {
-  const normalized = normalizeIllustrationSearch(query);
-  // Treat the full style name as a phrase. A search for "wash" alone uses
-  // subjects and aliases and cannot match the style suffix.
-  const styleMatch = normalized.match(/\bwatercolour(?: wash)?\b/);
-  const termsText = normalized.replace(/\bwatercolour(?: wash)?\b/,'').trim();
-  const terms = termsText.split(' ').filter(word=>word && !['a','and','the','of','your','with','for','to','in'].includes(word));
-  const matchesWord = (words, term) => words.has(term)
-    || (term.length>3 && term.endsWith('s') && words.has(term.slice(0,-1)))
-    || (term.length>=3 && [...words].some(word=>word.startsWith(term)));
-  const results = [];
-  for (const entry of ILLUSTRATION_INDEX) {
-    if (topic && !entry.topics.has(topic)) continue;
-    if (styleMatch && !entry.style.startsWith(styleMatch[0])) continue;
-    if (!terms.every(term=>matchesWord(entry.words,term))) continue;
-    let rank=0;
-    if (terms.length) {
-      if (entry.label===termsText) rank=0;
-      else if ((' '+entry.label+' ').includes(' '+termsText+' ')) rank=1;
-      else if (terms.every(term=>matchesWord(entry.labelWords,term))) rank=2;
-      else rank=3;
-    }
-    results.push({item:entry.item,rank});
-  }
-  return results.sort((a,b)=>a.rank-b.rank).map(result=>result.item);
-}
-
-// Compact search suggests terms that exist in the visible artwork index.
-const artTerms = [...new Set(ILLUSTRATION_INDEX.flatMap(({words,label})=>[
-  ...words,...(label.split(' ').length<=3?[label]:[])
-]))].filter(term=>term.length>2&&!/^\d/.test(term));
-function artworkCompletions(query){
+function searchIllustrations(query,topic='',index=ILLUSTRATION_INDEX){
   const q=normalizeIllustrationSearch(query);
-  if(!q)return [];
-  const terms=['wash','washing machine','water','washing','washer','laundry','drying','wet bag',...artTerms];
-  return [...new Set(terms.filter(t=>t.startsWith(q)&&t!==q))]
-    .filter(t=>artTerms.includes(t)||t.includes(' ')&&searchIllustrations(t).length).slice(0,8);
+  const style=q.match(/\bwatercolour(?: wash)?\b/);
+  const phrase=q.replace(/\bwatercolour(?: wash)?\b/,'').trim();
+  const terms=[...new Set(phrase.split(' ').filter(t=>t&&!/^(a|an|and|the|of|your|with|for|to|in|i|my|do|does|should|can|is|how|what|are|need|it|on)$/.test(t)))];
+  if(phrase&&!terms.length)terms.push(phrase);
+  const canonical=phrase.split(' ').map(artStem).join(' ');
+  const results=[];
+  for(const entry of index){
+    if(topic&&!entry.topics.has(topic)||style&&!entry.style.startsWith(style[0]))continue;
+    let score=0,miss=false;
+    for(const term of terms){
+      const stem=artStem(term);
+      let best=0;
+      for(const word of entry.words){
+        if((term==='wash'&&word==='washi')||(term==='washi'&&word==='wash'))continue;
+        const direct=entry.labelWords.has(word);
+        if(word===term||word===stem)best=Math.max(best,direct?12:7);
+        else if(term.length>=2&&word.startsWith(stem))best=Math.max(best,direct?9:5);
+        else if(best<4&&artNear(term,word))best=Math.max(best,direct?3:2);
+        if(best===12)break;
+      }
+      if(!best){miss=true;break;}
+      score+=best;
+    }
+    if(miss)continue;
+    if(phrase&&entry.canonical===canonical)score+=60;
+    else if(phrase&&(' '+entry.canonical+' ').includes(' '+canonical+' '))score+=24;
+    if(/\bhow many pads?\b/.test(q)&&/stack.*pads?|pads? stack/.test(entry.label))score+=20;
+    if(/\bleak(?:ing|s)?\b/.test(q)&&/size lineup|underwear|time to change|absorbency/.test(entry.label))score+=5;
+    if(/\bhow many\b/.test(q)&&/stack of (?:floral )?cloth pads/.test(entry.label))score+=12;
+    results.push({item:entry.item,score});
+  }
+  return results.sort((a,b)=>b.score-a.score).map(r=>r.item);
 }
 
-function slideArtwork(elements){
+function artSearchLabel(name){
+  return name.replace(/\.(png|jpe?g|webp|svg|gif|heic|avif)$/i,'').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[_-]+/g,' ');
+}
+function artShortcuts(items,suggested,recent,frequent){
+  const lookup=new Map(items.map(i=>[i.id,i]));
+  const latest=recent.map(id=>lookup.get(id)).filter(Boolean);
+  return [...new Set([...suggested.slice(0,3),...latest.slice(0,2),...frequent.slice(0,3),...items])];
+}
+
+function slideArtwork(elements,index=ILLUSTRATION_INDEX){
   const text=normalizeIllustrationSearch(elements.filter(e=>e.type==='text'&&!e.hidden&&!e.fromBrand&&!e.brandSlot&&!e.endpointDecoration&&!e.engagementAction)
     .map(e=>e.text).join(' '));
   if(!text)return [];
-  const words=new Set(text.split(' '));
-  const topics=ILLUSTRATION_TOPICS.filter(t=>t.match?.test(text)||t.tags.split(' ').some(tag=>tag.length>4&&words.has(tag)));
-  if(/\b(wash|washing|laundry|washed)\b/.test(text))topics.push({id:'drying'});
-  if(/\b(which side|against your skin|wearing)\b/.test(text))topics.push({id:'wearing'});
-  const ids=new Set(topics.map(t=>t.id));
-  const keywords=[...words].filter(w=>w.length>=4&&!/^(this|that|what|when|your|with|from|they|have|into|which|should|does|cloth|pads|more|about|after|before|there|some|them|will|like|than|only|just|first|make|every|other|these|very|want|need|used|using)$/.test(w));
-  return ILLUSTRATION_INDEX.map(({item,topics,labelWords})=>{
+  const words=new Set(text.split(' ').map(artStem).filter(w=>w.length>=3&&!/^(out|get|use|its|off|but|may|take|the|and|are|for|can|how|why|not|you|our|any|this|that|what|when|your|with|from|they|have|into|which|should|does|cloth|pad|more|about|after|before|there|some|them|will|like|than|only|just|first|make|every|other|these|very|want|need|used|using|one|two|day|period|wonder|com)$/.test(w)));
+  const topics=new Set(ILLUSTRATION_TOPICS.filter(t=>t.match?.test(text)).map(t=>t.id));
+  if(/\b(which side|against your skin|wearing)\b/.test(text))topics.add('wearing');
+  const fit=/\b(leaks?|leaking|shifting|width|slipping)\b/.test(text);
+  const ranked=index.map(({item,label,subjectWords,words:tags,topics:categories})=>{
     let score=0;
-    for(const id of topics)if(ids.has(id))score+=4;
-    for(const word of keywords)if(labelWords.has(word))score+=2;
+    for(const id of categories)if(topics.has(id))score+=3;
+    for(const w of words){
+      if(w==='back'&&text.includes('back coverage')&&!label.includes('coverage'))continue;
+      score+=subjectWords.has(w)?6:w!=='shape'&&tags.has(w)?2:0;
+    }
+    if(fit&&/size lineup|underwear|warning|absorbency/.test(label))score+=/size lineup/.test(label)?12:6;
+    if(text.includes('how many')&&tags.has('many'))score+=16;
     return {item,score};
-  }).filter(x=>x.score).sort((a,b)=>b.score-a.score).slice(0,32).map(x=>x.item);
+  }).filter(r=>r.score).sort((a,b)=>b.score-a.score).map(r=>r.item);
+  // Keep near-identical variations behind the initial mix of subjects.
+  const seen=new Set(),first=[],variants=[];
+  for(const item of ranked){
+    const label=normalizeIllustrationSearch(item.label);
+    const group=ART_ASSOCIATIONS.findIndex(([pattern])=>pattern.test(label));
+    const key=group<0?label:group;
+    (seen.has(key)?variants:first).push(item);
+    seen.add(key);
+  }
+  return [...first,...variants].slice(0,32);
 }
