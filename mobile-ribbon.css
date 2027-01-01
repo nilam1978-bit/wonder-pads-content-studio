@@ -264,6 +264,17 @@
   border: 0; border-bottom: 2px solid transparent; padding: 0 6px; min-height: 34px;
   color: #72566a; background: transparent; font-size: 12px; font-weight: 650; white-space: nowrap;
 }
+.mobile-style-drawer-tabs.layout-categories {
+  justify-content:flex-start; overflow-x:auto; overscroll-behavior-x:contain;
+  gap:0; scrollbar-width:none; -webkit-overflow-scrolling:touch;
+}
+.layout-categories::-webkit-scrollbar { display:none; }
+.mobile-style-drawer-tabs.layout-categories button {
+  flex:none; min-height:44px; min-width:44px; padding-inline:5px;
+}
+.mobile-ribbon-context .mobile-ribbon-panel header .layout-categories + .mobile-ribbon-pin {
+  flex:none; min-width:44px; min-height:44px; padding-inline:5px;
+}
 .mobile-style-drawer-tabs button[aria-pressed=true] { color: #78265f; border-bottom-color: currentColor; }
 .mobile-layout-rail {
   display: flex; overflow-x: auto; gap: 9px; padding: 5px 4px 7px;

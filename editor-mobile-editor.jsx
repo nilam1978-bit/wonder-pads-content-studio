@@ -311,7 +311,7 @@ function MobileEditor({ wide=false, onExit, exitLabel, onPreview, onSource, onRe
             onBack={['frames','shapes'].includes(openSheet)?()=>openTool('elements'):undefined} onConfigureFade={beginFade}/>
         </aside>}
       {wide&&openSheet==='style'&&<aside className="wide-panel wide-layout">
-        <MobileSlideLayout key={canvas.id} canvas={canvas} project={proj} onClose={closeSheet}/>
+        <MobileSlideLayout wide key={canvas.id} canvas={canvas} project={proj} onClose={closeSheet}/>
       </aside>}
       {wide&&openSheet==='brand'&&<aside className="wide-panel wide-brand">
         <BrandPanel key={canvas.id} compact onClose={closeSheet} onEditKit={()=>setOpenSheet('edit-kit')}/>
@@ -1394,9 +1394,24 @@ function MobileLayoutThumbnail({canvas,brand,layout,kind,palette}){
   return preview?<MiniPreview canvas={preview} fluid/>:null;
 }
 
-function MobileSlideLayout({canvas,project,onClose}){
+function LayoutCategories({categories,active,onChoose}){
+  const rail=React.useRef(null);
+  React.useLayoutEffect(()=>{
+    const row=rail.current,button=row.querySelector('[aria-pressed=true]');
+    if(!button)return;
+    const edge=row.getBoundingClientRect(),item=button.getBoundingClientRect();
+    if(item.left<edge.left)row.scrollLeft+=item.left-edge.left-10;
+    if(item.right>edge.right)row.scrollLeft+=item.right-edge.right+10;
+  },[active]);
+  return <div ref={rail} className="mobile-style-drawer-tabs layout-categories" role="group" aria-label="Layout category">
+    {categories.map(([id,label])=><button type="button" key={id} aria-pressed={id===active}
+      onClick={()=>onChoose(id)}>{label}</button>)}
+  </div>;
+}
+
+function MobileSlideLayout({canvas,project,onClose,wide=false}){
   const {state,dispatch}=useStore();
-  const [tab,setTab]=meS('recommended');
+  const [tab,setTab]=meS(wide?'recommended':'all');
   const [error,setError]=meS(false);
   const closing=isMobileClosingSlide(canvas,project);
   const cover=!closing&&canvas.slideKind!=='content'&&canvas.id===project.canvases[0].id;
@@ -1416,8 +1431,14 @@ function MobileSlideLayout({canvas,project,onClose}){
         id:'saved-'+template.id+'-'+saved.id,name:template.name+' · '+(i+1),saved
       })))],
   ],[state.templates,canvas,project]);
-  const choices=tab==='recommended'?mobileLayoutChoices(tab,kind,canvas,project)
-    :collections.find(([id])=>id===collection)[2];
+  const suggested=mobileLayoutChoices('recommended',kind,canvas,project);
+  const categories=[
+    ['recommended','Suggested',suggested],
+    ...collections.map(([id,label,items])=>[id,({content:'Content',saved:'Saved'})[id]||label,items])
+  ].filter(([, ,items])=>items.length);
+  const active=tab==='recommended'?'recommended':collection;
+  const choices=tab==='recommended'?suggested:collections.find(([id])=>id===collection)[2];
+  const templateKind=!wide&&tab==='all'?collection:kind;
   const renderKind=tab==='all'&&collection==='content'?'content':kind;
   const colours=CONTENT_LOOKS.filter(look=>look.id!=='blank');
   const chosenColour=colours.find(look=>look.id===canvas.colourLookId);
@@ -1454,7 +1475,7 @@ function MobileSlideLayout({canvas,project,onClose}){
         </div>
         <div style={{display:'grid',gap:8}}>
           <button type="button" className="btn btn-primary" onClick={()=>apply(pending)}>{pending.saved?'Use this slide':pending.look?'Apply layout':'Use original'}</button>
-          {!pending.saved&&!pending.look&&!originalCta(pending.id)&&<button type="button" className="btn btn-tonal" onClick={()=>apply(pending,true)}>{kind==='hook'&&pending.studioMaster?'Use my hook':'Use my text'}</button>}
+          {!pending.saved&&!pending.look&&!originalCta(pending.id)&&<button type="button" className="btn btn-tonal" onClick={()=>apply(pending,true)}>{templateKind==='hook'&&pending.studioMaster?'Use my hook':'Use my text'}</button>}
         </div>
       </div>
       {error&&<p role="alert">Could not apply this layout.</p>}
@@ -1462,11 +1483,15 @@ function MobileSlideLayout({canvas,project,onClose}){
   </div>;
   return <div className="mobile-ribbon-context mobile-design-context">
     <MobileDesignPicker title="Layout" onClose={onClose} headerChoices={
-      <div className="mobile-style-drawer-tabs" role="group" aria-label="Layout category">
+      !wide?<LayoutCategories categories={categories} active={active} onChoose={id=>{
+        setTab(id==='recommended'?'recommended':'all');
+        if(id!=='recommended')setCollection(id);
+        setError(false);
+      }}/>:<div className="mobile-style-drawer-tabs" role="group" aria-label="Layout category">
         {[['recommended','Recommended'],['all','All layouts']].map(([id,label])=><button type="button" key={id}
           aria-pressed={tab===id} onClick={()=>{setTab(id);setError(false);}}>{label}</button>)}
       </div>}>
-      {tab==='all'&&<select className="studio-collection" aria-label="Template collection" value={collection}
+      {wide&&tab==='all'&&<select className="studio-collection" aria-label="Template collection" value={collection}
         onChange={e=>{setCollection(e.target.value);setError(false);}}>
         {collections.map(([id,label,items])=><option key={id} value={id}>{label} ({items.length})</option>)}
       </select>}
