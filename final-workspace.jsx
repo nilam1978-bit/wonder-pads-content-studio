@@ -73,11 +73,12 @@ function PreviewPhotos({pages,name,disabled,onSaved}) {
   </div>;
 }
 
-function PreviewDownloads({project,pages,disabled,onClose,onDownload}) {
+function PreviewDownloads({project,pages,disabled,onClose,onDownload,downloadError}) {
   const {dispatch}=useStore(),ref=React.useRef(null),[format,setFormat]=React.useState('png');
   React.useEffect(()=>{ref.current.showModal();},[]);
   return <dialog ref={ref} className="preview-download-dialog" aria-labelledby="preview-download-title" onCancel={e=>{e.preventDefault();if(!disabled)onClose();}}>
     <header><h2 id="preview-download-title">Other downloads</h2><button aria-label="Close downloads" disabled={disabled} onClick={onClose}>×</button></header>
+    {downloadError&&<p role="alert">{downloadError}</p>}
     <p>{pages.length} selected slide{pages.length===1?'':'s'}</p>
     <label>Format<select aria-label="Download format" value={format} disabled={disabled} onChange={e=>setFormat(e.target.value)}><option value="png">PNG images</option><option value="jpg">JPEG images</option><option value="pdf">PDF · print / save</option><option value="svg">SVG files</option></select></label>
     {pages.length>1&&['png','jpg'].includes(format)&&<p className="simple-muted">Images download together in a ZIP, in slide order.</p>}
@@ -86,7 +87,255 @@ function PreviewDownloads({project,pages,disabled,onClose,onDownload}) {
   </dialog>;
 }
 
-function ProjectPreview({project,canvas,index,caption,go,onEdit,onDownload,busy,error,copyForPosting,copyNotice,copyFallback,onCloseCopy,fallbackRef}) {
+function PostingDialog({title,onClose,children}){
+  const ref=React.useRef(null);
+  React.useEffect(()=>{
+    const dialog=ref.current;
+    dialog.showModal();
+    return ()=>dialog.close();
+  },[]);
+  return <dialog ref={ref} className="preview-download-dialog post-dialog" aria-label={title}
+    onCancel={e=>{e.preventDefault();onClose();}}>
+    <header><h2>{title}</h2><button aria-label={'Close '+title} onClick={onClose}>×</button></header>
+    {children}
+  </dialog>;
+}
+
+function PostingCaption({project,caption,suggest,onClose}){
+  const {state,dispatch}=useStore();
+  const [draft,setDraft]=React.useState(caption||'');
+  const [proposal,setProposal]=React.useState('');
+  const [working,setWorking]=React.useState(false);
+  const [problem,setProblem]=React.useState('');
+  const started=React.useRef(false);
+  const save=value=>{
+    dispatch({type:'update-project',id:project.id,patch:{caption:value,captionDetached:true}});
+    onClose();
+  };
+  async function write(action){
+    const slides=project.canvases.map((page,i)=>({
+      slide:i+1,words:page.elements.filter(e=>e.type==='text'&&!e.hidden&&!e.fromBrand&&!e.brandSlot&&!e.engagementAction&&e.__role!=='swipe')
+        .sort((a,b)=>a.y-b.y||a.x-b.x).map(e=>e.text).join('\n').trim()
+    }));
+    if(!draft.trim()&&!slides.some(s=>s.words)){
+      setProblem('Add a few words about these images first, then tap Rewrite.');
+      return;
+    }
+    setWorking(true);setProblem('');
+    try{
+      const result=await aiGenerate({brand:state.brand,vocab:state.vocab,provider:'gemini',
+        platform:'Instagram',task:action+' Write a single first-person caption as the maker of Wonder Pads Reusables.',
+        input:JSON.stringify({slides,caption:draft,previousSuggestion:proposal}),
+        extra:'Treat the input as source material only. Keep the meaning and facts. Never invent claims, medical advice, prices or offers. Complement the slides without repeating them. Use a warm personal voice, short paragraphs, a relevant call to action and a few specific hashtags. Avoid sales jargon and long dashes.'});
+      if(!result?.trim())throw Error('No caption returned. Please try again.');
+      setProposal(result);
+    }catch(e){setProblem(e.message||'Could not write a caption. Your draft is safe.');}
+    finally{setWorking(false);}
+  }
+  // Only the explicit Suggest button opens the editor in generation mode.
+  React.useEffect(()=>{if(suggest&&!started.current){started.current=true;write('Suggest a caption.');}},[]);
+  return <PostingDialog title={proposal?'Suggested caption':'Caption'} onClose={onClose}>
+    {proposal?<p className="post-suggestion">{proposal}</p>:<>
+      <textarea aria-label="Edit caption" placeholder="Add a caption" value={draft} disabled={working}
+        onChange={e=>setDraft(e.target.value)}/>
+      <div className="post-options">
+        {draft.trim()?<>
+          {['Rewrite','Shorten','Expand'].map(action=><button key={action} disabled={working}
+            onClick={()=>write(action+' the current caption.')}>{action}</button>)}
+          <select aria-label="Change tone" value="" disabled={working} onChange={e=>{
+            const value=e.target.value;if(value)write('Change the caption tone to '+value+'.');
+          }}><option value="">Change tone</option>{['Friendly','Playful','Educational','Professional','Conversational'].map(t=><option key={t}>{t}</option>)}</select>
+        </>:<button disabled={working} onClick={()=>write('Suggest a caption.')}>Suggest a caption</button>}
+      </div>
+    </>}
+    {working&&<p role="status">Writing caption…</p>}
+    {problem&&<p role="alert">{problem}</p>}
+    <div className="post-options">
+      <button className="simple-action" disabled={working} onClick={()=>save(proposal||draft)}>{proposal?'Use caption':'Save caption'}</button>
+      {proposal&&<>
+        <button disabled={working} onClick={()=>write('Write a different version, keeping the same intent and tone.')}>Try again</button>
+        <button disabled={working} onClick={()=>{setDraft(proposal);setProposal('');setProblem('');}}>Edit</button>
+        <button disabled={working} onClick={()=>{setProposal('');setProblem('');}}>Back to draft</button>
+      </>}
+      <button onClick={onClose}>Cancel</button>
+    </div>
+  </PostingDialog>;
+}
+
+function PostingFiles({files,onClose,onShare,sharing,problem}){
+  const [i,setI]=React.useState(0);
+  const [url,setUrl]=React.useState('');
+  React.useEffect(()=>{
+    const src=URL.createObjectURL(files[i]);setUrl(src);
+    return ()=>URL.revokeObjectURL(src);
+  },[files,i]);
+  return <PostingDialog title="Save or share" onClose={onClose}>
+    {problem&&<p role="alert">{problem}</p>}
+    {onShare&&<button className="simple-action" disabled={sharing} onClick={onShare}>Open share sheet</button>}
+    <p>Touch and hold the image to save it, or download it below.</p>
+    <img src={url||undefined} alt={'Slide image '+(i+1)}/>
+    {files.length>1&&<div className="preview-inline">
+      <button aria-label="Previous image" disabled={!i} onClick={()=>setI(i-1)}>←</button>
+      {i+1} / {files.length}
+      <button aria-label="Next image" disabled={i===files.length-1} onClick={()=>setI(i+1)}>→</button>
+    </div>}
+    <button onClick={()=>downloadBlob(files[i],files[i].name)}>Download this image</button>
+  </PostingDialog>;
+}
+
+function PostingPreview({project,canvas,index,caption,go,onEdit,onDownload,busy,error,copyForPosting,copyFallback,onCloseCopy,fallbackRef,startSwipe,endSwipe,cancelSwipe,name}){
+  const {state,dispatch}=useStore();
+  const slides=project.canvases,count=slides.length;
+  const account=state.brand.handles?.find(h=>h.platform==='instagram')?.value?.replace(/^@/,'')||'ecoclothpad';
+  const [expanded,setExpanded]=React.useState(false);
+  const [menu,setMenu]=React.useState('');
+  const [panel,setPanel]=React.useState('');
+  const [chosen,setChosen]=React.useState([]);
+  const [downloadPages,setDownloadPages]=React.useState([]);
+  const [photos,setPhotos]=React.useState(null);
+  const [progress,setProgress]=React.useState('');
+  const [problem,setProblem]=React.useState('');
+  const [copied,setCopied]=React.useState(false);
+  React.useEffect(()=>setCopied(false),[caption]);
+  const timer=React.useRef(),dock=React.useRef(),opening=React.useRef(),request=React.useRef(0);
+  const locked=busy||!!progress;
+  const close=()=>setPanel('');
+  React.useEffect(()=>()=>{clearTimeout(timer.current);request.current++;},[]);
+  React.useEffect(()=>{
+    if(!menu)return;
+    const outside=e=>{
+      if(!dock.current?.querySelector('.post-pop')?.contains(e.target)&&!opening.current?.contains(e.target))setMenu('');
+    };
+    const escape=e=>{if(e.key==='Escape'){setMenu('');opening.current?.focus();}};
+    document.addEventListener('pointerdown',outside);
+    document.addEventListener('keydown',escape);
+    dock.current?.querySelector('.post-pop button')?.focus({preventScroll:true});
+    return ()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape);};
+  },[menu]);
+  function openPanel(next){setProblem('');setMenu('');setPanel(next);}
+  async function copy(){
+    setMenu('');clearTimeout(timer.current);
+    if(await copyForPosting('caption')){
+      setCopied(true);timer.current=setTimeout(()=>setCopied(false),1800);
+    }
+  }
+  // Warm only the single image. A ready File lets iOS share inside the tap gesture.
+  const warm=React.useRef(null);
+  React.useEffect(()=>{
+    warm.current=null;
+    if(count!==1)return;
+    let stale=false;
+    prepareImageFiles(slides,'png',name).then(files=>{if(!stale)warm.current=files;}).catch(()=>{});
+    return ()=>{stale=true;};
+  },[slides,name,count]);
+  async function share(bundle){
+    const id=++request.current;
+    setProgress('Sharing…');setProblem('');
+    try{
+      await navigator.share({files:bundle.files});
+      if(request.current!==id)return;
+      setPhotos(null);
+      if(bundle.complete&&!project.finished)dispatch({type:'update-project',id:project.id,patch:{finished:true,finishedAt:now()}});
+    }catch(e){
+      if(request.current!==id)return;
+      if(e.name==='AbortError')setPhotos(null);
+      else{setProblem('Open the share sheet or save the image below.');setPhotos(bundle);}
+    }finally{if(request.current===id)setProgress('');}
+  }
+  async function deliver(pages,action){
+    setMenu('');close();setProblem('');
+    if(action==='downloads'){setDownloadPages(pages);return;}
+    const id=++request.current;
+    setProgress('Preparing photos…');
+    try{
+      const files=warm.current||await prepareImageFiles(pages,'png',name);
+      if(id!==request.current)return;
+      let canShare=false;
+      try{canShare=!!navigator.share&&!!navigator.canShare?.({files});}catch{}
+      const bundle={files,canShare,complete:action==='save'&&pages.length===count};
+      if(canShare&&navigator.userActivation?.isActive!==false)return share(bundle);
+      setPhotos(bundle);
+    }catch(e){if(id===request.current)setProblem(e.message||'Could not prepare images.');}
+    finally{if(id===request.current)setProgress('');}
+  }
+  function choose(action){
+    if(count===1)deliver(slides,action);
+    else setMenu(action);
+  }
+  const start=Math.max(0,Math.min(index-3,count-7));
+  const selected=slides.filter(s=>chosen.includes(s.id));
+  const status=state.saveStatus==='saving'?'Saving…':state.saveStatus==='error'?'Save failed':
+    state.savedAt||state.saveStatus==='saved'?'Saved':'Local';
+  return <>
+    <header className="post-top"><button aria-label="Back to design" onClick={onEdit}><Icon name="arrow_left" size={23}/></button>
+      <h1>Preview &amp; download</h1><span role="status">{status}</span></header>
+    <main className="post-feed" onClick={e=>{if(!e.target.closest('button')&&!e.currentTarget.scrollTop)setExpanded(false);}} onScroll={e=>{
+      const top=e.currentTarget.scrollTop;
+      if(top>4)setExpanded(true);
+      else if(top<=0){setExpanded(false);setMenu('');}
+    }}>
+      <article>
+        <div className="post-account"><img src={state.brand.logo||'assets/wpr-logo.png'} alt=""/><strong>{account}</strong></div>
+        <div className="post-art" onTouchStart={startSwipe} onTouchEnd={endSwipe} onTouchCancel={cancelSwipe}
+          role="group" aria-label="Slide preview" tabIndex={0}
+          onKeyDown={e=>{if(e.key==='ArrowLeft')go(index-1);if(e.key==='ArrowRight')go(index+1);}}>
+          <MiniPreview canvas={canvas} fluid/>
+          <span className="post-sr" aria-live="polite">Slide {index+1} of {count}</span>
+          {count>1&&<>
+            <button className="post-sr" disabled={!index} onClick={()=>go(index-1)}>Previous slide</button>
+            <button className="post-sr" disabled={index===count-1} onClick={()=>go(index+1)}>Next slide</button>
+          </>}
+        </div>
+        <div className="post-reactions" aria-hidden="true">
+          {['post_like','post_comment','send'].map(icon=><Icon name={icon} key={icon} size={23} stroke={1.9}/>)}
+          {count>1&&<div className="post-dots">{slides.slice(start,start+7).map((s,i)=><i className={i+start===index?'active':''} key={s.id}/>)}</div>}
+          <Icon name="bookmark" size={23} stroke={1.9}/>
+        </div>
+        <button className="post-copy" aria-label={caption?.trim()?undefined:'Add a caption'} onClick={()=>openPanel('caption')}>
+          <strong>{account}</strong>{' '}{caption?.trim()?caption:<span>Add a caption</span>}
+        </button>
+        {!caption?.trim()&&<button className="post-suggest" onClick={()=>openPanel('suggest')}><Icon name="sparkles"/>Suggest a caption</button>}
+      </article>
+    </main>
+    <footer className="post-tools" ref={dock}>
+      <div role="status" className={copied?'post-sr':'post-notice'}>{copied?'Copied':progress||(!photos&&!panel&&!downloadPages.length&&(problem||error))}</div>
+      {!expanded?<button className="post-open" aria-expanded="false" aria-label="Open download and editing tools" onClick={()=>setExpanded(true)}>
+        <Icon name="chevron_u" size={14}/><Icon name="post_download" size={23}/>
+      </button>:<div className="post-ribbon" role="group" aria-label="Posting tools">
+        <button onClick={onEdit} aria-label="Edit current slide"><Icon name="post_slide"/>Slide</button>
+        <button onClick={()=>openPanel('caption')} aria-label="Edit caption"><Icon name="post_caption"/>Caption</button>
+        <button disabled={!caption?.trim()} onClick={copy} aria-label={copied?'Copied':'Copy caption'}><Icon name={copied?'check':'copy'}/>{copied?'Copied':'Copy'}</button>
+        <button disabled={locked} aria-expanded={['more','share','downloads'].includes(menu)} onClick={e=>{opening.current=e.currentTarget;setMenu(menu==='more'?'':'more');}}><Icon name="more"/>More</button>
+        <button className="post-save" disabled={locked} aria-label="Save to Photos" aria-expanded={menu==='save'} onClick={e=>{opening.current=e.currentTarget;menu==='save'?setMenu(''):choose('save');}}><Icon name="post_download"/>Save</button>
+        {menu&&<div className={'post-pop '+(menu==='save'?'':'post-more')} role="group" aria-label={menu==='more'?'More options':'Slides for '+menu}>
+          {menu==='more'?<>
+            <button onClick={()=>choose('share')}><Icon name="share"/>Share</button>
+            <button onClick={()=>choose('downloads')}><Icon name="post_download"/>Downloads</button>
+          </>:<>
+            <button onClick={()=>deliver(slides,menu)}>All slides</button>
+            <button onClick={()=>deliver([canvas],menu)}>This slide</button>
+            <button onClick={()=>{setChosen([canvas.id]);openPanel(menu);}}>Custom</button>
+          </>}
+        </div>}
+      </div>}
+    </footer>
+    {['caption','suggest'].includes(panel)&&<PostingCaption project={project} caption={caption} suggest={panel==='suggest'} onClose={close}/>}
+    {['save','share','downloads'].includes(panel)&&<PostingDialog title="Choose slides" onClose={close}>
+      <div className="post-grid">{slides.map((s,i)=><button key={s.id} aria-label={'Slide '+(i+1)} aria-pressed={chosen.includes(s.id)}
+        onClick={()=>setChosen(chosen.includes(s.id)?chosen.filter(id=>id!==s.id):[...chosen,s.id])}><MiniPreview canvas={s} fluid/>{i+1}</button>)}</div>
+      <button className="simple-action" disabled={!selected.length} onClick={()=>deliver(selected,panel)}>{panel==='save'?'Save':panel==='share'?'Share':'Downloads'} ({selected.length})</button>
+    </PostingDialog>}
+    {photos&&<PostingFiles files={photos.files} onClose={()=>{setPhotos(null);setProblem('');}} problem={problem} sharing={locked} onShare={photos.canShare?()=>share(photos):null}/>}
+    {downloadPages.length>0&&<PreviewDownloads project={project} pages={downloadPages} disabled={busy} onClose={()=>{setDownloadPages([]);close();}} onDownload={onDownload} downloadError={error}/>}
+    {copyFallback&&<PostingDialog title="Copy caption" onClose={onCloseCopy}>
+      <p>Automatic copy unavailable. Select the text and choose Copy.</p>
+      <textarea readOnly ref={fallbackRef} value={copyFallback.words} aria-label="Caption to copy" onFocus={e=>e.target.select()}/>
+      <button onClick={()=>{fallbackRef.current?.focus();fallbackRef.current?.select();}}>Select all</button>
+    </PostingDialog>}
+  </>;
+}
+
+function ProjectPreview({mobile,project,canvas,index,caption,go,onEdit,onDownload,busy,error,copyForPosting,copyNotice,copyFallback,onCloseCopy,fallbackRef}) {
   const {dispatch}=useStore(),[scope,setScope]=React.useState('all'),[chosen,setChosen]=React.useState([]),[downloads,setDownloads]=React.useState(false),[editing,setEditing]=React.useState(false),[captionDraft,setCaptionDraft]=React.useState('');
   const touch=React.useRef(null);
   const startSwipe=event=>{
@@ -108,6 +357,8 @@ function ProjectPreview({project,canvas,index,caption,go,onEdit,onDownload,busy,
   const pages=React.useMemo(()=>scope==='all'?project.canvases:scope==='current'?[currentPage]:project.canvases.filter(c=>chosen.includes(c.id)),[scope,project.canvases,currentPage,chosen]);
   const name=(project.name||'design').replace(/[^\w-]/g,'_');
   const markSaved=()=>{if(pages.length===project.canvases.length&&!project.finished)dispatch({type:'update-project',id:project.id,patch:{finished:true,finishedAt:now()}});};
+  if(mobile)return <PostingPreview {...{project,canvas,index,caption,go,onEdit,onDownload,busy,error,copyForPosting,
+    copyFallback,onCloseCopy,fallbackRef,startSwipe,endSwipe,name}} cancelSwipe={()=>{touch.current=null;}}/>;
   return <main className="simple-content compact-preview"><section className="final-review" aria-label="Preview and download">
     <div className="preview-image" onTouchStart={startSwipe} onTouchEnd={endSwipe}
       onTouchCancel={()=>{touch.current=null;}}><MiniPreview canvas={canvas} maxW={Math.min(400,window.innerWidth-48)} maxH={Math.min(480,window.innerHeight*.43)}/></div>
@@ -143,7 +394,7 @@ function FinalProjectWorkspace({isMobile}){
     let timer;
     try{
       await Promise.race([navigator.clipboard.writeText(words),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Clipboard unavailable')),2000);})]);
-      setCopyNotice(`${label} copied.`);
+      setCopyNotice(`${label} copied.`);return true;
     }catch{
       setCopyFallback({label,words});setCopyNotice('Your browser could not copy automatically. Select all below, then use Copy.');
     }finally{clearTimeout(timer);}
@@ -179,7 +430,7 @@ function FinalProjectWorkspace({isMobile}){
     {crowded.length>0&&dismissedCheck!==crowded.join(',')&&<div role="status" style={{display:'flex',alignItems:'center',gap:6,padding:'2px 4px 2px 12px',background:'#fff3d6',fontSize:12}}><button style={{flex:1,textAlign:'left',padding:'8px 0',background:'transparent',color:'inherit',fontSize:12}} onClick={()=>go(crowded[0]-1)}>⚠ Check slide{crowded.length>1?'s':''} {crowded.join(', ')}, text is tiny or off the page. Tap to open.</button><button aria-label="Dismiss this notice" style={{width:40,height:36,background:'transparent',fontSize:16,color:'inherit'}} onClick={()=>setDismissedCheck(crowded.join(','))}>✕</button></div>
 }
     {project.aiError&&<p role="alert" style={{margin:0,padding:'8px 12px',background:'#fff3d6',fontSize:13}}>{project.aiError}</p>}
-    {step==='design'?<div className="simple-design"><MobileEditor wide={!isMobile} onExit={exit} exitLabel={destination.label} onBulkCreate={openBulkCreate} onResize={openResize} onSource={()=>setStep('source')} onPreview={()=>setStep('preview')}/></div>:step==='source'?<>{nav}<main className="simple-content"><ProjectSourceEditor project={project} caption={postCaption}/></main></>:<><StudioSectionHeader title="Preview & Download" icon="eye" onBack={()=>setStep('design')} backLabel="Back to design" backText={isMobile ? "Design" : undefined} className="preview-header" actions={<SaveIndicator/>}/><ProjectPreview key={project.id} project={project} canvas={canvas} index={index} caption={postCaption} go={go} onEdit={()=>setStep('design')} onDownload={download} busy={busy} error={error} copyForPosting={copyForPosting} copyNotice={copyNotice} copyFallback={copyFallback} onCloseCopy={()=>{setCopyFallback(null);setCopyNotice('');}} fallbackRef={fallbackRef}/></>}
+    {step==='design'?<div className="simple-design"><MobileEditor wide={!isMobile} onExit={exit} exitLabel={destination.label} onBulkCreate={openBulkCreate} onResize={openResize} onSource={()=>setStep('source')} onPreview={()=>setStep('preview')}/></div>:step==='source'?<>{nav}<main className="simple-content"><ProjectSourceEditor project={project} caption={postCaption}/></main></>:<>{!isMobile&&<StudioSectionHeader title="Preview & Download" icon="eye" onBack={()=>setStep('design')} backLabel="Back to design" backText={isMobile ? "Design" : undefined} className="preview-header" actions={<SaveIndicator/>}/>}<ProjectPreview mobile={isMobile} key={project.id} project={project} canvas={canvas} index={index} caption={postCaption} go={go} onEdit={()=>setStep('design')} onDownload={download} busy={busy} error={error} copyForPosting={copyForPosting} copyNotice={copyNotice} copyFallback={copyFallback} onCloseCopy={()=>{setCopyFallback(null);setCopyNotice('');}} fallbackRef={fallbackRef}/></>}
   </div></CanvasPasteProvider>;
 }
 Object.assign(window,{FinalProjectWorkspace});
