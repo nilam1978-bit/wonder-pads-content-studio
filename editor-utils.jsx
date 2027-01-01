@@ -833,6 +833,8 @@ function reducer(state, action) {
       return { ...state, view:'home', activeProjectId: null, past: [], future: [], selection: [] };
 
     // ---------- Project CRUD ----------
+    case 'add-remaining-qa-drafts':
+      return typeof window.addRemainingQaDrafts === 'function' ? window.addRemainingQaDrafts(state) : state;
     case 'add-prepared-qa-drafts':
       return typeof window.addPreparedQaDrafts === 'function' ? window.addPreparedQaDrafts(state) : state;
     case 'create-project':
@@ -1629,6 +1631,7 @@ const initialState = () => ({
   view: 'home',                 // 'home' | 'editor' | 'carousel' | 'repurpose' | 'launch' | 'history'
   projects: [],
   preparedQaDrafts20261230: false,
+  preparedQaDrafts20270101: false,
     contentDraft: null,
     contentDrafts: [],
   templates: [],
@@ -1752,6 +1755,10 @@ function StoreProvider({ children }) {
           const prepared = window.addPreparedQaDrafts(saved, true);
           if (prepared !== saved) { saved = prepared; migrate.current = true; }
         }
+        if (typeof window.addRemainingQaDrafts === 'function') {
+          const prepared = window.addRemainingQaDrafts(saved, true);
+          if (prepared !== saved) { saved = prepared; migrate.current = true; }
+        }
         // A tab that reloads while editing resumes its saved design.
         let openDesign;
         try { openDesign = sessionStorage.getItem(OPEN_DESIGN_KEY); } catch {}
@@ -1846,7 +1853,7 @@ function StoreProvider({ children }) {
     clearTimeout(timer.current);
     timer.current = setTimeout(flush, 250);
   }, [
-    ready, flush, state.projects, state.preparedQaDrafts20261230, state.templates,
+    ready, flush, state.projects, state.preparedQaDrafts20261230, state.preparedQaDrafts20270101, state.templates,
     state.brand, state.vocab, state.copyBlocks, state.products, state.launchAngles,
     state.repurposeIdeas, state.savedRepurpose, state.savedLaunches, state.calendar,
     state.savedBackgrounds, state.carousel, state.uploads, state.contentDraft, state.contentDrafts,
