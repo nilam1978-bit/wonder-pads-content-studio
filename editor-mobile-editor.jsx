@@ -1503,21 +1503,6 @@ function MobileSlideLayout({canvas,project,onClose,wide=false}){
           <MobileLayoutThumbnail canvas={canvas} brand={state.brand} layout={layout} kind={renderKind} palette={chosenColour}/>
         </button>)}
       </div>
-      <select aria-label="Topic colours for all slides" style={{maxWidth:'100%',color:'#78265f',borderRadius:8,height:34}} value={canvas.topicId||''}
-        onChange={e=>dispatch({type:'set-topic-colours',topicId:e.target.value})}>
-        <option disabled value="">Topic colours · all slides</option>
-        {kitTopics(state.brand).map(t=><option value={t.id} key={t.id}>{t.name} · all slides</option>)}
-      </select>
-      <div className="mobile-layout-colours">
-        <div className="mobile-layout-swatches" role="group" aria-label="Brand colours">
-          {colours.map(look=><button key={look.id} type="button" aria-label={look.name} title={look.name}
-            aria-pressed={chosenColour?chosenColour.id===look.id:canvas.bg?.type==='color'&&canvas.bg.value===look.bg}
-            onClick={()=>dispatch({type:'set-slide-background',canvasId:canvas.id,replace:true,
-              bg:{type:'color',value:look.bg},ink:look.ink,lookId:look.id})}>
-            <span style={{background:look.bg,color:look.ink}}><Icon name="check" size={13}/></span>
-          </button>)}
-        </div>
-      </div>
       {error&&<p role="alert">This layout couldn’t be applied.</p>}
     </MobileDesignPicker>
   </div>;
@@ -1600,25 +1585,119 @@ function MobileSlideTextFonts() {
   </div>;
 }
 
+// Rank subjects by the question first. Series names and generic CTA copy
+// are deliberately absent. Each pair is a cover and a softer reading colour.
+const studioSchemes = {
+  sage:['#C4D1B7','#F2F7F0'], forest:['#31513C','#EEF3EA'],
+  plum:['#78265F','#FFF9FC'], lilac:['#F4EEFA','#FFF9FC'],
+  berry:['#54284A','#F4EEFA'], blush:['#F1CFEA','#FFF9FC'],
+  peach:['#FCE5D8','#FFF3EC'], cocoa:['#694632','#FFF8EE'],
+  slate:['#314A65','#EEF3F8'], cream:['#FFF8EE','#FFF3EC']
+};
+const studioSubjects = [
+  ['Washing & care',/\b(wash\w*|laundry|rinse\w*|rinsing|stain\w*|soak\w*|dry\w*|detergent\w*|clean\w*|fabric softener|soap)\b/g,'sage forest slate lilac'],
+  ['First periods',/\b(first period|school\w*|daughter\w*|teen\w*|puberty|tween\w*)\b/g,'blush berry peach plum'],
+  ['Absorbency',/\b(absorb\w*|leak\w*|heavy|heavier|flood\w*|overnight|gush\w*|flow)\b/g,'plum lilac slate blush'],
+  ['Fit & comfort',/\b(fit\w*|shift\w*|slip\w*|bunch\w*|siz\w*|longer|length|width|wings?|coverage|asym\w*|comfort\w*|underwear|place|rash\w*)\b/g,'lilac berry sage slate'],
+  ['Getting started',/\b(first cloth|beginner\w*|start\w*|new to|which side|against (your |my )?skin|how to wear|switch\w*)\b/g,'blush plum sage forest'],
+  ['Planning',/\b(how many|stash|travel\w*|packs?|how often|chang\w*|budget\w*|cost\w*|sav(e|ing)s?)\b/g,'peach cocoa sage slate'],
+  ['Behind the scenes',/\b(sew\w*|stitch\w*|handmade|making|made to order|make pads|behind the scenes|threads?)\b/g,'cream cocoa blush forest'],
+  ['Fabrics & prints',/\b(fabric\w*|prints?|patterns?|cotton|hemp|bamboo|backers?|toppers?|materials?)\b/g,'sage berry peach forest'],
+  ['Markets & events',/\b(pop[- ]?up|markets?|bazaar\w*|booth|events?)\b/g,'forest cream plum blush'],
+  ['Orders & stock',/\b(orders?|stock|shipping|delivery|parcel\w*|shop|custom|dispatch\w*)\b/g,'peach plum blush cocoa'],
+];
+function studioSuggestions(project,projects){
+  const words=c=>c.elements.filter(e=>!e.hidden&&isContentText(e)).map(e=>e.text).join(' ').toLowerCase();
+  const [first,...rest]=project.canvases;
+  const question=words(first);
+  const body=rest.filter(c=>!c.standardCta&&c.slideKind!=='cta'&&!ctaArtwork(c)).map(words).join(' ');
+  const fallback=[project.name,project.caption].join(' ').toLowerCase();
+  let subject='Wonder Pads', keys='blush forest lilac plum sage slate peach cocoa', best=0;
+  for(const [label,pattern,choices] of studioSubjects){
+    const hits=text=>new Set(text.match(pattern)).size;
+    const score=hits(question)*10+Math.min(6,hits(body)*2)+Math.min(1,hits(fallback));
+    if(score>best){best=score;subject=label;keys=choices;}
+  }
+  const recent=projects.filter(p=>p.id!==project.id&&p.canvases?.[0]?.bg?.type==='color')
+    .sort((a,b)=>b.updatedAt-a.updatedAt).map(p=>String(p.canvases[0].bg.value).toUpperCase()).filter(c=>/^#[A-F0-9]{6}$/.test(c)).slice(0,4);
+  const rank=key=>{
+    const colour=studioSchemes[key][0], index=recent.indexOf(colour);
+    const dark=studioLuminance(colour)<.18;
+    return (index<0?0:10-index)+(recent.length&&dark===(studioLuminance(recent[0])<.18)?1:0);
+  };
+  return {subject,pairs:keys.split(' ').sort((a,b)=>rank(a)-rank(b)).map(key=>studioSchemes[key])};
+}
+
+function SmartColours({project,canvas,state,dispatch,onClose}){
+  const {subject,pairs}=meM(()=>studioSuggestions(project,state.projects),[project,state.projects]);
+  const [index,setIndex]=meS(0), [busy,setBusy]=meS(false), [error,setError]=meS('');
+  const [cover,middle]=pairs[index%pairs.length];
+  const slides=project.canvases;
+  const current=meR(project);
+  current.current=project;
+  meE(()=>()=>{current.current=null;},[]);
+  async function apply(){
+    setBusy(true);setError('');
+    try{
+      const changes=[];
+      for(const [i,c] of slides.entries()){
+        const art=ctaArtwork(c);
+        if(!art&&c.bg?.type!=='color')continue;
+        const bg=i===0||art||isMobileClosingSlide(c,project)?cover:middle;
+        const ink=studioReadableInk(bg);
+        const patch=art?await studioTintArtwork(art,bg,ink):null;
+        changes.push({id:c.id,bg,ink,artId:art?.id,patch});
+      }
+      if(current.current!==project){
+        setError('The post changed. Try again.');return;
+      }
+      if(!changes.length){setError('This post only has image or gradient backgrounds.');return;}
+      dispatch({type:'apply-studio-colours',projectId:project.id,changes});
+      onClose();
+    }catch{setError('Couldn’t load the CTA artwork. No slides changed. Try again online.');}
+    finally{setBusy(false);}
+  }
+  const topics=kitTopics(state.brand);
+  return <div className="studio-smart">
+    <strong aria-live="polite">{subject}</strong>
+    <div className="studio-pair" aria-live="polite">
+      {(slides.length===1?[[cover,'Slide']]:[[cover,'Cover & CTA'],[middle,'Content']]).map(([bg,label])=>
+        <span key={label} style={{background:bg,color:studioReadableInk(bg)}} aria-label={label+' '+bg}>{label}</span>)}
+    </div>
+    {slides.some(c=>c.bg?.type!=='color'&&!ctaArtwork(c))&&<small>Image and gradient backgrounds stay as they are.</small>}
+    <div className="studio-pair">
+      <button className="btn btn-tonal" disabled={busy} onClick={()=>{setIndex(i=>i+1);setError('');}}>Shuffle</button>
+      <button className="btn btn-primary" disabled={busy} onClick={apply}>{busy?'Applying…':slides.length===1?'Apply':'Apply to all'}</button>
+    </div>
+    {error&&<small role="alert">{error}</small>}
+    {!!topics.length&&<select aria-label="Topic colours for all slides" disabled={busy} value={canvas.topicId||''}
+      onChange={e=>dispatch({type:'set-topic-colours',topicId:e.target.value})}>
+      <option disabled value="">Brand Kit colours · all slides</option>
+      {topics.map(t=><option key={t.id} value={t.id}>{t.name} · all slides</option>)}
+    </select>}
+  </div>;
+}
+
 function MobileSlideBackground({ canvas, project, onClose }) {
   const { state, dispatch } = useStore();
   const cta=ctaArtwork(canvas);
   const [mode,setMode] = meS(cta?'cta':null);
   const cover=coverFill(project,canvas);
+  const [contrast,setContrast]=meS(true);
   const showingCta=mode==='cta'||mode==='cta-cover';
   function matchCover(){
     // Never extend a cover match to unrelated slides, even after a bulk edit.
     setAllSlides(false);
     if(cta){setMode('cta-cover');return;}
     dispatch({type:'set-slide-background',canvasId:canvas.id,allSlides:false,
-      bg:{type:'color',value:cover},replace:true});
+      bg:{type:'color',value:cover},replace:true,autoContrast:contrast});
   }
   const [allSlides,setAllSlides] = meS(false);
   const file = meR(null), uploadVersion = meR(0);
   meE(()=>()=>{uploadVersion.current++;},[]);
-  const apply = (bg,replace=false) => dispatch({type:'set-slide-background',canvasId:canvas.id,allSlides,bg,replace});
+  const apply = (bg,replace=false) => dispatch({type:'set-slide-background',canvasId:canvas.id,allSlides,bg,replace,autoContrast:contrast});
   const choose = (type,value) => apply({type,value});
-  const colors = [...new Set([...(state.brand.colors||BRAND_PALETTE),...BRAND_PALETTE,...NEUTRAL_PALETTE,...COMPLEMENT_PALETTE])];
+  const colors = [...new Set([...(state.brand.colors||BRAND_PALETTE),...CONTENT_LOOKS.filter(l=>l.id!=='blank').map(l=>l.bg),...BRAND_PALETTE,...NEUTRAL_PALETTE,...COMPLEMENT_PALETTE])];
   const swatch = (type,value,label) => <button type="button" key={type+value} aria-label={label}
     className={'mobile-bg-swatch' + (type==='image' ? ' mobile-bg-image' : '')}
     style={{background:type==='image'?'url("'+value+'") center/cover':value}}
@@ -1642,10 +1721,13 @@ function MobileSlideBackground({ canvas, project, onClose }) {
   const uploads = [...new Set(state.uploads||[])].filter(src=>!florals.some(look=>look.background===src));
   const saved = (state.savedBackgrounds||[]).filter(bg=>bg.kind==='bg-only' &&
     !florals.some(look=>look.background===bg.bg.value) && (bg.bg.type==='image')===(mode==='images'));
-  const choices = [['fill','Fill'],['images','Image'],['floral','Floral backgrounds']];
+  const choices = [['smart','Smart colours'],['fill','Fill'],['images','Image'],['floral','Floral backgrounds']];
   return <div className="mobile-ribbon-context mobile-design-context">
     {showingCta&&cta&&<MobileDesignPicker title="CTA colours" onClose={onClose}><CtaColours canvas={canvas} project={project} startWithCover={mode==='cta-cover'}/></MobileDesignPicker>}
-    {mode && !showingCta && <MobileDesignPicker key={mode} title={choices.find(([id])=>id===mode)[1]} onClose={()=>setMode(null)}>
+    {mode==='smart'&&<MobileDesignPicker title="Smart colours" onClose={()=>setMode(null)}>
+      <SmartColours project={project} canvas={canvas} state={state} dispatch={dispatch} onClose={onClose}/>
+    </MobileDesignPicker>}
+    {mode && mode!=='smart' && !showingCta && <MobileDesignPicker key={mode} title={choices.find(([id])=>id===mode)[1]} onClose={()=>setMode(null)}>
     <div className="mobile-design-panel">
     {mode==='images' ? <>
       <button type="button" className="btn btn-tonal" onClick={()=>file.current.click()}>Upload background image</button>
@@ -1660,6 +1742,7 @@ function MobileSlideBackground({ canvas, project, onClose }) {
       {cover&&<button type="button" className="btn btn-tonal" onClick={matchCover}>
         <span aria-hidden="true" className="mobile-ribbon-swatch" style={{background:cover}}/> Match cover
       </button>}
+      <label className="studio-contrast"><input type="checkbox" checked={contrast} onChange={e=>setContrast(e.target.checked)}/>Auto contrast for solid colours</label>
       <div className="mobile-bg-swatches" role="group" aria-label="Background fills">
         {colors.map(c=>swatch('color',c,'Background colour '+c))}
         {GRADIENTS.map((g,i)=>swatch('gradient',g,'Background gradient '+(i+1)))}
@@ -1678,7 +1761,7 @@ function MobileSlideBackground({ canvas, project, onClose }) {
     </MobileDesignPicker>}
     <MobileRibbon label="Background tools" end={<MobileRibbonClose onClose={onClose} label="Close BG"/>}>
       {cta&&<button type="button" className="mobile-ribbon-tool" aria-expanded={showingCta} onClick={()=>setMode('cta')}>CTA colours</button>}
-      <SlideScopeChip allSlides={allSlides} onToggle={()=>setAllSlides(value=>!value)} disabled={project.canvases.length<2}/>
+      {mode!=='smart'&&<SlideScopeChip allSlides={allSlides} onToggle={()=>setAllSlides(value=>!value)} disabled={project.canvases.length<2}/>}
       {choices.map(([id,label])=><button type="button" key={id} className="mobile-ribbon-tool"
         aria-expanded={mode===id} onClick={()=>setMode(value=>value===id ? null : id)}>{label}</button>)}
     </MobileRibbon>

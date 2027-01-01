@@ -1280,6 +1280,27 @@ function ctaColourPatch(src,draft,url){
   return draft.reset?{src,ctaSource:undefined,ctaColours:undefined}:
     {src:url,ctaSource:src,ctaColours:draft};
 }
+function studioTintUrl(image,id,paper,draft){
+  const surface=document.createElement('canvas');
+  surface.width=1080;surface.height=1350;
+  const ctx=surface.getContext('2d');
+  ctx.drawImage(image,0,0,1080,1350);
+  const pixels=ctx.getImageData(0,0,1080,1350);
+  ctaTint(pixels.data,id,draft.bg==='#'+paper?null:draft.bg,draft.ink,draft.auto||draft.match);
+  ctx.putImageData(pixels,0,0);
+  const url=surface.toDataURL('image/webp',.96);
+  if(url==='data:,')throw Error('Encoding failed');
+  return url;
+}
+async function studioTintArtwork(art,bg,ink){
+  const src=art.ctaSource||art.src;
+  const id=src.split('/').pop().replace('.webp','');
+  const image=new Image();
+  image.src=src;
+  await image.decode();
+  const draft={bg,ink,auto:true};
+  return ctaColourPatch(src,draft,studioTintUrl(image,id,ctaPrints[id][0],draft));
+}
 function CtaColours({canvas,project,startWithCover=false}){
   const {dispatch,state}=useStore();
   const art=ctaArtwork(canvas);
@@ -1307,15 +1328,7 @@ function CtaColourPicker({canvas,art,project,brand,dispatch,startWithCover}){
       image.onload=()=>{
         if(cancelled)return;
         try{
-          const surface=document.createElement('canvas');
-          surface.width=1080;surface.height=1350;
-          const ctx=surface.getContext('2d');
-          ctx.drawImage(image,0,0,1080,1350);
-          const pixels=ctx.getImageData(0,0,1080,1350);
-          ctaTint(pixels.data,id,draft.bg==='#'+paper?null:draft.bg,draft.ink,draft.auto||draft.match);
-          ctx.putImageData(pixels,0,0);
-          const url=surface.toDataURL('image/webp',.96);
-          if(url==='data:,')throw Error('Encoding failed');
+          const url=studioTintUrl(image,id,paper,draft);
           setPreview({draft,url});
         }catch{setError(true);}
       };
