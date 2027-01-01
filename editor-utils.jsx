@@ -1935,17 +1935,35 @@ function exportEditableProjectFile(state) {
   setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
+// Single-design imports generate fresh IDs. Restores keep the original IDs.
+function validateImportedProject(project, keepIds = false) {
+  if (!Array.isArray(project?.canvases) || !project.canvases.length) {
+    throw new Error('Each design must contain at least one slide.');
+  }
+  if (keepIds && !project.id) throw new Error('A design in this backup is missing its ID.');
+  for (const [index, slide] of project.canvases.entries()) {
+    if (!Number.isFinite(slide?.w) || slide.w <= 0 || !Number.isFinite(slide.h) || slide.h <= 0) {
+      throw new Error('Slide ' + (index + 1) + ' needs a positive width and height.');
+    }
+    if ((keepIds && !slide.id) || !Array.isArray(slide.elements) ||
+        slide.elements.some(el => !el || typeof el !== 'object' || Array.isArray(el))) {
+      throw new Error('Slide ' + (index + 1) + ' is incomplete.');
+    }
+  }
+}
+
+function validateWorkspaceProjects(state) {
+  if (!Array.isArray(state?.projects)) throw new Error('This file is not a Content Studio workspace backup.');
+  for (const project of state.projects) validateImportedProject(project, true);
+}
+
 // Current backups wrap the workspace. Older exports contain the workspace directly.
 function readStudioBackup(text) {
   let parsed;
   try { parsed = JSON.parse(text); }
   catch { throw new Error('This file is not valid JSON. Choose a Content Studio backup.'); }
   const state = parsed?.state ?? parsed;
-  if (!Array.isArray(state?.projects)) throw new Error('This file is not a Content Studio workspace backup.');
-  if (state.projects.some(project => !project?.id || !Array.isArray(project.canvases) || !project.canvases.length ||
-      project.canvases.some(canvas => !canvas?.id || !Array.isArray(canvas.elements)))) {
-    throw new Error('One or more designs in this backup are incomplete.');
-  }
+  validateWorkspaceProjects(state);
   for (const key of ['templates', 'vocab', 'copyBlocks', 'products', 'launchAngles', 'repurposeIdeas',
     'savedRepurpose', 'savedLaunches', 'calendar', 'savedBackgrounds', 'contentDrafts', 'uploads']) {
     if (state[key] != null && !Array.isArray(state[key])) throw new Error('This backup has an invalid ' + key + ' list.');
@@ -1962,6 +1980,7 @@ function parseEditableProjectFile(text) {
 }
 
 function prepareStudioRestore(backup) {
+  validateWorkspaceProjects(backup);
   const defaults = initialState();
   // A full restore replaces the workspace. Older files get defaults for fields
   // added since they were exported.
@@ -1978,6 +1997,6 @@ function prepareStudioRestore(backup) {
   } });
 }
 
-Object.assign(window, { KIT_COVERS,kitTopics,topicSlide,KIT_RATIOS,positionKitText,anchorKitBlocks,kitProfileKey,kitProfile,kitText,kitItems,kitItemDefault,kitElement,applyKitToCopy,positionStudioSlots,STUDIO_TEXT_ROLES, seedStudioText, positionStudioBrand, slideFontRole, uid, clamp, now, SIZE_PRESETS, defaultCanvas, newElement, framePhotoContext, photoCutoutContext, photoCutoutPatch, isSquareFrame, photoCropContext, photoCropRect, photoImageStyle, photoFilterStyle, photoSizePatch, newProject, newBlankProject, defaultBrand, defaultCarousel, reducer, initialState, computeSnapGuides, brandBackgroundElements, reflowBrandBackground, SLIDE_TEXT_STYLES, newEyebrowText, slideTextRole, styleSlideText, cleanSlideSwipe, starterBackgroundElements, StoreCtx, useStore, StoreProvider, activeProject, activeCanvas, useMediaQuery, useIsMobile, alignElementsToPage, exportEditableProjectFile, parseEditableProjectFile, STORAGE_KEY });
+Object.assign(window, { KIT_COVERS,kitTopics,topicSlide,KIT_RATIOS,positionKitText,anchorKitBlocks,kitProfileKey,kitProfile,kitText,kitItems,kitItemDefault,kitElement,applyKitToCopy,positionStudioSlots,STUDIO_TEXT_ROLES, seedStudioText, positionStudioBrand, slideFontRole, uid, clamp, now, SIZE_PRESETS, defaultCanvas, newElement, framePhotoContext, photoCutoutContext, photoCutoutPatch, isSquareFrame, photoCropContext, photoCropRect, photoImageStyle, photoFilterStyle, photoSizePatch, newProject, newBlankProject, defaultBrand, defaultCarousel, reducer, initialState, computeSnapGuides, brandBackgroundElements, reflowBrandBackground, SLIDE_TEXT_STYLES, newEyebrowText, slideTextRole, styleSlideText, cleanSlideSwipe, starterBackgroundElements, StoreCtx, useStore, StoreProvider, activeProject, activeCanvas, useMediaQuery, useIsMobile, alignElementsToPage, exportEditableProjectFile, parseEditableProjectFile, validateImportedProject, STORAGE_KEY });
 
 

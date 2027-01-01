@@ -178,6 +178,7 @@ function TopBar({ onPreview, onSource, openTool, openSheet, zoomFit, onResize, o
         const data = JSON.parse(ev.target.result);
         if (data.__petal === 'project' && data.project) {
           const p = data.project;
+          validateImportedProject(p);
           p.id = uid();
           p.createdAt = now(); p.updatedAt = now();
           p.canvases = p.canvases.map(c => ({ ...c, id: uid(), elements: c.elements.map(el => ({ ...el, id: uid() })) }));
