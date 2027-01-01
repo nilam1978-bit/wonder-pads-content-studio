@@ -691,6 +691,22 @@ function photoCutoutPatch(el,result){
   return {src:result.src,cutout:{originalSrc:el.cutout?.originalSrc||el.src,w:result.w,h:result.h},...(crop?{crop}:{})};
 }
 
+function studioLuminance(hex){
+  const [r,g,b]=hex.slice(1).match(/../g).map(pair=>{
+    const v=parseInt(pair,16)/255;
+    return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;
+  });
+  return .2126*r+.7152*g+.0722*b;
+}
+function studioReadableInk(bg,preferred){
+  const base=studioLuminance(bg)+.05;
+  const readable=hex=>{
+    if(!/^#[0-9a-f]{6}$/i.test(hex))return false;
+    const ratio=(studioLuminance(hex)+.05)/base;
+    return Math.max(ratio,1/ratio)>=4.5;
+  };
+  return [preferred,'#321C30','#FFFFFF','#000000'].find(readable);
+}
 function applySlideBackground(canvas, action) {
   const previous = canvas.bg || { type: 'color', value: '#FDFBFC' };
   const bg = action.replace ? action.bg : { ...previous, ...action.bg };
@@ -698,13 +714,19 @@ function applySlideBackground(canvas, action) {
     newElement(element.type, { ...element, isBackground: true }));
   const bgEqual = Object.keys(bg).length === Object.keys(previous).length &&
     Object.entries(bg).every(([key, value]) => previous[key] === value);
-  const recoloured = action.ink && canvas.elements.some(el => el.type === 'text' && !el.locked && el.color !== action.ink);
+  const auto=action.autoContrast&&bg.type==='color'&&/^#[0-9a-f]{6}$/i.test(bg.value);
+  const adjust=el=>{
+    if(el.type!=='text'||el.locked||el.qaCoverBadge||el.hidden)return el;
+    const color=action.ink||(auto&&studioReadableInk(bg.value,el.color));
+    return color&&color!==el.color?{...el,color}:el;
+  };
+  const recoloured = (action.ink||auto)&&canvas.elements.some(el=>adjust(el)!==el);
   const colourLookId = action.lookId ?? (bgEqual ? canvas.colourLookId : null);
   const isOldPoster = el => el.type === 'image' && el.fromBrand && el.contentDecoration;
   const removeOldPoster = action.lookId && canvas.elements.some(isOldPoster);
   if (!artwork.length && bgEqual && !recoloured && !removeOldPoster && colourLookId === canvas.colourLookId) return canvas;
   let elements = removeOldPoster ? canvas.elements.filter(el => !isOldPoster(el)) : canvas.elements;
-  if (recoloured) elements = elements.map(el => el.type === 'text' && !el.locked ? { ...el, color: action.ink } : el);
+  if (recoloured) elements = elements.map(adjust);
   return { ...canvas, bg, colourLookId, elements: artwork.length ? [...artwork, ...elements] : elements };
 }
 
@@ -963,6 +985,22 @@ function reducer(state, action) {
     case 'set-slide-text-font':
       return mutateScopedSlides(canvas => applySlideFonts(canvas, action.fonts));
 
+    case 'apply-studio-colours':
+      return activeProjectMutate(p=>{
+        if(p.id!==action.projectId)return p;
+        const changes=new Map(action.changes.map(change=>[change.id,change]));
+        return {...p,thumbnail:null,canvases:p.canvases.map(c=>{
+          const change=changes.get(c.id);
+          if(!change)return c;
+          const {bg,ink,artId,patch}=change;
+          const next=applySlideBackground(c,{replace:true,bg:{type:'color',value:bg},ink});
+          return {...next,topicId:null,colourLookId:null,elements:next.elements.map(el=>{
+            if(patch&&el.id===artId)return {...el,...patch};
+            if(el.contentFrame&&!el.locked)return {...el,stroke:ink};
+            return el;
+          })};
+        })};
+      });
     case 'set-topic-colours': {
       const topic=kitTopics(state.brand).find(t=>t.id===action.topicId);
       if(!topic)return state;

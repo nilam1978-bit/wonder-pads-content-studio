@@ -469,17 +469,19 @@
   .cw-shell.cw-entry-shell .studio-write-actions :is(button,.studio-upload-source){font-size:11px}
 }
 
-/* Mobile posting preview. The dock has its own space outside the scrollport. */
-.post-top,.post-feed,.post-tools,.post-dialog { color:var(--ink); background:white; }
-.post-top,.post-tools { flex:none; }
-.post-top { display:flex; align-items:center; gap:6px; padding:calc(3px + env(safe-area-inset-top)) 14px 3px 4px; border-bottom:1px solid var(--line); white-space:nowrap; }
+/* Let the post scroll behind the controls and clear them at the end. */
+.post-top,.post-feed,.post-dialog { color:var(--ink); background:white; }
+.post-top { flex:none; display:flex; align-items:center; gap:6px; padding:calc(3px + env(safe-area-inset-top)) 14px 3px 4px; border-bottom:1px solid var(--line); white-space:nowrap; }
 .post-top h1 { flex:1; margin:0; font:clamp(17px,5.4vw,23px)/1.2 'DM Serif Display',serif; }
 .post-top span { font-size:12px; color:var(--ink-2); }
 :is(.post-top,.post-feed,.post-tools,.post-dialog) button { min-width:44px; min-height:44px; border:0; }
 :is(.post-top,.post-feed,.post-tools,.post-dialog) button:disabled { opacity:.48; }
 .post-top button,.post-open { display:grid; place-items:center; }
-.post-feed { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; }
-.post-feed article { max-width:480px; margin:auto; overflow-wrap:anywhere; }
+.post-feed {
+  flex:1; min-height:0; overflow:auto; overscroll-behavior:contain;
+  scroll-padding-bottom:calc(88px + env(safe-area-inset-bottom));
+}
+.post-feed article { padding-bottom:calc(88px + env(safe-area-inset-bottom)); max-width:480px; margin:auto; overflow-wrap:anywhere; }
 .post-account,.post-reactions,.post-suggest { display:flex; align-items:center; gap:10px; }
 .post-account { padding:9px 14px; font-size:15px; }
 .post-account img { width:36px; height:36px; border-radius:50%; object-fit:contain; }
@@ -493,7 +495,15 @@
 .post-copy { display:block; padding:5px 14px 12px; width:100%; text-align:left; font-size:16px; line-height:1.46; white-space:pre-wrap; overflow-wrap:anywhere; }
 .post-copy span,.post-suggest { color:#78265f; }
 .post-suggest { padding:0 14px; font-weight:600; }
-.post-tools { position:relative; display:flex; align-items:center; justify-content:flex-end; padding:8px 12px calc(10px + env(safe-area-inset-bottom)); }
+.post-tools {
+  position:absolute; inset:auto 12px calc(10px + env(safe-area-inset-bottom)) 12px;
+  display:flex; justify-content:flex-end; color:var(--ink); pointer-events:none;
+}
+.post-open,.post-ribbon { pointer-events:auto; }
+.post-tools .post-ribbon {
+  background:rgba(255,255,255,.89);
+  -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px);
+}
 .post-open,.post-ribbon,.post-pop { box-shadow:0 3px 18px #36192921,0 0 0 1px #36192912; }
 .post-open,.post-save { background:#78265f; color:white; }
 .post-open { width:60px; height:60px; border-radius:50%; align-content:center; }
