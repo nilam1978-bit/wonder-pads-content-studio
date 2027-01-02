@@ -568,7 +568,12 @@ function MobileCanvasArea({ wide=false, wordPreview, showActions, fadePreview, f
   // Keep manual zoom across panel changes. Fit uses the actual measured stage.
   const lastFit=meR(null);
   const frameKey=canvas?.id+':'+canvas?.w+':'+canvas?.h+':'+fitRequest;
-  const frameSize=wide?stageSize:null;
+  // Split View and narrow desktop windows can keep resizing below the
+  // 640px breakpoint. Ignore keyboard/tray height changes in compact mode.
+  const desktopPointer = meM(() => window.matchMedia('(pointer: fine)'), []);
+  const trackWidth = wide || isStudioIPad || desktopPointer.matches;
+  const frameWidth = trackWidth ? stageSize?.width : undefined;
+  const frameHeight = wide ? stageSize?.height : undefined;
   meE(()=>{
     const node=stageRef.current;
     if(!node||!wide)return;
@@ -623,7 +628,7 @@ function MobileCanvasArea({ wide=false, wordPreview, showActions, fadePreview, f
   meE(() => {
     if (!stageRef.current || !canvas) return;
     const rect = stageRef.current.getBoundingClientRect();
-    if(wide&&lastFit.current===frameKey&&Math.abs(state.zoom-fitZoom.current)>.0005){
+    if(trackWidth&&lastFit.current===frameKey&&Math.abs(state.zoom-fitZoom.current)>.0005){
       setPan({x:(rect.width-canvas.w*state.zoom)/2,y:(rect.height-canvas.h*state.zoom)/2});
       return;
     }
@@ -636,7 +641,7 @@ function MobileCanvasArea({ wide=false, wordPreview, showActions, fadePreview, f
     setPan({ x: (rect.width - canvas.w * z) / 2, y: (rect.height - canvas.h * z) / 2 });
     dispatch({ type: 'set-zoom', zoom: z });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canvas?.id, fitRequest, wide, wide?frameKey:null, frameSize?.width, frameSize?.height]);
+  }, [canvas?.id, fitRequest, wide, trackWidth?frameKey:null, frameWidth, frameHeight]);
 
   // Tool trays and the keyboard must not change the user's canvas framing.
   // Initial fit and explicit zoom remain available.
